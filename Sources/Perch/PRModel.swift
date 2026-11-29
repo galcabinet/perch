@@ -132,6 +132,12 @@ struct PR: Identifiable, Equatable, Codable {
 
 enum GroupKind: String, Codable { case stack, group, other }
 
+extension PR {
+  /// Names the card a pull request sits in, and stays the same when the first one of a stack is merged away,
+  /// so the card stays put and only that row folds out.
+  var cardID: String { stackNumber.map { "stack\($0)" } ?? (kind == .group ? "group" + groupName : (kind == .other ? "other" : "s\(group)")) }
+}
+
 /// The quiet colors a stack or group can have. Green, amber and red are left out: they mean a state.
 enum Palette {
   static let colors: [(name: String, color: Color)] = [
@@ -351,6 +357,11 @@ final class PRStore: ObservableObject {
   private var thumbURL: [Int: String] = [:]
   private var ghToken: String?
   @Published var merging: [Int: String] = [:]  // PR number to the step it is on
+  /// Merged a moment ago: the button says so before the row goes.
+  @Published var merged: Set<Int> = []
+  /// Merged, and gone from the list. GitHub's search still lists a pull request as open for a little while after
+  /// it is merged, so a refresh in that time must not bring it back.
+  private var gone: [Int: Date] = [:]
 
   private var verdicts: [String: Verdict] = [:]  // keyed by "<PR number>|<review timestamp>"
   private var inFlight: Set<Int> = []
@@ -546,6 +557,9 @@ final class PRStore: ObservableObject {
       let ids = Set(list.map { String($0.id) })
       UserDefaults.standard.set(sizes.filter { ids.contains(String($0.key.split(separator: "|")[0])) }, forKey: "reviewedSizes")
     }
+    let returned = Set(list.map(\.id))
+    gone = gone.filter { returned.contains($0.key) && Date().timeIntervalSince($0.value) < 900 }
+    list.removeAll { gone[$0.id] != nil || merged.contains($0.id) }
     lastList = list
     if let d = try? JSONEncoder().encode(Saved(repo: Settings.repo, author: Settings.author, prs: list)) { try? d.write(to: listURL, options: .atomic) }
     // Nothing new, nothing redrawn: a refresh that changes nothing must not make every row work again.
@@ -849,12 +863,28 @@ final class PRStore: ObservableObject {
       // GitHub needs a moment to see a fresh push as mergeable, so try a few times.
       var last = ""
       for attempt in 0..<12 {
-        let m = await run(Config.gh, ["pr", "merge", "\(pr.id)", "--repo", Config.repo, "--squash"], mergeErr: true)
+        // Demo pull requests are made up: their merge is too, so the button can be tried and pictured.
+        let m: (out: String, ok: Bool) = demo ? await { try? await Task.sleep(nanoseconds: 900_000_000); return ("", true) }()
+          : await run(Config.gh, ["pr", "merge", "\(pr.id)", "--repo", Config.repo, "--squash"], mergeErr: true)
         if m.ok {
+          // The button turns into "Merged" with a sound and confetti. A moment later the row folds away.
+          merging[pr.id] = nil
+          withAnimation(.spring(response: 0.32, dampingFraction: 0.6)) { merged.insert(pr.id) }
+          if let s = NSSound(named: "Hero")?.copy() as? NSSound { s.volume = 0.55; s.play() }
           NotificationCenter.default.post(name: .merged, object: nil)
           flash("Merged #\(pr.id)")
+          try? await Task.sleep(nanoseconds: 1_400_000_000)
+          gone[pr.id] = Date()
           if opened?.id == pr.id { opened = nil }
-          prs.removeAll { $0.id == pr.id }
+          withAnimation(.easeInOut(duration: 0.32)) {
+            lastList.removeAll { $0.id == pr.id }
+            // Made-up pull requests are not in the read list, so they leave the shown one directly.
+            prs = demo ? prs.filter { $0.id != pr.id } : layout(lastList)
+          }
+          merged.remove(pr.id)
+          // The rest of the stack may have moved onto main now. Read again once GitHub has caught up.
+          if demo { return }
+          try? await Task.sleep(nanoseconds: 3_000_000_000)
           await refresh()
           return
         }

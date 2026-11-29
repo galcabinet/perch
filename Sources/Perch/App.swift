@@ -338,6 +338,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       }
       return
     }
+    if let i = args.firstIndex(of: "--mergetest"), args.count > i + 1 {
+      // Presses Merge on a demo pull request and takes a picture of the row as it merges, says Merged, and folds away.
+      let dir = args[i + 1]
+      window.makeKeyAndOrderFront(nil)
+      Task { @MainActor in
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        guard let pr = prs.prs.first(where: \.canMerge) else { exit(1) }
+        typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        let grab = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage").map { unsafeBitCast($0, to: Fn.self) }
+        var log: [String] = []
+        prs.merge(pr)
+        for (t, name) in [(0.35, "1-merging"), (1.25, "2-merged"), (3.3, "3-after")] {
+          try? await Task.sleep(nanoseconds: UInt64(t * 1e9) - (name == "1-merging" ? 0 : (name == "2-merged" ? 350_000_000 : 1_250_000_000)))
+          if let s = grab?(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0)?.takeRetainedValue(),
+             let png = NSBitmapImageRep(cgImage: s).representation(using: .png, properties: [:]) { try? png.write(to: URL(fileURLWithPath: dir + "/" + name + ".png")) }
+          log.append("\(name): merging \(prs.merging[pr.id] ?? "-"), merged \(prs.merged.contains(pr.id)), in list \(prs.prs.contains { $0.id == pr.id })")
+        }
+        print(log.joined(separator: "\n"))
+        exit(0)
+      }
+      return
+    }
     if args.contains("--thinktest") {
       // A real question to the AI in use, while watching the menu bar dots: do they move, and stop after.
       installStatusItem()

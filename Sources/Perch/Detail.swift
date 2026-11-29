@@ -411,7 +411,9 @@ struct DetailHead: View {
               }
               .buttonStyle(.plain).help(pr.failedChecks)
             }
-            if pr.canMerge {
+            if store.merged.contains(pr.id) {
+              MergedPill()
+            } else if pr.canMerge || store.merging[pr.id] != nil {
               action(store.merging[pr.id] ?? "Merge", "arrow.triangle.merge", Status.approved.color) { store.merge(pr) }
             }
             if pr.pendingSince != nil && pr.sentAt == nil {

@@ -9,6 +9,7 @@ struct PRRow: View, Equatable {
   let last: Bool
   let thumb: NSImage?
   let merging: String?
+  let merged: Bool
   let sent: Bool
   let fresh: Bool
   let chats: [Chat]
@@ -18,7 +19,7 @@ struct PRRow: View, Equatable {
   @StateObject private var pressBox = Box(false)
 
   static func == (a: PRRow, b: PRRow) -> Bool {
-    a.pr == b.pr && a.first == b.first && a.last == b.last && a.thumb === b.thumb && a.merging == b.merging
+    a.pr == b.pr && a.first == b.first && a.last == b.last && a.thumb === b.thumb && a.merging == b.merging && a.merged == b.merged
       && a.sent == b.sent && a.fresh == b.fresh && a.chats == b.chats && a.narrow == b.narrow && a.minute == b.minute
   }
   @StateObject private var hoverBox = Box(false)
@@ -100,8 +101,11 @@ struct PRRow: View, Equatable {
       }
 
       // One button at most: the next thing this pull request needs from you. The rest is in the right-click menu.
-      if pr.canMerge {
-        pill(merging != nil ? nil : "arrow.triangle.merge", "Merge", Status.approved.color,
+      if merged {
+        MergedPill()
+      } else if pr.canMerge || merging != nil {
+        // While it merges the button stays where it is and says what it is doing, so nothing jumps.
+        pill(merging != nil ? nil : "arrow.triangle.merge", merging.map { $0 == "Merging" ? "Merging" : $0 } ?? "Merge", Status.approved.color,
              help: pr.conflicting ? "Bring main in, keep both sides of \(Settings.changelog), then squash and merge" : "Squash and merge into main") { store.merge(pr) }
       } else if needsSend {
         pill(sent ? "checkmark" : "paperplane.fill", "Send", nil, help: "Send the link to Slack for review") { store.sendToSlack(pr) }
@@ -144,6 +148,24 @@ struct PRRow: View, Equatable {
       .contentShape(Capsule())
     }
     .buttonStyle(.plain).disabled(merging != nil).help(help)
+  }
+}
+
+/// What the Merge button turns into once GitHub has merged: solid green, a check that pops in.
+struct MergedPill: View {
+  @StateObject private var shown = Box(false)
+  var body: some View {
+    HStack(spacing: z(5)) {
+      Image(systemName: "checkmark").font(.system(size: Zoom.s * 10.5, weight: .heavy))
+        .scaleEffect(shown.v ? 1 : 0.2).rotationEffect(.degrees(shown.v ? 0 : -40))
+      Text("Merged").font(.system(size: Zoom.s * 11.5, weight: .bold))
+    }
+    .padding(.horizontal, z(12)).frame(height: z(28)).foregroundStyle(.white)
+    .background(Capsule().fill(Status.approved.color))
+    .shadow(color: Status.approved.color.opacity(shown.v ? 0.6 : 0), radius: z(10))
+    .scaleEffect(shown.v ? 1 : 0.85)
+    .onAppear { withAnimation(.spring(response: 0.34, dampingFraction: 0.55)) { shown.v = true } }
+    .help("Merged into main")
   }
 }
 
@@ -315,7 +337,7 @@ struct PRList: View {
   private func list(narrow: Bool) -> some View {
     ScrollView(showsIndicators: true) {
       VStack(alignment: .leading, spacing: z(8)) {
-        ForEach(groups, id: \.[0].id) { g in
+        ForEach(groups, id: \.[0].cardID) { g in
           let shared = store.sharedChats(g)
           Card(tint: g[0].tint) {
             HStack(spacing: z(8)) {
@@ -343,9 +365,10 @@ struct PRList: View {
             }
             .padding(.horizontal, z(10)).padding(.top, z(8)).padding(.bottom, z(4))
             ForEach(Array(g.enumerated()), id: \.element.id) { i, p in
-              PRRow(pr: p, first: i == 0, last: i == g.count - 1, thumb: store.thumbs[p.id], merging: store.merging[p.id],
+              PRRow(pr: p, first: i == 0, last: i == g.count - 1, thumb: store.thumbs[p.id], merging: store.merging[p.id], merged: store.merged.contains(p.id),
                     sent: store.sent.contains(p.id), fresh: store.fresh.contains(p.id), chats: (store.chats[p.id] ?? []).filter { c in !shared.contains { $0.id == c.id } },
                     narrow: narrow, minute: Int(Date().timeIntervalSince1970 / 60), store: store).equatable()
+                .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 0.97, anchor: .top))))
             }
           }
         }
