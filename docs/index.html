@@ -64,7 +64,75 @@ code.line{font:500 .875rem/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color
 /* A picture of the app, framed as a window. */
 .win{position:relative;border-radius:1.125rem;overflow:hidden;background:#27272a;box-shadow:0 2.5rem 5rem -1.5rem rgba(10,14,30,.55),0 0 0 1px rgba(255,255,255,.08)}
 .win.lights::before{content:"";position:absolute;left:calc(2.35% - .375rem);top:.5rem;width:.75rem;height:.75rem;border-radius:50%;background:#ed6a5e;box-shadow:1.25rem 0 0 #f4bf4f,2.5rem 0 0 #61c554}
-.hero .win{max-width:42.5rem;margin:3.5rem auto 0;border-bottom-left-radius:0;border-bottom-right-radius:0;max-height:34rem}
+
+
+/* The film. At rest it is a paused video: a dimmed still, one glass button, its length. Playing, the controls sit on the picture and leave when you watch. */
+.hero{padding-bottom:3.5rem}
+.film{position:relative;max-width:60rem;margin:3.5rem auto 0;aspect-ratio:16/9;border-radius:1.5rem;overflow:hidden;background:#dfe8f8;isolation:isolate;color:#fff;text-align:left;
+  box-shadow:0 2.5rem 5rem -1.5rem rgba(10,14,30,.55),0 0 0 1px rgba(20,24,40,.08);-webkit-tap-highlight-color:transparent}
+.film video{display:block;width:100%;height:100%;object-fit:cover;background:#dfe8f8;cursor:pointer}
+.film button{border:0;padding:0;margin:0;font:inherit;color:inherit;background:none;cursor:pointer}
+.film :focus-visible{outline:2px solid #fff;outline-offset:2px}
+.film svg{display:block;width:1.125rem;height:1.125rem;fill:currentColor}
+.film-dim{position:absolute;inset:0;pointer-events:none;background:radial-gradient(95% 85% at 50% 48%,rgba(14,16,24,.1),rgba(14,16,24,.2) 55%,rgba(14,16,24,.42));transition:opacity .45s}
+.film.on .film-dim{opacity:.5}
+.film.playing .film-dim{opacity:0}
+/* One button for the whole frame, in glass. It is there whenever the film is not moving. */
+.film .film-big{position:absolute;inset:0;display:grid;place-items:center;transition:opacity .25s}
+.film-big .glass{width:5.25rem;height:5.25rem;border-radius:50%;display:grid;place-items:center;background:rgba(30,32,40,.34);
+  -webkit-backdrop-filter:blur(16px) saturate(1.8);backdrop-filter:blur(16px) saturate(1.8);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.32),inset 0 1.5px 0 rgba(255,255,255,.7),inset 0 -1px 0 rgba(255,255,255,.14),0 1.25rem 2.5rem -.75rem rgba(0,0,0,.55);
+  transition:transform .35s cubic-bezier(.23,1,.32,1),background .3s}
+.film-big .glass svg{width:1.75rem;height:1.75rem;margin-left:.2rem;filter:drop-shadow(0 1px 2px rgba(0,0,0,.25))}
+.film-big:active .glass{transform:scale(.93)}
+.film .film-big:focus-visible{outline:none}
+.film-big:focus-visible .glass{outline:2px solid #fff;outline-offset:3px}
+@media (hover:hover){.film-big:hover .glass{transform:scale(1.08);background:rgba(30,32,40,.46)}}
+.film.playing .film-big{opacity:0;pointer-events:none}
+.film.playing .film-big .glass{transform:scale(1.25)}
+.film-len{position:absolute;right:1rem;bottom:1rem;font-size:.8125rem;font-weight:600;font-variant-numeric:tabular-nums;padding:.1875rem .5rem;border-radius:.5rem;background:rgba(18,18,22,.55);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);pointer-events:none;transition:opacity .25s}
+.film.on .film-len{opacity:0}
+.film-spin{position:absolute;left:50%;top:50%;width:2.75rem;height:2.75rem;margin:-1.375rem;border-radius:50%;border:3px solid rgba(255,255,255,.28);border-top-color:#fff;opacity:0;pointer-events:none;animation:film-spin .8s linear infinite;transition:opacity .2s .25s}
+.film.wait.playing .film-spin{opacity:1}
+@keyframes film-spin{to{transform:rotate(360deg)}}
+/* The controls: a line for the time, and a few plain buttons on a soft shadow. */
+.film-ui{position:absolute;left:0;right:0;bottom:0;padding:3rem 1rem .5rem;background:linear-gradient(180deg,rgba(10,10,14,0),rgba(10,10,14,.32) 45%,rgba(10,10,14,.62));
+  opacity:0;pointer-events:none;transition:opacity .3s}
+.film.on.ui .film-ui{opacity:1}
+.film.on.ui .film-ui>*{pointer-events:auto}
+.film.on.playing:not(.ui) video{cursor:none}
+.film-ui .row{display:flex;align-items:center;gap:.125rem;margin:0 -.375rem}
+.film-ui .gap{flex:1}
+.film-ui button{width:2.25rem;height:2.25rem;border-radius:50%;display:grid;place-items:center;flex:none;transition:background .15s,transform .16s cubic-bezier(.23,1,.32,1)}
+.film-ui button:active{transform:scale(.88)}
+@media (hover:hover){.film-ui button:hover{background:rgba(255,255,255,.18)}}
+.film-ui .t{font-size:.8125rem;font-weight:500;font-variant-numeric:tabular-nums;padding:0 .375rem;color:rgba(255,255,255,.92)}
+.film-ui .t .of{color:rgba(255,255,255,.6)}
+.film input[type=range]{-webkit-appearance:none;appearance:none;display:block;height:1.25rem;margin:0;padding:0;background:none;cursor:pointer;--p:0%}
+.film .seek{width:100%}
+.film .vol{width:4.5rem;flex:none;margin-right:.25rem}
+.film input[type=range]::-webkit-slider-runnable-track{height:.25rem;border-radius:999px;background:linear-gradient(90deg,#fff var(--p),rgba(255,255,255,.3) var(--p))}
+.film input[type=range]::-moz-range-track{height:.25rem;border-radius:999px;background:linear-gradient(90deg,#fff var(--p),rgba(255,255,255,.3) var(--p))}
+.film input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:.8125rem;height:.8125rem;border-radius:50%;background:#fff;margin-top:-.28125rem;box-shadow:0 1px 4px rgba(0,0,0,.45);transform:scale(0);transition:transform .16s cubic-bezier(.23,1,.32,1)}
+.film input[type=range]::-moz-range-thumb{width:.8125rem;height:.8125rem;border:0;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.film input[type=range]:hover::-webkit-slider-thumb,.film input[type=range]:focus-visible::-webkit-slider-thumb,.film input[type=range]:active::-webkit-slider-thumb{transform:scale(1)}
+.film .i-pause,.film.playing .i-play,.film .i-muted,.film.muted .i-sound{display:none}
+.film.playing .i-pause,.film.muted .i-muted{display:block}
+.film:fullscreen{max-width:none;margin:0;border-radius:0;aspect-ratio:auto;width:100%;height:100%;background:#000;box-shadow:none}
+.film:-webkit-full-screen{max-width:none;margin:0;border-radius:0;aspect-ratio:auto;width:100%;height:100%;background:#000;box-shadow:none}
+.film:fullscreen video,.film:-webkit-full-screen video{object-fit:contain;background:#000}
+.film:fullscreen .film-ui,.film:-webkit-full-screen .film-ui{padding:4rem 2rem 1.25rem}
+@media (max-width:60rem){
+  .hero{padding-bottom:1.5rem}
+  .film{margin-top:2.5rem;border-radius:1rem}
+  .film-big .glass{width:3.75rem;height:3.75rem}
+  .film-big .glass svg{width:1.375rem;height:1.375rem}
+  .film-len{right:.625rem;bottom:.625rem;font-size:.75rem}
+  .film-ui{padding:2rem .625rem .25rem}
+  .film input[type=range].vol{display:none}
+}
+@media (prefers-reduced-motion:reduce){.film *{transition:none}}
 
 section{padding:6.5rem 0 0}
 .head{text-align:center;max-width:44rem;margin:0 auto 3rem}
@@ -204,7 +272,34 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
     <code class="line">curl -fsSL https://galshichrur.github.io/perch/install.sh | sh</code>
     <span class="fine">Paste it in Terminal and Perch opens. <span class="ver">Version 1.3.1</span>, free and open source, macOS 14 or later. <a href="#start">Other ways</a></span>
   </div>
-  <div class="win lights"><img src="img/app.webp" width="1360" height="1890" alt="The Perch window: local dev servers on top, then pull requests in colored groups, each with its review dots"></div>
+  <div class="film" id="film">
+    <video playsinline preload="none" poster="video/poster.webp" width="2560" height="1440" aria-label="A 25 second film of Perch: every pull request as one dot, the window, a pull request page, an approval and the local dev servers">
+      <source src="video/perch.mp4" type='video/mp4; codecs="avc1.640034, mp4a.40.2"'>
+    </video>
+    <div class="film-dim"></div>
+    <div class="film-spin"></div>
+    <button class="film-big" type="button" aria-label="Play the film, 25 seconds, with sound"><span class="glass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.200v13.600a1 1 0 0 0 1.500.800l11-6.800a1 1 0 0 0 0-1.600l-11-6.800A1 1 0 0 0 8 5.200z"/></svg></span></button>
+    <span class="film-len" aria-hidden="true">0:25</span>
+    <div class="film-ui">
+      <input class="seek" type="range" min="0" max="25" step="0.01" value="0" aria-label="Position in the film">
+      <div class="row">
+        <button class="b-play" type="button" aria-label="Pause">
+          <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.200v13.600a1 1 0 0 0 1.500.800l11-6.800a1 1 0 0 0 0-1.600l-11-6.800A1 1 0 0 0 8 5.200z"/></svg>
+          <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4.500" height="14" rx="1.200"/><rect x="13.500" y="5" width="4.500" height="14" rx="1.200"/></svg>
+        </button>
+        <span class="t"><span class="now">0:00</span><span class="of"> / 0:25</span></span>
+        <span class="gap"></span>
+        <button class="b-mute" type="button" aria-label="Mute">
+          <svg class="i-sound" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5a1 1 0 0 0 1 1h3l4.300 3.600a1 1 0 0 0 1.700-.800V5.700a1 1 0 0 0-1.700-.800L8 8.500H5a1 1 0 0 0-1 1z"/><path d="M16.500 8.800a4.500 4.500 0 0 1 0 6.400M18.800 6.200a8 8 0 0 1 0 11.600" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/></svg>
+          <svg class="i-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5a1 1 0 0 0 1 1h3l4.300 3.600a1 1 0 0 0 1.700-.800V5.700a1 1 0 0 0-1.700-.800L8 8.500H5a1 1 0 0 0-1 1z"/><path d="M17 9.500l5 5M22 9.500l-5 5" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/></svg>
+        </button>
+        <input class="vol" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume">
+        <button class="b-full" type="button" aria-label="Full screen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 9.500v-5h5M19.500 14.500v5h-5M14.500 4.500h5v5M9.500 19.500h-5v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
 </header>
 
 <main>
@@ -401,6 +496,56 @@ fetch("https://api.github.com/repos/galshichrur/perch/releases/latest").then(fun
 document.querySelectorAll(".copycmd").forEach(function(b){b.addEventListener("click",function(){
   var t=b.querySelector("span"),was=t.textContent;
   navigator.clipboard.writeText(document.getElementById("cmd").textContent).then(function(){t.textContent="Copied. Paste it in Terminal";setTimeout(function(){t.textContent=was},2500)})})});
+// The film. Only its still loads with the page; the video starts loading when the pointer reaches it.
+(function(){
+  var box=document.getElementById("film");if(!box)return;
+  var v=box.querySelector("video"),big=box.querySelector(".film-big"),
+      play=box.querySelector(".b-play"),mute=box.querySelector(".b-mute"),full=box.querySelector(".b-full"),
+      seek=box.querySelector(".seek"),vol=box.querySelector(".vol"),now=box.querySelector(".now"),hide,drag=false,raf,warm=false;
+  var fill=function(el,part){el.style.setProperty("--p",(part*100).toFixed(2)+"%")};
+  var clock=function(s){s=Math.max(0,Math.floor(s));return Math.floor(s/60)+":"+("0"+s%60).slice(-2)};
+  var total=function(){return isFinite(v.duration)&&v.duration?v.duration:25};
+  var fs=function(){return document.fullscreenElement||document.webkitFullscreenElement};
+  // The smaller file, only where the Mac plays it without effort.
+  try{var av1='video/mp4; codecs="av01.0.13M.08"';
+    navigator.mediaCapabilities.decodingInfo({type:"file",video:{contentType:av1,width:2560,height:1440,bitrate:2300000,framerate:120}}).then(function(r){
+      if(r.supported&&r.smooth&&r.powerEfficient&&!warm)v.src="video/perch-av1.mp4"})}catch(e){}
+  var warmUp=function(){if(warm)return;warm=true;v.preload="auto";v.load()};
+  ["pointerenter","focusin","touchstart"].forEach(function(e){box.addEventListener(e,warmUp,{passive:true})});
+  v.volume=+vol.value;fill(vol,v.volume);
+  var show=function(){box.classList.add("ui");clearTimeout(hide);hide=setTimeout(function(){if(!v.paused&&!drag&&!box.querySelector(".film-ui :focus-visible"))box.classList.remove("ui")},2200)};
+  var paint=function(){if(!drag){seek.value=v.currentTime;fill(seek,v.currentTime/total())}now.textContent=clock(v.currentTime);if(!v.paused)raf=requestAnimationFrame(paint)};
+  var toggle=function(){if(v.paused||v.ended){warmUp();if(v.ended)v.currentTime=0;v.play().catch(function(){})}else v.pause()};
+  big.addEventListener("click",function(){var first=!box.classList.contains("on");box.classList.add("on");seek.max=total();toggle();show();if(first)play.focus({preventScroll:true})});
+  v.addEventListener("click",function(){toggle();show()});
+  play.addEventListener("click",toggle);
+  v.addEventListener("play",function(){box.classList.add("playing");play.setAttribute("aria-label","Pause");cancelAnimationFrame(raf);paint();show()});
+  v.addEventListener("pause",function(){box.classList.remove("playing");play.setAttribute("aria-label","Play");paint();box.classList.add("ui");clearTimeout(hide)});
+  v.addEventListener("waiting",function(){box.classList.add("wait")});
+  ["playing","canplay","seeked"].forEach(function(e){v.addEventListener(e,function(){box.classList.remove("wait")})});
+  v.addEventListener("loadedmetadata",function(){seek.max=total()});
+  v.addEventListener("seeked",paint);
+  v.addEventListener("ended",function(){box.classList.remove("on","ui","playing");if(fs())(document.exitFullscreen||document.webkitExitFullscreen).call(document)});
+  seek.addEventListener("input",function(){drag=true;v.currentTime=+seek.value;fill(seek,seek.value/total());now.textContent=clock(+seek.value);show()});
+  seek.addEventListener("change",function(){drag=false});
+  var sound=function(){box.classList.toggle("muted",v.muted||v.volume===0);mute.setAttribute("aria-label",v.muted||v.volume===0?"Sound on":"Mute");fill(vol,v.muted?0:v.volume);vol.value=v.muted?0:v.volume};
+  vol.addEventListener("input",function(){v.volume=+vol.value;v.muted=v.volume===0;show()});
+  mute.addEventListener("click",function(){v.muted=!v.muted;if(!v.muted&&v.volume===0)v.volume=.8});
+  v.addEventListener("volumechange",sound);
+  full.addEventListener("click",function(){
+    if(fs())(document.exitFullscreen||document.webkitExitFullscreen).call(document);
+    else if(box.requestFullscreen)box.requestFullscreen();else if(box.webkitRequestFullscreen)box.webkitRequestFullscreen();else if(v.webkitEnterFullscreen)v.webkitEnterFullscreen()});
+  ["pointermove","pointerdown","focusin"].forEach(function(e){box.addEventListener(e,show)});
+  box.addEventListener("pointerleave",function(){if(!v.paused&&!drag)box.classList.remove("ui")});
+  box.addEventListener("keydown",function(e){
+    if(!box.classList.contains("on")||e.metaKey||e.ctrlKey||e.altKey)return;var k=e.key.toLowerCase(),range=e.target.type==="range";
+    if(k==="k"||(k===" "&&e.target.tagName!=="BUTTON")){e.preventDefault();toggle()}
+    else if(k==="m")v.muted=!v.muted;else if(k==="f")full.click();
+    else if(!range&&k==="arrowright")v.currentTime=Math.min(total(),v.currentTime+2);
+    else if(!range&&k==="arrowleft")v.currentTime=Math.max(0,v.currentTime-2);else return;show()});
+  // It stops when you scroll past it.
+  if("IntersectionObserver"in window)new IntersectionObserver(function(es){if(!es[0].isIntersecting&&!v.paused)v.pause()},{threshold:.2}).observe(box);
+})();
 </script>
 </body>
 </html>
