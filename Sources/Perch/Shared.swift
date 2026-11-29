@@ -43,6 +43,10 @@ struct IconButton: View {
   }
 }
 
+/// `--plain` draws every pane and button without the system glass. Glass does not draw off screen, so
+/// pictures of the window taken without a screen use this.
+let plainMode = CommandLine.arguments.contains("--plain")
+
 extension View {
   /// The system's Liquid Glass on a button: it bends the light behind it and answers to a press.
   /// Labels stay white. A tint colors the glass itself, with a wash of the same color over it, because
@@ -51,6 +55,8 @@ extension View {
   @ViewBuilder func glass<S: Shape>(_ shape: S, tint: Color? = nil, plain: Color, on: Bool = true) -> some View {
     if !on {
       self
+    } else if plainMode {
+      self.background(shape.fill((tint ?? Color.white).opacity(tint == nil ? 0.12 : 0.62))).overlay(shape.stroke(Color.white.opacity(0.14), lineWidth: 1))
     } else if #available(macOS 26.0, *) {
       self.background(shape.fill((tint ?? .clear).opacity(0.5)))
         .glassEffect(tint.map { SwiftUI.Glass.regular.tint($0.opacity(0.5)).interactive() } ?? SwiftUI.Glass.regular.interactive(), in: shape)
@@ -67,7 +73,9 @@ extension View {
     // A pane with no color of its own takes graphite, so every pane in the window is the same kind of glass.
     let tint: Color? = given ?? Palette.colors[Palette.graphite].color
     let wash = shape.fill(LinearGradient(colors: [(tint ?? .clear).opacity(0.06), (tint ?? .clear).opacity(0.02)], startPoint: .topLeading, endPoint: .bottomTrailing))
-    if #available(macOS 26.0, *) {
+    if plainMode {
+      self.background(wash).background(shape.fill(Color.white.opacity(0.07))).overlay(shape.stroke(Color.white.opacity(0.09), lineWidth: 1))
+    } else if #available(macOS 26.0, *) {
       self.background(wash).glassEffect(tint.map { SwiftUI.Glass.regular.tint($0.opacity(0.09)) } ?? SwiftUI.Glass.regular, in: shape)
     } else {
       self.background(wash).background(shape.fill(Color.primary.opacity(0.05)))
@@ -79,6 +87,7 @@ extension View {
 struct WindowGlass: NSViewRepresentable {
   func makeNSView(context: Context) -> NSVisualEffectView {
     let v = NSVisualEffectView()
+    if plainMode { v.wantsLayer = true; v.layer?.backgroundColor = NSColor(white: 0.155, alpha: 1).cgColor; v.state = .inactive; v.material = .windowBackground }
     v.material = .underWindowBackground; v.blendingMode = .behindWindow
     // Always the same look: switching to the app must not repaint the whole window in another material.
     v.state = .active

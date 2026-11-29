@@ -156,6 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                         styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                         backing: .buffered, defer: false)
     window.title = "Perch"
+    if plainMode { window.appearance = NSAppearance(named: .darkAqua) }
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
@@ -490,7 +491,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     Task { @MainActor in
       await runs.read()
       await prs.refresh()
-      try? await Task.sleep(nanoseconds: demo ? 1_000_000_000 : 14_000_000_000)
+      // `--open <number> [--tab Files]` takes the picture of that pull request's page.
+      let args = CommandLine.arguments
+      if let i = args.firstIndex(of: "--open"), args.count > i + 1, let n = Int(args[i + 1]) {
+        let tab = args.firstIndex(of: "--tab").flatMap { args.count > $0 + 1 ? DetailTab(rawValue: args[$0 + 1]) : nil } ?? .talk
+        prs.open(n, tab: tab)
+      }
+      try? await Task.sleep(nanoseconds: demo ? 1_500_000_000 : 14_000_000_000)
       let v = window.contentView!
       let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
       v.cacheDisplay(in: v.bounds, to: rep)
