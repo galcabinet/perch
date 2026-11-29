@@ -14,9 +14,8 @@ nonisolated(unsafe) var selfTestLog: [String]? = nil
 func openLink(_ link: String) {
   guard let url = URL(string: link) else { return }
   if selfTestLog != nil { selfTestLog!.append(link); return }
-  let cfg = NSWorkspace.OpenConfiguration()
-  cfg.activates = true
-  NSWorkspace.shared.open(url, configuration: cfg)
+  // Perch may be the default browser. A link it opens itself must reach the real one, not come back.
+  MainActor.assumeIsolated { Links.toBrowser([url]) }
 }
 
 /// A small round button. Quiet until the pointer is on it.

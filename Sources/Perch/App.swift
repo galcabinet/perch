@@ -546,12 +546,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     if ProcessInfo.processInfo.environment["PERCH_START"] != "hidden", Settings.isSetUp { window.makeKeyAndOrderFront(nil) }
     updateVisibility()
     LoginItem.refresh()
+    if !demo, !testing { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { Links.startUp() } }
     if !demo { Updater.start { [weak self] in self?.visible == true } }
     // First start: ask the few things the app cannot guess.
     if !Settings.isSetUp { openWelcome() }
   }
 
   // MARK: Staying open
+
+  /// A link from another app. A pull request of the watched repository opens here; everything else goes on to the browser.
+  func application(_ application: NSApplication, open urls: [URL]) {
+    var others: [URL] = []
+    var shown: (Int, DetailTab)?
+    for u in urls {
+      if Links.wanted, Settings.isSetUp, let pr = Links.pullRequest(u) { shown = pr } else { others.append(u) }
+    }
+    Links.toBrowser(others)
+    guard let (n, tab) = shown else { return }
+    showWindow()
+    window.orderFrontRegardless()
+    prs.open(n, tab: tab)
+  }
 
   // Closing the window keeps the app running. The dots in the menu bar bring the window back.
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

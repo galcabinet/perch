@@ -49,6 +49,7 @@ struct SetupView: View {
   @StateObject private var newest = Box<String?>(nil)  // the latest released version, once asked
   @StateObject private var updating = Box("")
   @StateObject private var assistant = Box(Assistant.current)
+  @StateObject private var links = Box(Links.wanted && Links.active)
   @StateObject private var gh = Box("")  // what the GitHub CLI said: a login, or why not
 
   private var ready: Bool { repo.v.contains("/") && !author.v.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -168,6 +169,13 @@ struct SetupView: View {
           } footer: {
             note("Command-plus and Command-minus change it from the window too. Command-zero goes back to 100%.")
           }
+        }
+        Section {
+          Toggle("Open GitHub links in Perch", isOn: $links.v)
+        } footer: {
+          note(Links.active || !links.v
+               ? "Links to pull requests of \(repo.v.isEmpty ? "your repository" : repo.v), from Slack or anywhere on this Mac, open here. Every other link opens in \(Links.browser.map { $0.deletingPathExtension().lastPathComponent } ?? "your browser") as before."
+               : "macOS asks you once to let Perch receive links. It passes every link that is not a pull request on to your browser.")
         }
         Section {
           Toggle("Open at login", isOn: $login.v)
@@ -303,6 +311,10 @@ struct SetupView: View {
     d.set(clean(channel.v), forKey: "slackChannel")
     Keychain.set("slack-token", clean(token.v))
     Assistant.choose(assistant.v)
+    if links.v != (Links.wanted && Links.active) {
+      Links.wanted = links.v
+      if links.v { Links.take() } else { Links.giveBack() }
+    }
     LoginItem.set(login.v)
     done()
   }

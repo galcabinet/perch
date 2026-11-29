@@ -7,7 +7,7 @@
 # Needs the Xcode Command Line Tools (xcode-select --install). No Xcode.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION="${VERSION:-1.3.14}"
+VERSION="${VERSION:-1.3.15}"
 APP="dist/Perch.app"
 
 # One binary for Apple silicon and Intel. If this Mac cannot build both, build for this Mac only.
@@ -37,6 +37,17 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>LSUIElement</key><true/>
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>Web links</string>
+    <key>CFBundleURLSchemes</key><array><string>https</string><string>http</string></array>
+    <key>CFBundleTypeRole</key><string>Viewer</string>
+  </dict></array>
+  <key>CFBundleDocumentTypes</key><array><dict>
+    <key>CFBundleTypeName</key><string>Web page</string>
+    <key>CFBundleTypeRole</key><string>Viewer</string>
+    <key>LSHandlerRank</key><string>Alternate</string>
+    <key>LSItemContentTypes</key><array><string>public.html</string><string>public.xhtml</string></array>
+  </dict></array>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticTermination</key><false/>
   <key>NSSupportsSuddenTermination</key><false/>

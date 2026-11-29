@@ -21,6 +21,7 @@ Free and open source. macOS 14 or later, Apple silicon and Intel. The first star
 
 - **Every pull request is a dot.** Green is approved, amber needs only the reviewer's yes, red is not ready. Stacks are shown in order and related PRs in named groups.
 - **Read a PR without opening GitHub.** A click opens it in the window: description, comments, reviews, checks, commits and the diff. Pages are read ahead, so they open at once.
+- **GitHub links open in Perch.** A link to one of your pull requests, from Slack or anywhere on your Mac, opens in Perch. Every other link goes on to your browser. Turn it off in Settings.
 - **One click.** Merge, send a PR to Slack for review, or open a file in your editor.
 - **News on your screen.** When a reviewer approves or asks for changes, a small pill tells you, whatever app you are in.
 - **Local runs.** Start a project in several ways, pick a branch, and see every dev server that runs on your Mac, whoever started it.

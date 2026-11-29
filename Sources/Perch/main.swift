@@ -81,6 +81,20 @@ if let i = CommandLine.arguments.firstIndex(of: "--thinkframes"), CommandLine.ar
   exit(0)
 }
 
+// `--linktest` prints what Perch does with a few links: open a pull request here, or pass the link to the browser.
+if CommandLine.arguments.contains("--linktest") {
+  MainActor.assumeIsolated {
+    let r = Config.repo
+    for l in ["https://github.com/\(r)/pull/1116", "https://github.com/\(r)/pull/1116/files", "https://www.github.com/\(r.uppercased())/pull/7#issuecomment-1",
+              "https://github.com/\(r)/issues/5", "https://github.com/someone/else/pull/3", "https://example.com/pull/1", "https://github.com/\(r)/pull/abc"] {
+      let p = Links.pullRequest(URL(string: l)!)
+      print(l.replacingOccurrences(of: r, with: "<repo>").replacingOccurrences(of: r.uppercased(), with: "<REPO>"), "->", p.map { "Perch, #\($0.number), \($0.tab.rawValue)" } ?? "browser")
+    }
+    print("Perch receives web links now: \(Links.active), browser for the rest: \(Links.browser?.lastPathComponent ?? "none")")
+  }
+  exit(0)
+}
+
 MainActor.assumeIsolated {
   // One copy only, however it was started. A second start just shows the first one's window.
   let me = NSRunningApplication.current
