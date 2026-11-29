@@ -115,6 +115,7 @@ struct DetailView: View {
   @StateObject private var flipped = Box(Set<Int>())  // files folded or unfolded by hand
   @StateObject private var lit = Box<String?>(nil)
   @StateObject private var checkout = Box<(root: String, exact: Bool)?>(nil)  // this repository on this Mac
+  @StateObject private var built = Box(0)  // how many comments and reviews are built so far
   @StateObject private var whole = Box(false)  // false for the first frame: only the top of a long description is drawn
 
   init(store: PRStore, opened: Opened) {
@@ -132,19 +133,14 @@ struct DetailView: View {
     let p = store.parsed[opened.id]
     ScrollViewReader { proxy in
       ScrollView(showsIndicators: true) {
-        LazyVStack(alignment: .leading, spacing: z(8)) {
-          DetailHead(store: store, id: opened.id, pr: pr, d: d, tint: tint)
-          if let d, let p {
-            tabs(d)
-            switch tab.v {
-            case .talk: talk(d, p)
-            case .commits: commits(d)
-            case .checks: checks(d)
-            case .files: files(d, p)
-            }
+        // Only the diff, thousands of lines of the same height, is built as it scrolls into view. The rest is built
+        // whole: its blocks of text differ in height, and a lazy stack that guesses their heights scrolls past the end
+        // into empty space when the guesses come out too big.
+        Group {
+          if tab.v == .files, d != nil {
+            LazyVStack(alignment: .leading, spacing: z(8)) { page(d, p) }
           } else {
-            Text("Reading the pull request").font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary)
-              .frame(maxWidth: .infinity).padding(.vertical, z(40))
+            VStack(alignment: .leading, spacing: z(8)) { page(d, p) }
           }
         }
         .padding(.horizontal, z(10)).padding(.bottom, z(10))
@@ -163,6 +159,8 @@ struct DetailView: View {
         store.open(n)
         return .handled
       })
+      // A page read after it opened, or read again with new comments: build what is not there yet.
+      .onChange(of: pages.details[opened.id]?.fetched) { buildRest() }
       .onAppear {
         // Where this pull request's code is on this Mac: a worktree on its branch if there is one, else the main folder.
         let head = pages.details[opened.id]?.head ?? pr?.head ?? ""
@@ -174,11 +172,39 @@ struct DetailView: View {
         }
         // The first frame shows what fits on screen. The rest of a long description follows right after.
         DispatchQueue.main.async { whole.v = true }
+        buildRest()
         guard let key = opened.focus else { return }
         lit.v = key
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { proxy.scrollTo(key, anchor: .top) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { lit.v = nil }
       }
+    }
+  }
+
+  /// Adds the remaining comments and reviews, three per frame, until all are there. A review to land on is built at once.
+  private func buildRest() {
+    guard let d = pages.details[opened.id] else { return }
+    if let key = opened.focus, let i = d.events.firstIndex(where: { $0.key == key }) { built.v = max(built.v, i + 1) }
+    func more() {
+      guard built.v < d.events.count else { return }
+      DispatchQueue.main.async { built.v = min(d.events.count, built.v + 3); more() }
+    }
+    more()
+  }
+
+  @ViewBuilder private func page(_ d: PRDetail?, _ p: Parsed?) -> some View {
+    DetailHead(store: store, id: opened.id, pr: pr, d: d, tint: tint)
+    if let d, let p {
+      tabs(d)
+      switch tab.v {
+      case .talk: talk(d, p)
+      case .commits: commits(d)
+      case .checks: checks(d)
+      case .files: files(d, p)
+      }
+    } else {
+      Text("Reading the pull request").font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity).padding(.vertical, z(40))
     }
   }
 
@@ -214,14 +240,16 @@ struct DetailView: View {
     Card {
       VStack(alignment: .leading, spacing: z(10)) {
         Byline(author: d.author, words: "opened this " + agoWords(d.createdAt))
-        if p.body.isEmpty { Text("No description").font(.system(size: Zoom.s * 13)).foregroundStyle(.secondary) } else { MarkdownView(blocks: whole.v ? p.body : Array(p.body.prefix(10))) }
+        if p.body.isEmpty { Text("No description").font(.system(size: Zoom.s * 13)).foregroundStyle(.secondary) } else { MarkdownView(blocks: whole.v ? p.body : Array(p.body.prefix(6))) }
       }
       .padding(z(12))
     }
-    ForEach(d.events) { e in
+    // The first cards come with the first frame, the rest a few at a time on the frames after, so the page opens
+    // at once and is still built whole: no guessed heights, no empty space at the end.
+    ForEach(d.events.prefix(built.v)) { e in
       EventCard(event: e, round: pr?.rounds.first { $0.key == e.key }, parsed: p, lit: lit.v == e.key).id(e.key)
     }
-    if d.state == "OPEN" { CommentBox(store: store, id: d.number) }
+    if built.v >= d.events.count, d.state == "OPEN" { CommentBox(store: store, id: d.number) }
   }
 
   // MARK: Commits

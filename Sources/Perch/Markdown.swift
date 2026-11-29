@@ -299,8 +299,18 @@ struct SelectableText: NSViewRepresentable {
   }
   func makeCoordinator() -> Coordinator { Coordinator() }
 
+  /// Wraps its text at its own width, whatever width it was last asked about.
+  final class Wrapping: NSTextView {
+    override func setFrameSize(_ newSize: NSSize) {
+      super.setFrameSize(newSize)
+      if let tc = textContainer, tc.containerSize.width != newSize.width {
+        tc.containerSize = NSSize(width: newSize.width, height: .greatestFiniteMagnitude)
+      }
+    }
+  }
+
   func makeNSView(context: Context) -> NSTextView {
-    let v = NSTextView(frame: .zero)
+    let v = Wrapping(frame: .zero)
     v.isEditable = false; v.isSelectable = true; v.drawsBackground = false
     v.textContainerInset = .zero
     v.textContainer?.lineFragmentPadding = 0
@@ -324,12 +334,13 @@ struct SelectableText: NSViewRepresentable {
   }
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView v: NSTextView, context: Context) -> CGSize? {
-    guard let tc = v.textContainer, let lm = v.layoutManager else { return nil }
+    // Measured on its own, without touching the view: SwiftUI asks about several widths before it settles, and the
+    // view must keep wrapping at the width it is finally given, not the last one asked about.
+    guard let text = v.textStorage else { return nil }
     var w = proposal.width ?? 400
     if !w.isFinite || w < 40 { w = 400 }
-    tc.containerSize = NSSize(width: w, height: .greatestFiniteMagnitude)
-    lm.ensureLayout(for: tc)
-    return CGSize(width: w, height: ceil(lm.usedRect(for: tc).height))
+    let r = text.boundingRect(with: NSSize(width: w, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading])
+    return CGSize(width: w, height: ceil(r.height))
   }
 
   private static func rounded(_ size: CGFloat) -> NSFont {

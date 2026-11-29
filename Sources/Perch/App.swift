@@ -379,6 +379,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       }
       return
     }
+    if let i = args.firstIndex(of: "--scrolltest"), args.count > i + 1 {
+      // Opens a pull request, throws its page to the very bottom many times, and checks nothing empty shows there.
+      window.makeKeyAndOrderFront(nil)
+      Task { @MainActor in
+        await prs.refresh()
+        let n = Int(args[i + 1]) ?? prs.prs.first?.id ?? 0
+        prs.open(n)
+        for _ in 0..<60 where prs.details[n] == nil { try? await Task.sleep(nanoseconds: 250_000_000) }
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        func scrolls(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrolls) }
+        guard let sv = scrolls(window.contentView!).max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) else { exit(1) }
+        var worst: CGFloat = 0
+        for k in 0..<12 {
+          // A hard fling: as far as it goes, again and again, letting the page settle between.
+          let h = sv.documentView?.frame.height ?? 0
+          sv.contentView.scroll(to: NSPoint(x: 0, y: max(0, h - sv.contentView.bounds.height)))
+          sv.reflectScrolledClipView(sv.contentView)
+          try? await Task.sleep(nanoseconds: 120_000_000)
+          let h2 = sv.documentView?.frame.height ?? 0
+          let past = sv.contentView.bounds.maxY - h2
+          worst = max(worst, past)
+          if k == 11 { print("page \(Int(h2)) high, shown to \(Int(sv.contentView.bounds.maxY)), empty space past the end \(Int(max(0, worst))) at most") }
+        }
+        typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        if let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
+           let shot = unsafeBitCast(sym, to: Fn.self)(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0)?.takeRetainedValue(),
+           let png = NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:]) { try? png.write(to: URL(fileURLWithPath: args[i + 2 < args.count ? i + 2 : i + 1] + ".png")) }
+        exit(0)
+      }
+      return
+    }
     if args.contains("--thinktest") {
       // A real question to the AI in use, while watching the menu bar dots: do they move, and stop after.
       installStatusItem()
