@@ -320,3 +320,58 @@ extension PR {
   /// Changes whenever something on the pull request does. A saved copy with the same stamp is still good.
   var stamp: String { updatedAt + headOid + failedChecks }
 }
+
+// The pulse: how Perch learns within a few seconds that something happened on a pull request, without
+// reading everything over and over.
+//
+// GitHub pushes news only to servers, and Perch has none. So every few seconds Perch asks GitHub one small
+// question: "has the list of my open pull requests changed since the copy I hold?" It sends the stamp of that
+// copy along. While nothing changed GitHub answers "no" with an empty reply, which does not count against the
+// account's hourly limit. The moment a review, a comment, a push or a merge lands, the answer is "yes", and only
+// then does Perch do its full read. The once-a-minute read stays underneath for what this question cannot see,
+// such as a check that finishes.
+extension PRStore {
+  func startPulse() {
+    guard pulse == nil, !demo else { return }
+    pulse = Task { [weak self] in
+      var stamp = "", asked = ""
+      var wait = 4.0
+      while !Task.isCancelled {
+        try? await Task.sleep(nanoseconds: UInt64(wait * 1e9))
+        guard let self, Settings.isSetUp else { wait = 5; continue }
+        // Low Power Mode asks less often. Either way it is one tiny request on a connection kept open.
+        let base = ProcessInfo.processInfo.isLowPowerModeEnabled ? 15.0 : 4.0
+        let link = "https://api.github.com/repos/\(Config.repo)/issues?creator=\(Config.author)&state=open&sort=updated&direction=desc&per_page=100"
+        guard let url = URL(string: link) else { wait = 30; continue }
+        if link != asked { asked = link; stamp = "" }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        req.setValue("bearer \(await GitHub.auth())", forHTTPHeaderField: "Authorization")
+        if !stamp.isEmpty { req.setValue(stamp, forHTTPHeaderField: "If-None-Match") }
+        guard let (_, resp) = try? await GitHub.session.data(for: req), let http = resp as? HTTPURLResponse else {
+          wait = min(60, max(base, wait * 2))  // no network: ask less and less often until it is back
+          continue
+        }
+        self.pulseAsked += 1
+        switch http.statusCode {
+        case 304:
+          self.pulseQuiet += 1
+          wait = base
+        case 200:
+          let new = http.value(forHTTPHeaderField: "ETag") ?? ""
+          let changed = !stamp.isEmpty && new != stamp
+          stamp = new
+          wait = base
+          if changed { self.pulseHits += 1; await self.refresh() }
+        case 401:
+          _ = await GitHub.auth(fresh: true)
+          wait = 30
+        case 403, 429:
+          // GitHub asks for a pause. Take the one it names, or two minutes.
+          wait = Double(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 120
+        default:
+          wait = min(60, max(base, wait * 2))
+        }
+      }
+    }
+  }
+}

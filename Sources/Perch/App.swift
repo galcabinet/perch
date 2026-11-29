@@ -410,6 +410,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       }
       return
     }
+    if args.contains("--pulsetest") {
+      // Runs the pulse for half a minute and counts: how often it asked, how often GitHub said "changed",
+      // and what it cost against the hourly limit.
+      Task { @MainActor in
+        func used() async -> Int {
+          var r = URLRequest(url: URL(string: "https://api.github.com/rate_limit")!)
+          r.setValue("bearer \(await GitHub.auth())", forHTTPHeaderField: "Authorization")
+          guard let (d, _) = try? await GitHub.session.data(for: r), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                let core = (j["resources"] as? [String: Any])?["core"] as? [String: Any] else { return -1 }
+          return core["used"] as? Int ?? -1
+        }
+        await prs.refresh()
+        try? await Task.sleep(nanoseconds: 8_000_000_000)  // let the read-ahead of pages finish first
+        let before = await used()
+        prs.startPulse()
+        try? await Task.sleep(nanoseconds: 30_000_000_000)
+        let after = await used()
+        print("30 seconds: asked \(prs.pulseAsked) times, answered nothing new \(prs.pulseQuiet) times, changes seen \(prs.pulseHits), counted against the hourly limit \(after - before)")
+        exit(0)
+      }
+      return
+    }
     if args.contains("--thinktest") {
       // A real question to the AI in use, while watching the menu bar dots: do they move, and stop after.
       installStatusItem()
@@ -594,6 +616,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     updateVisibility()
     LoginItem.refresh()
     if !demo, !testing { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { Links.startUp() } }
+    if !demo, !testing { prs.startPulse() }
     if !demo { Updater.start { [weak self] in self?.visible == true } }
     // First start: ask the few things the app cannot guess.
     if !Settings.isSetUp { openWelcome() }

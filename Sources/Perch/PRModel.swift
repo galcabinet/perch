@@ -269,6 +269,8 @@ final class PRStore: ObservableObject {
   @Published var error: String?
   @Published var updated: Date?
   @Published var sent: Set<Int> = []
+  var pulse: Task<Void, Never>?
+  var pulseAsked = 0, pulseHits = 0, pulseQuiet = 0
   @Published var chats: [Int: [Chat]] = [:]  // the T3 Code chats behind each pull request
   @Published var toast: String?
   @Published var thumbs: [Int: NSImage] = [:]
