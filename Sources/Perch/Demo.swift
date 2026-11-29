@@ -38,6 +38,11 @@ extension PRStore {
     add(431, "Fix a crash when the list is empty", .unreviewed, group: 4, kind: .other, name: "On their own", pending: 0.6)
     colorGroups(&list)
     prs = list
+    let offline = Chat(id: "c1", title: "Offline sync for the editor", updated: now.addingTimeInterval(-600), working: true, archived: false)
+    for id in 412...415 { chats[id] = [offline] }
+    chats[398] = [Chat(id: "c2", title: "Passkeys on sign in", updated: now.addingTimeInterval(-9000), working: false, archived: false)]
+    chats[423] = [Chat(id: "c3", title: "Search as you type", updated: now.addingTimeInterval(-3000), working: false, archived: false),
+                  Chat(id: "c4", title: "Fix the search debounce", updated: now.addingTimeInterval(-20000), working: false, archived: false)]
     updated = now
     error = nil
   }

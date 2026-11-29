@@ -11,12 +11,13 @@ struct PRRow: View, Equatable {
   let merging: String?
   let sent: Bool
   let fresh: Bool
+  let chats: [Chat]
   let minute: Int  // changes once a minute, so "5m ago" stays true
   let store: PRStore
 
   static func == (a: PRRow, b: PRRow) -> Bool {
     a.pr == b.pr && a.first == b.first && a.last == b.last && a.thumb === b.thumb && a.merging == b.merging
-      && a.sent == b.sent && a.fresh == b.fresh && a.minute == b.minute
+      && a.sent == b.sent && a.fresh == b.fresh && a.chats == b.chats && a.minute == b.minute
   }
   @StateObject private var hoverBox = Box(false)
   private var hover: Bool { hoverBox.v }
@@ -64,6 +65,7 @@ struct PRRow: View, Equatable {
       }
       Spacer(minLength: 6)
 
+      if !chats.isEmpty { ChatButton(chats: chats) }
       // The reviews are the story of the pull request, so they are the biggest thing on the row.
       RoundsStrip(pr: pr, store: store)
 
@@ -111,6 +113,7 @@ struct PRRow: View, Equatable {
     .contextMenu {
       Button("Open") { store.open(pr.id) }
       Button("Open on GitHub") { openLink(pr.url) }
+      ForEach(chats.prefix(4)) { c in Button("Open the chat: \(c.title)") { T3.open(c) } }
       Button("Copy link") {
         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(pr.url, forType: .string)
       }
@@ -291,6 +294,7 @@ struct PRList: View {
     ScrollView(showsIndicators: true) {
       VStack(alignment: .leading, spacing: 8) {
         ForEach(groups, id: \.[0].id) { g in
+          let shared = store.sharedChats(g)
           Card(tint: g[0].tint) {
             HStack(spacing: 8) {
               ColorTile(pr: g[0], store: store)
@@ -302,6 +306,8 @@ struct PRList: View {
                 .buttonStyle(.plain).help("Open the stack on GitHub")
               }
               Spacer()
+              // The chat that made the whole stack or group. It shows here once, not again on every row.
+              if !shared.isEmpty { ChatButton(chats: shared) }
               HStack(spacing: 4) {
                 Image(systemName: g[0].kind == .stack ? "arrow.down" : (g[0].kind == .group ? "circle.grid.2x2.fill" : "circle.dotted"))
                   .font(.system(size: 9, weight: .bold))
@@ -315,7 +321,7 @@ struct PRList: View {
             .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
             ForEach(Array(g.enumerated()), id: \.element.id) { i, p in
               PRRow(pr: p, first: i == 0, last: i == g.count - 1, thumb: store.thumbs[p.id], merging: store.merging[p.id],
-                    sent: store.sent.contains(p.id), fresh: store.fresh.contains(p.id),
+                    sent: store.sent.contains(p.id), fresh: store.fresh.contains(p.id), chats: (store.chats[p.id] ?? []).filter { c in !shared.contains { $0.id == c.id } },
                     minute: Int(Date().timeIntervalSince1970 / 60), store: store).equatable()
             }
           }

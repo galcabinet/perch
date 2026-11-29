@@ -86,6 +86,7 @@ struct DetailBar: View {
       Text("#\(String(opened.id))").font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(.secondary)
       if store.detailBusy.contains(opened.id) { ProgressView().controlSize(.small).scaleEffect(0.7) }
       Spacer()
+      if let chats = store.chats[opened.id], !chats.isEmpty { ChatButton(chats: chats, size: 26, glass: true) }
       if let pr {
         bar("paperplane.fill", "Send the link to Slack") { store.sendToSlack(pr) }
       }

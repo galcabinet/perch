@@ -31,6 +31,17 @@ if let i = CommandLine.arguments.firstIndex(of: "--mdtest"), CommandLine.argumen
   exit(0)
 }
 
+// `--chats <owner/name> <number:branch>...` prints the T3 Code chats found for those pull requests.
+if let i = CommandLine.arguments.firstIndex(of: "--chats"), CommandLine.arguments.count > i + 1 {
+  var heads: [Int: String] = [:]
+  for a in CommandLine.arguments.dropFirst(i + 2) { let p = a.split(separator: ":", maxSplits: 1); if p.count == 2, let n = Int(p[0]) { heads[n] = String(p[1]) } }
+  let t = Date()
+  let found = T3.chats(repo: CommandLine.arguments[i + 1], heads: heads)
+  for n in heads.keys.sorted() { print("#\(n): " + (found[n] ?? []).map { "\($0.title)\($0.working ? " [working]" : "")" }.joined(separator: " | ")) }
+  print("T3 Code installed: \(T3.installed), read in \(Int(Date().timeIntervalSince(t) * 1000)) ms")
+  exit(0)
+}
+
 MainActor.assumeIsolated {
   // One copy only, however it was started. A second start just shows the first one's window.
   let me = NSRunningApplication.current

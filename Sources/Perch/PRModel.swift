@@ -235,6 +235,7 @@ final class PRStore: ObservableObject {
   @Published var error: String?
   @Published var updated: Date?
   @Published var sent: Set<Int> = []
+  @Published var chats: [Int: [Chat]] = [:]  // the T3 Code chats behind each pull request
   @Published var toast: String?
   @Published var thumbs: [Int: NSImage] = [:]
   /// The color of each stack and group: picked by the app the first time it shows up, or by the user.
@@ -332,7 +333,7 @@ final class PRStore: ObservableObject {
   private var clashBusy = false
   private var stackOf: [Int: Int] = [:]  // PR number to GitHub stack number
   private var stacksSig = ""
-  private var lastList: [PR] = []
+  var lastList: [PR] = []
   private let namingURL = Config.supportDir.appendingPathComponent("names.json")
   private let cacheURL = Config.supportDir.appendingPathComponent("verdicts-v2.json")
   private var timer: Timer?
@@ -357,6 +358,7 @@ final class PRStore: ObservableObject {
           s.repo == Settings.repo, s.author == Settings.author, !s.prs.isEmpty else { return }
     lastList = s.prs
     prs = layout(lastList)
+    loadChats()
     for p in lastList { loadThumb(p); settle(p.id, p.status, round: p.rounds.last?.key ?? "", quiet: true) }
     warmAll()
   }
@@ -528,6 +530,7 @@ final class PRStore: ObservableObject {
     known = known.filter { k, _ in list.contains { $0.id == k } }
     fresh.formIntersection(list.map(\.id))
     updated = Date()
+    loadChats()
     warmAll()
     nameGroups(list)
     loadStacks(list)
