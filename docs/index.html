@@ -170,6 +170,9 @@ footer li a{display:inline-flex;align-items:center;gap:.4rem}
 .split p+p{margin-top:.75rem}
 ul.ticks{list-style:none;padding:0;margin-top:1.25rem;display:grid;gap:.5rem;color:var(--soft)}
 ul.ticks li{padding-left:1.625rem;position:relative}
+ul.ticks.states li.new::before{background:#458ffa}ul.ticks.states li.back::before{background:#f78f2e}ul.ticks.states li.wait::before{background:#8e8e93}
+ul.ticks.states b{color:#fff;font-weight:600}
+.spot .ico{background:rgba(69,143,250,.24);color:#a9cbff}
 ul.ticks li::before{content:"";position:absolute;left:0;top:.5em;width:.625rem;height:.625rem;border-radius:50%;background:var(--green)}
 
 /* The three dots, as big as the idea. */
@@ -248,6 +251,7 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
 <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .297c-6.630 0-12 5.373-12 12 0 5.303 3.438 9.800 8.205 11.385.600.113.820-.258.820-.577 0-.285-.010-1.040-.015-2.040-3.338.724-4.042-1.610-4.042-1.610C4.422 18.070 3.633 17.700 3.633 17.700c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.070 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.760-1.605-2.665-.300-5.466-1.332-5.466-5.930 0-1.310.465-2.380 1.235-3.220-.135-.303-.540-1.523.105-3.176 0 0 1.005-.322 3.300 1.230.960-.267 1.980-.399 3-.405 1.020.006 2.040.138 3 .405 2.280-1.552 3.285-1.230 3.285-1.230.645 1.653.240 2.873.120 3.176.765.840 1.230 1.910 1.230 3.220 0 4.610-2.805 5.625-5.475 5.920.420.360.810 1.096.810 2.220 0 1.606-.015 2.896-.015 3.286 0 .315.210.690.825.570C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
 <symbol id="i-stack" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/></symbol>
 <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9.500 13h6M9.500 17h6"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.500 12s3.500-6.500 9.500-6.500 9.500 6.500 9.500 6.500-3.500 6.500-9.500 6.500S2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.750"/></symbol>
 <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-6 4.500z"/></symbol>
 <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.500 6l-3 12"/></symbol>
 <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.500V11a6 6 0 0112 0v5.500l1.500 2h-15zM10 21.500h4"/></symbol>
@@ -261,7 +265,7 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
   <nav>
     <div class="pill">
       <a class="brand" href="#top"><img src="img/icon-128.png" width="24" height="24" alt="">Perch</a>
-      <div class="links"><a href="#dots">Dots</a><a href="#read">Read</a><a href="#news">News</a><a href="#runs">Runs</a><a href="#faq">Questions</a></div>
+      <div class="links"><a href="#dots">Dots</a><a href="#read">Read</a><a href="#review">Review</a><a href="#news">News</a><a href="#runs">Runs</a><a href="#faq">Questions</a></div>
       <a class="btn" href="#start"><svg class="i"><use href="#i-apple"/></svg>Install</a>
     </div>
   </nav>
@@ -365,12 +369,48 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
   </div>
 </section>
 
+<section id="review" class="spot">
+  <div class="wrap">
+    <div class="head">
+      <span class="tok">spotting</span>
+      <h2>Your turn to spot</h2>
+      <p>Your teammates lift too. Perch lists every pull request that asks for your review, and tells you the moment one is yours to look at.</p>
+    </div>
+    <div class="grid g2">
+      <div class="card wide">
+        <div class="split">
+          <div>
+            <div class="ico"><svg class="i"><use href="#i-eye"/></svg></div><h3>Whose turn it is, in four colors</h3>
+            <ul class="ticks states">
+              <li class="new"><b>New.</b> You were asked and have not looked yet.</li>
+              <li class="back"><b>Back to you.</b> The author changed it since your review.</li>
+              <li class="wait"><b>Waiting on author.</b> You answered. They have not moved.</li>
+              <li><b>Approved by you.</b> Done, until it merges.</li>
+            </ul>
+            <p style="margin-top:1.25rem">The dots on a row are your own reviews of it, oldest first.</p>
+          </div>
+          <div class="shot"><img loading="lazy" src="img/reviewer.webp" width="1324" height="1034" alt="The To review side: a stack of three pull requests by one author, a group of two and two on their own, each with its author, size and a Review button where it is your turn"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="ico"><svg class="i"><use href="#i-stack"/></svg></div><h3>Know what it is before you open it</h3>
+        <p>Each row keeps the real title, who wrote it and how many lines it changes. Under the title, your AI tool writes one short line on what the PR does. Stacks stay in the order they land, and PRs about the same thing get one name.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg class="i"><use href="#i-chat"/></svg></div><h3>Say yes from the same window</h3>
+        <p>Read the diff, write what you think, then Approve or Request changes. The browser stays closed.</p>
+        <div class="shot"><img loading="lazy" src="img/reviewer-send.webp" width="1324" height="230" alt="The comment box of a pull request with three buttons: Request changes, Approve and Comment"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section id="news">
   <div class="wrap">
     <div class="head">
       <span class="tok">approved!</span>
       <h2>Good news finds you</h2>
-      <p>You do not have to keep checking. Perch waits in the Dock and speaks up when a reviewer does.</p>
+      <p>You do not have to keep checking. Perch waits in the menu bar and speaks up when a reviewer does.</p>
     </div>
     <div class="grid g2">
       <div class="card news wide">
