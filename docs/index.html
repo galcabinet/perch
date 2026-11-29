@@ -116,6 +116,9 @@ ul.ticks li::before{content:"";position:absolute;left:0;top:.5em;width:.625rem;h
 
 .news{background:linear-gradient(180deg,#27402f,#25302a);text-align:center;padding-bottom:0}
 .news img{margin:1rem auto -1.5rem;width:30rem}
+.t3{background:linear-gradient(160deg,#2c2f4d,var(--card) 62%)}
+.t3 .ico{background:rgba(122,133,250,.25);color:#b9c0ff}
+.t3 p{max-width:46rem;margin-bottom:0}
 .sm{border-radius:2rem;padding:2rem}
 .sm h3{font-size:1.25rem}
 .num{font-size:2.75rem;letter-spacing:-.04em;font-weight:600;line-height:1}
@@ -306,6 +309,11 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
           <div class="shot"><img loading="lazy" src="img/runs.webp" width="1321" height="442" alt="Two projects: one with three servers running on their ports, one starting with a progress bar"></div>
         </div>
       </div>
+      <div class="card wide t3">
+        <div class="ico"><svg class="i"><use href="#i-chat"/></svg></div>
+        <h3>Back to the chat that wrote it</h3>
+        <p>Write your pull requests with agents in <a href="https://t3.codes">T3 Code</a>? Every pull request gets a button that opens the chat behind it, and a stack shows the chat that made the whole stack. <b>The button turns blue while an agent is still working there.</b> Nothing to set up: Perch finds T3 Code by itself and only reads.</p>
+      </div>
       <div class="card sm"><div class="num">0%</div><h3 style="margin-top:.75rem"><svg class="i"><use href="#i-bolt"/></svg>CPU while idle</h3><p>A native Mac app. It stops asking GitHub when its window is hidden.</p></div>
       <div class="card sm"><div class="num">0</div><h3 style="margin-top:.75rem"><svg class="i"><use href="#i-lock"/></svg>servers of ours</h3><p>Perch talks to GitHub with your own sign-in. Nothing else leaves your Mac.</p></div>
       <div class="card sm"><div class="num">MIT</div><h3 style="margin-top:.75rem"><svg class="i"><use href="#i-github"/></svg>open source</h3><p>Read the code, build it yourself, send a PR. We will see it in Perch.</p></div>
@@ -344,6 +352,7 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
       <details><summary>Is it really free?</summary><p>Yes. Perch is free and open source under the MIT license. The code is on <a href="https://github.com/galshichrur/perch">GitHub</a>.</p></details>
       <details><summary>Which Macs does it run on?</summary><p>macOS 14 or later, on Apple silicon and Intel. The glass look needs macOS 26. Older systems get the same app with plain panels.</p></details>
       <details><summary>What does it need?</summary><p>The GitHub CLI, signed in. The welcome checks for it, helps you install it and signs you in.</p></details>
+      <details><summary>Does it work with T3 Code?</summary><p>Yes. If T3 Code is on your Mac, each pull request shows a button that opens the chat that made it. Perch reads T3 Code's records on your Mac and changes nothing. Without T3 Code, Perch works the same and the button is not shown.</p></details>
       <details><summary>Do I need Claude?</summary><p>No. If Claude Code is on your Mac, Perch uses it to read each review and tell amber from red, and to give stacks and PRs short names. Without it, Perch uses GitHub's own review state and your PR titles.</p></details>
       <details><summary>macOS says "Apple could not verify Perch". What now?</summary><p>That happens to a copy downloaded in the browser, because Perch is signed but not yet notarized by Apple. Click Done, then open System Settings, Privacy &amp; Security, scroll down and click Open Anyway. Or skip the warning: install with the Terminal command on this page.</p></details>
       <details><summary>How does it update?</summary><p>By itself. Perch checks for a new release, verifies it has the same signature, and swaps itself in while its window is out of sight.</p></details>

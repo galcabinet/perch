@@ -137,6 +137,22 @@ struct SetupView: View {
           note("A token is only for sending without opening Slack.")
         }
         Section {
+          HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+              Text(T3.installed ? "Connected" : "Not on this Mac").font(.system(size: 13, weight: .semibold))
+              Text(T3.installed ? "Pull requests show a button that opens their chat" : "Write pull requests with agents, then open their chat from Perch")
+                .font(.system(size: 11.5)).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if T3.installed { Image(systemName: "checkmark.circle.fill").foregroundStyle(Status.approved.color) }
+            else { Button("Get T3 Code") { openLink("https://t3.codes") } }
+          }
+        } header: {
+          head("T3 Code", "bubble.left.fill", Color(red: 0.48, green: 0.52, blue: 0.98))
+        } footer: {
+          note("Nothing to set up. Perch finds T3 Code by itself, reads which chat made which pull request, and changes nothing there.")
+        }
+        Section {
           Toggle("Open at login", isOn: $login.v)
         } footer: {
           note("Everything stays on this Mac. Settings: the app's preferences. Review notes, pictures and run logs: ~/Library/Application Support/Perch.")
@@ -151,7 +167,7 @@ struct SetupView: View {
       .padding(.horizontal, 20).padding(.bottom, 16).padding(.top, 6)
     }
     .padding(.top, 22)
-    .frame(width: 520, height: min((NSScreen.main?.visibleFrame.height ?? 800) - 40, first ? 860 : 900))
+    .frame(width: 520, height: min((NSScreen.main?.visibleFrame.height ?? 800) - 40, first ? 860 : 940))
     .background(WindowGlass())
     .ignoresSafeArea()
     .onAppear(perform: detect)
