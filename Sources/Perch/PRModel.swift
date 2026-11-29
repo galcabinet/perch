@@ -552,6 +552,8 @@ final class PRStore: ObservableObject {
     let laid = layout(list)
     if laid != prs { prs = laid }
     for p in list { loadThumb(p) }
+    // Every picture and film of every pull request, to disk, ahead of any click.
+    for p in list { for u in p.media { Pictures.shared.want(u, show: false) } }
     let kept = thumbs.filter { id, _ in list.contains { $0.id == id && $0.imageURL != nil } }
     if kept.count != thumbs.count { thumbs = kept }
     for p in list { settle(p.id, p.status, round: p.rounds.last?.key ?? "") }

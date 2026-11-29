@@ -15,6 +15,7 @@ struct PRRow: View, Equatable {
   var narrow = false
   let minute: Int  // changes once a minute, so "5m ago" stays true
   let store: PRStore
+  @StateObject private var pressBox = Box(false)
 
   static func == (a: PRRow, b: PRRow) -> Bool {
     a.pr == b.pr && a.first == b.first && a.last == b.last && a.thumb === b.thumb && a.merging == b.merging
@@ -71,6 +72,7 @@ struct PRRow: View, Equatable {
       RoundsStrip(pr: pr, store: store, few: narrow)
 
       if let img = thumb, !narrow {
+        let first = pr.videos.isEmpty ? (pr.media.firstIndex(of: pr.imageURL ?? "") ?? 0) : 0
         Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
           .frame(width: z(66), height: z(42), alignment: .top).clipped()
           .clipShape(RoundedRectangle(cornerRadius: z(7), style: .continuous))
@@ -87,15 +89,14 @@ struct PRRow: View, Equatable {
             }
           }
           .contentShape(Rectangle())
-          // Pointing shows it bigger beside the window, on the same frame. A click opens the viewer.
-          .onHover { inside in
-            if inside { Peek.show(img, beside: (NSApp.delegate as? AppDelegate)?.window) } else { Peek.hide() }
-          }
-          .onDisappear { Peek.hide() }
-          .onTapGesture {
-            let at = pr.videos.isEmpty ? (pr.media.firstIndex(of: pr.imageURL ?? "") ?? 0) : 0
-            PhotoViewer.show(pr.media, at: at, preview: pr.videos.isEmpty ? img : nil)
-          }
+          // The pointer arriving gets the sharp copy, or the film, ready. The press itself, not the release, opens it.
+          .onHover { if $0 { PhotoViewer.ready(pr.media, first: first) } }
+          .gesture(DragGesture(minimumDistance: 0).onChanged { _ in
+            guard !pressBox.v else { return }
+            pressBox.v = true
+            PhotoViewer.show(pr.media, at: first, preview: pr.videos.isEmpty ? img : nil)
+          }.onEnded { _ in pressBox.v = false })
+          .help(pr.videos.isEmpty ? "Click to see it big" : "Click to play the film")
       }
 
       // One button at most: the next thing this pull request needs from you. The rest is in the right-click menu.

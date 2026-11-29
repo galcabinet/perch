@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 
 /// The one window: local runs on top, pull requests under them.
@@ -383,6 +384,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       }
       return
     }
+    if let i = args.firstIndex(of: "--videotest"), args.count > i + 1 {
+      // A film from disk: got ready the way a pointer on its picture does, then opened and checked that it plays.
+      let file = URL(fileURLWithPath: args[i + 1]), u = "test://film"
+      setbuf(stdout, nil)
+      Task { @MainActor in
+        PhotoViewer.warm(test: true)
+        let still = await Task.detached { () -> NSImage? in
+          let gen = AVAssetImageGenerator(asset: AVURLAsset(url: file)); gen.appliesPreferredTrackTransform = true
+          return (try? gen.copyCGImage(at: CMTime(seconds: 0.4, preferredTimescale: 600), actualTime: nil)).map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
+        }.value
+        print("still frame read: \(still != nil)")
+        Pictures.shared.images[u] = still
+        Pictures.shared.videos[u] = file
+        PhotoViewer.ready([u], first: 0)
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        let t = ProcessInfo.processInfo.systemUptime
+        PhotoViewer.show([u], at: 0, test: true)
+        PhotoViewer.window?.displayIfNeeded(); CATransaction.flush()
+        let open = (ProcessInfo.processInfo.systemUptime - t) * 1000
+        let p = PhotoViewer.model.player(u, file: file)
+        var started = -1.0
+        for k in 0..<100 { if p.currentTime().seconds > 0.01 { started = Double(k) * 10; break }; try? await Task.sleep(nanoseconds: 10_000_000) }
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        print(String(format: "film: window up in %.1f ms, picture moving within %.0f ms, playing %@, at %.2f s", open, started, p.rate > 0 ? "yes" : "no", p.currentTime().seconds))
+        exit(0)
+      }
+      return
+    }
     if let i = args.firstIndex(of: "--viewertest"), args.count > i + 1 {
       // What the list holds before GitHub was asked anything, then a picture of the photo viewer.
       let atStart = prs.prs.count
@@ -399,17 +428,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
               let t = ProcessInfo.processInfo.systemUptime; f(); CATransaction.flush()
               return String(format: "%.1f", (ProcessInfo.processInfo.systemUptime - t) * 1000)
             }
-            let first = ms { Peek.show(small, beside: window) }
-            Peek.hide()
-            let again = ms { Peek.show(small, beside: window) }
-            report += "hover preview: first \(first) ms, after that \(again) ms\n"
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            Peek.hide()
             let open = ms { PhotoViewer.show(p.media, at: 0, preview: small, test: true) }
             PhotoViewer.close()
             let reopen = ms { PhotoViewer.show(p.media, at: 0, preview: small, test: true) }
             let v = (window.screen ?? NSScreen.main!).visibleFrame, f = PhotoViewer.window?.frame ?? .zero
             report += "viewer window: first open \(open) ms, after that \(reopen) ms, size \(Int(f.width))x\(Int(f.height)) on a \(Int(v.width))x\(Int(v.height)) screen\n"
+            let m = PhotoViewer.model
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            let z = ms { for _ in 0..<60 { m.zoom(1.03, at: CGPoint(x: 200, y: -120)); PhotoViewer.window?.displayIfNeeded() } }
+            let far = m.offset
+            m.move(by: CGSize(width: 99999, height: 99999))
+            report += "zoom: 60 steps drawn in \(z) ms, now \(Int(m.scale * 100))%, moved toward the pointer \(far.width < 0 && far.height > 0), a wild drag stays inside \(abs(m.offset.width) <= (m.fitted.width * m.scale - m.room.width) / 2 + 1)\n"
+            m.zoom(0)
           }
           PhotoViewer.show(p.media, at: 0, test: true)
           for _ in 0..<80 where Pictures.shared.images[p.media[0]] == nil && !Pictures.shared.failed.contains(p.media[0]) { try? await Task.sleep(nanoseconds: 250_000_000) }
@@ -429,6 +459,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       return
     }
 
+    // The picture viewer is built a moment after start, so the first click on a picture finds it made.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { PhotoViewer.warm() }
     Herald.onOpen = { [weak self] id in self?.showWindow(); self?.prs.open(id) }
     // Esc goes back from an open pull request, unless a text box has the keys.
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in

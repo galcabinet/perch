@@ -1,12 +1,13 @@
-// Pictures and films, bigger. Pointing at a pull request's picture shows it larger beside the window, at once.
-// A click opens it in a window of its own, of a middle size: zoom, move around, step through the others.
+// Pictures and films, bigger. A click opens one in a window of its own, of a middle size: zoom, move around,
+// step through the others. The window, the picture and the film player are all got ready before the click,
+// so the click itself only shows what is already there.
 import AppKit
-import AVKit
+import AVFoundation
 import SwiftUI
 
 final class ViewerModel: ObservableObject {
   @Published var urls: [String] = []
-  @Published var index = 0 { didSet { scale = 1; offset = .zero; held = .zero; stop() } }
+  @Published var index = 0 { didSet { scale = 1; offset = .zero; held = .zero; for p in players.values { p.pause() } } }
   @Published var scale: CGFloat = 1
   @Published var offset: CGSize = .zero
   var held: CGSize = .zero  // where the picture rested before the drag in hand
@@ -14,61 +15,56 @@ final class ViewerModel: ObservableObject {
   var preview: (url: String, image: NSImage)?
   private var players: [String: AVPlayer] = [:]
 
+  /// The picture's size at 100% and the room it has, as last drawn. Zoom and drag keep the picture inside with these.
+  var fitted: CGSize = .zero
+  var room: CGSize = .zero
+
   func step(_ by: Int) { if urls.count > 1 { index = (index + by + urls.count) % urls.count } }
-  func zoom(_ factor: CGFloat) {
-    scale = min(8, max(1, scale * factor))
-    if scale == 1 { offset = .zero; held = .zero }
+
+  /// Zooms by a factor, keeping the spot under `point` where it is. `point` counts from the middle of the picture's
+  /// place, to the right and down. Nil zooms on the middle. A factor of 0 goes back to 100%.
+  func zoom(_ factor: CGFloat, at point: CGPoint? = nil) {
+    let to = factor == 0 ? 1 : min(8, max(1, scale * factor))
+    guard to != scale else { return }
+    let p = point ?? .zero, k = to / scale
+    offset = CGSize(width: p.x - (p.x - offset.width) * k, height: p.y - (p.y - offset.height) * k)
+    scale = to
+    settle()
   }
-  /// The player for a film, made once and started.
-  func player(_ url: String, file: URL) -> AVPlayer {
-    if let p = players[url] { return p }
+  func move(by d: CGSize) {
+    guard scale > 1 else { return }
+    offset = CGSize(width: offset.width + d.width, height: offset.height + d.height)
+    settle()
+  }
+  /// Keeps an edge of the picture from coming further in than the edge of its room.
+  func settle() {
+    let mx = max(0, (fitted.width * scale - room.width) / 2), my = max(0, (fitted.height * scale - room.height) / 2)
+    offset = scale <= 1 ? .zero : CGSize(width: min(max(offset.width, -mx), mx), height: min(max(offset.height, -my), my))
+    held = offset
+  }
+
+  /// Gets a film ready to play: its player made and the file opened, waiting. Done when the pointer is on its picture.
+  func prepare(_ url: String, file: URL) {
+    guard players[url] == nil else { return }
     let p = AVPlayer(url: file)
+    p.automaticallyWaitsToMinimizeStalling = false  // the file is on this Mac: nothing to wait for
     players[url] = p
-    p.play()
+  }
+  /// The player for a film, started.
+  func player(_ url: String, file: URL) -> AVPlayer {
+    prepare(url, file: file)
+    let p = players[url]!
+    if p.rate == 0, !paused { p.play() }
     return p
   }
-  func toggle() { for p in players.values { if p.rate == 0 { p.play() } else { p.pause() } } }
-  func stop() { for p in players.values { p.pause() }; players = [:] }
-}
-
-/// The bigger copy that shows while the pointer is on a small picture. One panel, made once and reused, with
-/// no fade: it is there on the same frame the pointer arrives.
-@MainActor
-enum Peek {
-  private static var panel: NSPanel?
-  private static var view: NSImageView?
-
-  static func show(_ image: NSImage, beside window: NSWindow?) {
-    if panel == nil {
-      let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-      p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
-      p.level = .floating; p.ignoresMouseEvents = true; p.hidesOnDeactivate = false; p.isReleasedWhenClosed = false
-      p.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]
-      let v = NSImageView()
-      v.imageScaling = .scaleProportionallyUpOrDown
-      v.wantsLayer = true
-      v.layer?.cornerRadius = 12; v.layer?.cornerCurve = .continuous; v.layer?.masksToBounds = true
-      v.layer?.borderWidth = 1; v.layer?.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
-      v.layer?.backgroundColor = NSColor(white: 0.1, alpha: 1).cgColor
-      p.contentView = v
-      panel = p; view = v
-    }
-    guard let panel, let view, let window, let screen = window.screen ?? NSScreen.main else { return }
-    let px = image.representations.first.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) } ?? image.size
-    guard px.width > 0, px.height > 0 else { return }
-    let v = screen.visibleFrame
-    let k = min(600 / px.width, 440 / px.height, (v.height - 24) / px.height)
-    let size = CGSize(width: (px.width * k).rounded(), height: (px.height * k).rounded())
-    // Beside the window, on the side with room, level with the pointer.
-    let left = window.frame.minX - size.width - 10
-    let x = left >= v.minX + 6 ? left : min(window.frame.maxX + 10, v.maxX - size.width - 6)
-    let y = min(max(NSEvent.mouseLocation.y - size.height / 2, v.minY + 6), v.maxY - size.height - 6)
-    view.image = image
-    panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
-    panel.orderFrontRegardless()
+  private var paused = false
+  func toggle() {
+    guard urls.indices.contains(index), let p = players[urls[index]] else { return }
+    paused.toggle()
+    if paused { p.pause() } else { p.play() }
   }
-
-  static func hide() { panel?.orderOut(nil) }
+  /// Stops everything. Players are kept only for the set on screen.
+  func stop() { for p in players.values { p.pause() }; players = [:]; paused = false }
 }
 
 @MainActor
@@ -78,63 +74,91 @@ enum PhotoViewer {
   private static var monitor: Any?
   private static var closing: Any?
 
-  /// Opens the viewer on one picture or film of a set. The window is made once and kept, so the next open is instant.
-  /// `test` shows it without taking the keys, for a picture of it.
+  /// Builds the window and draws it once, off screen, so the first click finds it made. Called soon after start.
+  static func warm(test: Bool = false) {
+    guard window == nil else { return }
+    let screen = (NSApp.delegate as? AppDelegate)?.window.screen ?? NSScreen.main ?? NSScreen.screens[0]
+    let v = screen.visibleFrame
+    let size = NSSize(width: min(940, v.width * 0.62), height: min(660, v.height * 0.7))
+    let w = NSWindow(contentRect: NSRect(x: v.midX - size.width / 2, y: v.midY - size.height / 2, width: size.width, height: size.height),
+                     styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+    w.title = "Pictures"
+    w.titleVisibility = .hidden
+    w.titlebarAppearsTransparent = true
+    w.isReleasedWhenClosed = false
+    w.backgroundColor = NSColor(white: 0.11, alpha: 1)
+    w.appearance = NSAppearance(named: .darkAqua)
+    w.minSize = NSSize(width: 420, height: 320)
+    w.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+    w.animationBehavior = .none  // no grow-in: it is simply there
+    w.contentView = NSHostingView(rootView: ViewerView(model: model))
+    if !test { w.setFrameAutosaveName("Viewer") }
+    w.contentView?.layoutSubtreeIfNeeded()
+    w.displayIfNeeded()
+    window = w
+    closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+      Task { @MainActor in model.stop() }
+    }
+    monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .magnify]) { e in
+      guard let w = window, e.window === w, let view = w.contentView else { return e }
+      // Where the pointer is, from the middle of the picture's place, to the right and down.
+      let at = CGPoint(x: e.locationInWindow.x - view.bounds.width / 2, y: (view.bounds.height - e.locationInWindow.y) - (view.bounds.height / 2 - 12))
+      switch e.type {
+      case .magnify:
+        model.zoom(1 + e.magnification, at: at)
+      case .scrollWheel:
+        if e.modifierFlags.contains(.command) || !e.hasPreciseScrollingDeltas {
+          // A mouse wheel, or Command with two fingers on a trackpad: zoom on the pointer.
+          let d = e.hasPreciseScrollingDeltas ? e.scrollingDeltaY * 0.012 : max(-6, min(6, e.scrollingDeltaY)) * 0.11
+          if d != 0 { model.zoom(exp(d), at: at) }
+        } else if model.scale > 1 {
+          // Two fingers on a trackpad move a zoomed picture.
+          model.move(by: CGSize(width: e.scrollingDeltaX, height: e.scrollingDeltaY))
+        } else { return e }
+      default:
+        switch e.keyCode {
+        case 53: close()
+        case 123: model.step(-1)
+        case 124: model.step(1)
+        case 49: model.toggle()
+        case 24, 69: withAnimation(.easeOut(duration: 0.12)) { model.zoom(1.5) }
+        case 27, 78: withAnimation(.easeOut(duration: 0.12)) { model.zoom(1 / 1.5) }
+        case 29, 82: withAnimation(.easeOut(duration: 0.12)) { model.zoom(0) }
+        default: return e
+        }
+      }
+      return nil
+    }
+  }
+
+  /// The pointer is on a picture: bring the sharp copy into memory, and get a film ready, before the click.
+  static func ready(_ urls: [String], first: Int) {
+    guard !urls.isEmpty else { return }
+    let u = urls[min(max(first, 0), urls.count - 1)]
+    Pictures.shared.want(u)
+    // A film is known as one a moment after it is read from disk. Get its player ready as soon as it is.
+    Task { @MainActor in
+      for _ in 0..<30 {
+        if let file = Pictures.shared.videos[u] { model.prepare(u, file: file); return }
+        if Pictures.shared.images[u] != nil || Pictures.shared.failed.contains(u) { return }
+        try? await Task.sleep(nanoseconds: 40_000_000)
+      }
+    }
+  }
+
+  /// Opens the viewer on one picture or film of a set. `test` shows it without taking the keys, for a picture of it.
   static func show(_ urls: [String], at index: Int = 0, preview: NSImage? = nil, test: Bool = false) {
     guard !urls.isEmpty else { return }
-    Peek.hide()
-    model.stop()
+    warm(test: test)
     let i = min(max(index, 0), urls.count - 1)
+    if model.urls != urls { model.stop() }
     model.preview = preview.map { (urls[i], $0) }
     model.urls = urls
     model.index = i
-    for u in urls { Pictures.shared.want(u) }
-    if window == nil {
-      let screen = (NSApp.delegate as? AppDelegate)?.window.screen ?? NSScreen.main ?? NSScreen.screens[0]
-      let v = screen.visibleFrame
-      let size = NSSize(width: min(940, v.width * 0.62), height: min(660, v.height * 0.7))
-      let w = NSWindow(contentRect: NSRect(x: v.midX - size.width / 2, y: v.midY - size.height / 2, width: size.width, height: size.height),
-                       styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-      w.title = "Pictures"
-      w.titleVisibility = .hidden
-      w.titlebarAppearsTransparent = true
-      w.isReleasedWhenClosed = false
-      w.backgroundColor = NSColor(white: 0.11, alpha: 1)
-      w.appearance = NSAppearance(named: .darkAqua)
-      w.minSize = NSSize(width: 420, height: 320)
-      w.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-      w.contentView = NSHostingView(rootView: ViewerView(model: model))
-      if !test { w.setFrameAutosaveName("Viewer") }
-      window = w
-      closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
-        Task { @MainActor in model.stop() }
-      }
-      monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .magnify]) { e in
-        guard let w = window, e.window === w else { return e }
-        switch e.type {
-        case .magnify: model.zoom(1 + e.magnification)
-        case .scrollWheel:
-          // Two fingers move a zoomed picture. A mouse wheel, or Command with two fingers, zooms.
-          if e.hasPreciseScrollingDeltas, !e.modifierFlags.contains(.command) {
-            if model.scale > 1 { model.offset.width += e.scrollingDeltaX; model.offset.height += e.scrollingDeltaY; model.held = model.offset }
-          } else { model.zoom(1 + e.scrollingDeltaY * 0.02) }
-        default:
-          switch e.keyCode {
-          case 53: close()
-          case 123: model.step(-1)
-          case 124: model.step(1)
-          case 49: model.toggle()
-          case 24, 69: model.zoom(1.4)
-          case 27, 78: model.zoom(1 / 1.4)
-          case 29, 82: model.zoom(0)
-          default: return e
-          }
-        }
-        return nil
-      }
-    }
     if test { window?.ignoresMouseEvents = true; window?.orderFrontRegardless() }
-    else { NSApp.activate(ignoringOtherApps: true); window?.makeKeyAndOrderFront(nil) }
+    else { window?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
+    // The rest of the set comes in after the window is up.
+    DispatchQueue.main.async { for u in urls { Pictures.shared.want(u) } }
   }
 
   static func close() {
@@ -160,8 +184,9 @@ struct ViewerView: View {
           let sharp = pictures.images[url] != nil
           let fit = min(sharp ? 1 : 10, (g.size.width - 40) / max(natural.width, 1), (g.size.height - 116) / max(natural.height, 1))
           let size = CGSize(width: natural.width * fit, height: natural.height * fit)
+          let _ = { model.fitted = size; model.room = CGSize(width: g.size.width, height: g.size.height - 24) }()
           if let file = pictures.videos[url] {
-            VideoPlayer(player: model.player(url, file: file))
+            Film(player: model.player(url, file: file), toggle: { model.toggle() })
               .frame(width: size.width, height: size.height)
               .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
               .offset(y: -12)
@@ -171,12 +196,12 @@ struct ViewerView: View {
               .frame(width: size.width, height: size.height)
               .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
               .scaleEffect(model.scale).offset(model.offset).offset(y: -12)
-              .gesture(DragGesture().onChanged { d in
+              .gesture(DragGesture(minimumDistance: 1).onChanged { d in
                 guard model.scale > 1 else { return }
-                model.offset = CGSize(width: model.held.width + d.translation.width, height: model.held.height + d.translation.height)
-              }.onEnded { _ in model.held = model.offset })
-              .onTapGesture(count: 2) { model.zoom(model.scale > 1 ? 0 : 2.5) }
-              .animation(.easeOut(duration: 0.14), value: model.scale)
+                let from = model.held
+                model.offset = CGSize(width: from.width + d.translation.width, height: from.height + d.translation.height)
+              }.onEnded { _ in model.settle() })
+              .onTapGesture(count: 2) { withAnimation(.easeOut(duration: 0.14)) { model.zoom(model.scale > 1 ? 0 : 2.5) } }
               .id(url)
           }
         } else if pictures.failed.contains(url) {
@@ -201,12 +226,12 @@ struct ViewerView: View {
               Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 18).padding(.horizontal, 2)
             }
             if pictures.videos[url] == nil {
-              tool("minus", "Zoom out") { model.zoom(1 / 1.4) }
+              tool("minus", "Zoom out") { withAnimation(.easeOut(duration: 0.12)) { model.zoom(1 / 1.5) } }
               Text("\(Int(model.scale * 100))%").font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
                 .foregroundStyle(.white).frame(width: 46)
-              tool("plus", "Zoom in") { model.zoom(1.4) }
+              tool("plus", "Zoom in") { withAnimation(.easeOut(duration: 0.12)) { model.zoom(1.5) } }
             } else {
-              Text("Space plays and pauses").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.75)).padding(.horizontal, 10)
+              Text("Click or Space to play and pause").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.75)).padding(.horizontal, 10)
             }
           }
           .padding(5)
@@ -236,6 +261,61 @@ struct ViewerView: View {
     }
     .buttonStyle(.plain).help(help)
   }
+}
+
+/// A film, drawn straight by the system's video layer: no player chrome to build, so it is on screen at once.
+/// A click plays and pauses. The line under it shows how far it is, and a drag on it moves through the film.
+struct Film: View {
+  let player: AVPlayer
+  let toggle: () -> Void
+
+  var body: some View {
+    FilmLayer(player: player)
+      .contentShape(Rectangle())
+      .onTapGesture(perform: toggle)
+      .overlay(alignment: .bottom) {
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+          let total = player.currentItem?.duration.seconds ?? 0
+          let at = total.isFinite && total > 0 ? min(1, max(0, player.currentTime().seconds / total)) : 0
+          GeometryReader { g in
+            ZStack(alignment: .leading) {
+              Color.white.opacity(0.22)
+              Color.white.frame(width: g.size.width * at)
+            }
+            .contentShape(Rectangle().inset(by: -8))
+            .gesture(DragGesture(minimumDistance: 0).onChanged { d in
+              guard total.isFinite, total > 0 else { return }
+              let to = min(1, max(0, d.location.x / max(g.size.width, 1))) * total
+              player.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            })
+          }
+          .frame(height: 4)
+        }
+      }
+  }
+}
+
+struct FilmLayer: NSViewRepresentable {
+  let player: AVPlayer
+  final class Host: NSView {
+    let film = AVPlayerLayer()
+    override init(frame: NSRect) {
+      super.init(frame: frame)
+      wantsLayer = true
+      film.videoGravity = .resizeAspect
+      film.backgroundColor = NSColor.black.cgColor
+      layer?.addSublayer(film)
+    }
+    required init?(coder: NSCoder) { nil }
+    override func layout() {
+      super.layout()
+      CATransaction.begin(); CATransaction.setDisableActions(true)
+      film.frame = bounds
+      CATransaction.commit()
+    }
+  }
+  func makeNSView(context: Context) -> Host { let v = Host(); v.film.player = player; return v }
+  func updateNSView(_ v: Host, context: Context) { if v.film.player !== player { v.film.player = player } }
 }
 
 /// The pictures of the page a picture belongs to, so the viewer can step through them.
