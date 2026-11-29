@@ -39,23 +39,61 @@ extension AppDelegate {
   @objc func statusClicked() {
     let e = NSApp.currentEvent
     if e?.type == .rightMouseUp || e?.modifierFlags.contains(.control) == true { showStatusMenu(); return }
-    // A click hides a window that is in front, and brings up one that is hidden or behind other apps.
-    if Settings.isSetUp, window.isVisible, window.isKeyWindow, NSApp.isActive { window.orderOut(nil); return }
-    let fresh = !window.isVisible
-    showWindow()
-    if fresh, Settings.isSetUp { placeUnderStatusItem() }
+    guard Settings.isSetUp else { showWindow(); return }
+    // One click opens, one click closes. "Open" means the user can see it: on this desktop and with no other
+    // app's window over it. Whether Perch is the active app says nothing here, because a click on a menu bar
+    // icon does not make its app active, and that is what made the window show twice.
+    if windowInSight { window.orderOut(nil); return }
+    placeUnderStatusItem()
+    if window.isMiniaturized { window.deminiaturize(nil) }
+    NSApp.activate(ignoringOtherApps: true)
+    window.makeKeyAndOrderFront(nil)
   }
 
-  /// Puts the window right under the dots, inside the screen.
-  private func placeUnderStatusItem() {
+  /// True when the window is showing on the desktop in view, with nothing from another app lying over it.
+  var windowInSight: Bool {
+    guard window.isVisible, window.isOnActiveSpace, !window.isMiniaturized else { return false }
+    let mine = ProcessInfo.processInfo.processIdentifier
+    let above = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow, .excludeDesktopElements], CGWindowID(window.windowNumber)) as? [[String: Any]] ?? []
+    // Screen coordinates here count from the top of the main screen.
+    let top = NSScreen.screens.first?.frame.maxY ?? 0
+    let me = CGRect(x: window.frame.minX, y: top - window.frame.maxY, width: window.frame.width, height: window.frame.height)
+    for w in above {
+      guard (w[kCGWindowLayer as String] as? Int) == 0, (w[kCGWindowOwnerPID as String] as? Int32) != mine,
+            (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.05,
+            let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
+      let r = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
+      // A sliver of overlap is not "covered". A real part of the window under another one is.
+      let o = r.intersection(me)
+      if !o.isNull, o.width * o.height > me.width * me.height * 0.12 { return false }
+    }
+    return true
+  }
+
+  /// Puts the window right under the dots, on their screen, and never taller or wider than that screen.
+  /// Done before the window is shown, so it does not jump.
+  func placeUnderStatusItem() {
     guard let b = statusItem?.button, let bw = b.window, let screen = bw.screen ?? NSScreen.main else { return }
     let at = bw.convertToScreen(b.convert(b.bounds, to: nil))
     let v = screen.visibleFrame
     var f = window.frame
-    f.size.height = min(f.height, v.height - 8)
+    f.size.height = min(f.height, v.height - 12)
+    f.size.width = min(f.width, v.width - 16)
     f.origin.x = min(max(at.midX - f.width / 2, v.minX + 8), v.maxX - f.width - 8)
     f.origin.y = v.maxY - f.height - 4
-    window.setFrame(f, display: true)
+    if f != window.frame { window.setFrame(f, display: false) }
+  }
+
+  /// Keeps a window that is shown some other way (a news pill, the end of the welcome) inside its screen.
+  func fitToScreen() {
+    guard let screen = window.screen ?? NSScreen.main else { return }
+    let v = screen.visibleFrame
+    var f = window.frame
+    f.size.height = min(f.height, v.height - 12)
+    f.size.width = min(f.width, v.width - 16)
+    f.origin.x = min(max(f.minX, v.minX + 8), v.maxX - f.width - 8)
+    f.origin.y = min(max(f.minY, v.minY + 4), v.maxY - f.height - 4)
+    if f != window.frame { window.setFrame(f, display: false) }
   }
 
   private func showStatusMenu() {

@@ -176,7 +176,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     window.isOpaque = false
     window.backgroundColor = .clear
     window.minSize = minWindow
-    window.collectionBehavior = [.managed, .fullScreenNone]
+    // It opens on the desktop in view, and next to a full screen app, without throwing the user to another desktop.
+    window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
     window.tabbingMode = .disallowed
     window.delegate = self
     window.contentView = NSHostingView(rootView: RootView(runs: runs, prs: prs, nav: prs.nav))
@@ -343,11 +344,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         await prs.refresh()
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         var out = ["icon in the menu bar: \(statusItem?.button?.window != nil), picture \(statusItem?.button?.image != nil)"]
-        for i in 1...3 {
+        // Start from a window far too tall and half off the screen, the way a bigger display leaves it.
+        window.setFrame(NSRect(x: 40, y: -900, width: 700, height: 2400), display: false)
+        for i in 1...6 {
+          if i == 5 { NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate(); try? await Task.sleep(nanoseconds: 700_000_000) }
           statusClicked()
           try? await Task.sleep(nanoseconds: 900_000_000)
           let b = statusItem?.button, at = b?.window?.convertToScreen(b!.convert(b!.bounds, to: nil)) ?? .zero
-          out.append("click \(i): window showing \(window.isVisible), front \(window.isKeyWindow), under the icon \(abs(window.frame.midX - at.midX) < 400 && window.frame.maxY <= at.minY + 2)")
+          let v = (window.screen ?? NSScreen.main!).visibleFrame
+          out.append("click \(i): showing \(window.isVisible), in sight \(windowInSight), under the icon \(abs(window.frame.midX - at.midX) < 400 && window.frame.maxY <= at.minY + 2), whole window on screen \(v.insetBy(dx: -1, dy: -1).contains(window.frame))")
         }
         print(out.joined(separator: "\n"))
         exit(0)
@@ -454,6 +459,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       return
     }
     if window.isMiniaturized { window.deminiaturize(nil) }
+    if window.isVisible { fitToScreen() } else { placeUnderStatusItem() }
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
   }
