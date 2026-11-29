@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import AVFoundation
 import SwiftUI
 
@@ -158,7 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
   func applicationDidFinishLaunching(_ n: Notification) {
     NSApp.mainMenu = buildMenu()
-    if CommandLine.arguments.count == 1 { installStatusItem() }
+    if CommandLine.arguments.count == 1 { installStatusItem(); installHotKey() }
     if demo { runs.loadDemo() }
     let args = CommandLine.arguments
     let testing = args.count > 1
@@ -398,22 +399,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       return
     }
     if args.contains("--menutest") {
-      // The menu bar icon: is it there, and does a click show, hide and show the window again.
-      installStatusItem()
+      // The dots and the shortcut: the window comes back exactly where and how big it was left, every time.
+      installStatusItem(); installHotKey()
+      UserDefaults.standard.set(true, forKey: "placedOnce")
       Task { @MainActor in
         await prs.refresh()
-        try? await Task.sleep(nanoseconds: 1_500_000_000)
-        var out = ["icon in the menu bar: \(statusItem?.button?.window != nil), picture \(statusItem?.button?.image != nil)"]
-        // Start from a window far too tall and half off the screen, the way a bigger display leaves it.
-        window.setFrame(NSRect(x: 40, y: -900, width: 700, height: 2400), display: false)
-        for i in 1...6 {
-          if i == 5 { NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate(); try? await Task.sleep(nanoseconds: 700_000_000) }
-          statusClicked()
-          try? await Task.sleep(nanoseconds: 900_000_000)
-          let b = statusItem?.button, at = b?.window?.convertToScreen(b!.convert(b!.bounds, to: nil)) ?? .zero
-          let v = (window.screen ?? NSScreen.main!).visibleFrame
-          out.append("click \(i): showing \(window.isVisible), in sight \(windowInSight), under the icon \(abs(window.frame.midX - at.midX) < 400 && window.frame.maxY <= at.minY + 2), whole window on screen \(v.insetBy(dx: -1, dy: -1).contains(window.frame))")
+        let v = (window.screen ?? NSScreen.main!).visibleFrame
+        let mine = NSRect(x: v.minX + 300, y: v.minY + 120, width: 610, height: 640)
+        window.setFrame(mine, display: true)
+        window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        var out: [String] = []
+        @MainActor func note(_ what: String) { out.append("\(what): showing \(window.isVisible), in sight \(windowInSight), same place and size \(window.frame == mine)") }
+        statusClicked(); try? await Task.sleep(nanoseconds: 500_000_000); note("click on the dots")
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        statusClicked(); try? await Task.sleep(nanoseconds: 700_000_000); note("click again, from Finder")
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        window.orderOut(nil)
+        // A real Control-Option-P, through the system, with Finder in front and the window hidden.
+        for down in [true, false] {
+          let e = CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState), virtualKey: CGKeyCode(kVK_ANSI_P), keyDown: down)
+          e?.flags = [.maskControl, .maskAlternate]; e?.post(tap: .cghidEventTap)
         }
+        try? await Task.sleep(nanoseconds: 900_000_000); note("Control-Option-P from Finder")
+        let t = ProcessInfo.processInfo.systemUptime
+        hotKeyPressed(); window.displayIfNeeded(); CATransaction.flush()
+        out.append(String(format: "the shortcut again hides it in %.1f ms: hidden \(!window.isVisible)", (ProcessInfo.processInfo.systemUptime - t) * 1000))
+        let t2 = ProcessInfo.processInfo.systemUptime
+        hotKeyPressed(); window.displayIfNeeded(); CATransaction.flush()
+        out.append(String(format: "and brings it back in %.1f ms, same place and size \(window.frame == mine)", (ProcessInfo.processInfo.systemUptime - t2) * 1000))
         print(out.joined(separator: "\n"))
         exit(0)
       }
@@ -582,10 +598,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       if let w = settings, w.isVisible { NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil) } else { openWelcome() }
       return
     }
-    if window.isMiniaturized { window.deminiaturize(nil) }
-    if window.isVisible { fitToScreen() } else { placeUnderStatusItem() }
-    NSApp.activate(ignoringOtherApps: true)
-    window.makeKeyAndOrderFront(nil)
+    bringBack()
   }
 
   // MARK: Zoom

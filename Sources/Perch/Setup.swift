@@ -171,6 +171,12 @@ struct SetupView: View {
           }
         }
         Section {
+          HStack {
+            Text("Open Perch from any app")
+            Spacer()
+            Text("⌃ ⌥ P").font(.system(size: 12, weight: .semibold, design: .rounded)).padding(.horizontal, 8).frame(height: 22)
+              .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.1)))
+          }
           Toggle("Open GitHub links in Perch", isOn: $links.v)
         } footer: {
           note(Links.active || !links.v

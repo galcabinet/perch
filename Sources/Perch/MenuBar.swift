@@ -1,6 +1,7 @@
 // Perch lives in the menu bar: three small dots at the top of the screen. A click shows or hides the
 // window under them. A right click has the rest: settings, updates, quit. There is no Dock icon.
 import AppKit
+import Carbon.HIToolbox
 
 extension AppDelegate {
   func installStatusItem() {
@@ -62,10 +63,37 @@ extension AppDelegate {
     // app's window over it. Whether Perch is the active app says nothing here, because a click on a menu bar
     // icon does not make its app active, and that is what made the window show twice.
     if windowInSight { window.orderOut(nil); return }
-    placeUnderStatusItem()
+    bringBack()
+  }
+
+  /// Shows the window where the user left it, at the size they left it. Only the very first time does it go
+  /// under the dots. It is only moved again when it would not fit the screen.
+  func bringBack() {
+    if UserDefaults.standard.bool(forKey: "placedOnce") { fitToScreen() } else {
+      placeUnderStatusItem()
+      UserDefaults.standard.set(true, forKey: "placedOnce")
+    }
     if window.isMiniaturized { window.deminiaturize(nil) }
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
+  }
+
+  /// Control-Option-P, from any app: the same as a click on the dots. Registered with the system, so it needs
+  /// no permission and costs nothing while it waits.
+  func installHotKey() {
+    var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+    InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+      DispatchQueue.main.async { (NSApp.delegate as? AppDelegate)?.hotKeyPressed() }
+      return noErr
+    }, 1, &spec, nil, nil)
+    var ref: EventHotKeyRef?
+    let id = EventHotKeyID(signature: OSType(0x50524348), id: 1)  // "PRCH"
+    RegisterEventHotKey(UInt32(kVK_ANSI_P), UInt32(controlKey | optionKey), id, GetApplicationEventTarget(), 0, &ref)
+  }
+
+  @objc func hotKeyPressed() {
+    guard Settings.isSetUp else { showWindow(); return }
+    if windowInSight, NSApp.isActive { window.orderOut(nil) } else { bringBack() }
   }
 
   /// True when the window is showing on the desktop in view, with nothing from another app lying over it.
@@ -117,7 +145,8 @@ extension AppDelegate {
   private func showStatusMenu() {
     let m = NSMenu()
     func add(_ title: String, _ sel: Selector, _ key: String = "") { m.addItem(withTitle: title, action: sel, keyEquivalent: key).target = self }
-    add("Open Perch", #selector(showWindow))
+    m.addItem(withTitle: "Open Perch", action: #selector(showWindow), keyEquivalent: "p").target = self
+    m.items.last?.keyEquivalentModifierMask = [.control, .option]
     add("Refresh", #selector(refreshAll), "r")
     m.addItem(.separator())
     add("Settings…", #selector(openSettings), ",")

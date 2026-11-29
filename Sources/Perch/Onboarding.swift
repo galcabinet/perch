@@ -386,7 +386,7 @@ struct OnboardView: View {
       }
       .padding(8).plate(RoundedRectangle(cornerRadius: 18, style: .continuous))
       .padding(.horizontal, 60).padding(.top, 28)
-      Text("Perch lives in your menu bar. Look for the three dots at the top of the screen.")
+      Text("Perch lives in your menu bar, at the three dots. Press Control-Option-P to open it from any app.")
         .font(.system(size: 13)).foregroundStyle(.secondary).padding(.top, 18)
       Spacer(minLength: 10)
     }
