@@ -32,6 +32,9 @@ enum Assistant: String, CaseIterable, Identifiable {
   /// question as it allows: no tools, no saved session. A tool that does not know the model, because the
   /// account lacks it or the tool is older, is asked again on its own default.
   func ask(_ instructions: String, _ data: String, timeout: TimeInterval = 90) async -> [String: Any]? {
+    // The menu bar dots show that the AI is at work, for as long as it is.
+    await MainActor.run { Thinking.begin(self) }
+    defer { Task { @MainActor in Thinking.end() } }
     var text = ""
     switch self {
     case .claude:

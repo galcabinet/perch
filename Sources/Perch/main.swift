@@ -64,6 +64,23 @@ if CommandLine.arguments.contains("--asktest") {
   exit(0)
 }
 
+// `--thinkframes <png>` draws the thinking dots, frame after frame, side by side, four times their size.
+if let i = CommandLine.arguments.firstIndex(of: "--thinkframes"), CommandLine.arguments.count > i + 1 {
+  MainActor.assumeIsolated {
+    let n = 8, w: CGFloat = 26 * 4, h: CGFloat = 16 * 4
+    let strip = NSImage(size: NSSize(width: w * CGFloat(n + 1), height: h), flipped: false) { _ in
+      NSColor(white: 0.16, alpha: 1).setFill(); NSRect(x: 0, y: 0, width: w * CGFloat(n + 1), height: h).fill()
+      AppDelegate.dots.draw(in: NSRect(x: 0, y: 0, width: w, height: h))
+      for k in 0..<n { AppDelegate.frame(Double(k) / Double(n)).draw(in: NSRect(x: w * CGFloat(k + 1), y: 0, width: w, height: h)) }
+      return true
+    }
+    if let t = strip.tiffRepresentation, let r = NSBitmapImageRep(data: t), let png = r.representation(using: .png, properties: [:]) {
+      try? png.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+    }
+  }
+  exit(0)
+}
+
 MainActor.assumeIsolated {
   // One copy only, however it was started. A second start just shows the first one's window.
   let me = NSRunningApplication.current

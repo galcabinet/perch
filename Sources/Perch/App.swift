@@ -338,6 +338,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       }
       return
     }
+    if args.contains("--thinktest") {
+      // A real question to the AI in use, while watching the menu bar dots: do they move, and stop after.
+      installStatusItem()
+      Task { @MainActor in
+        guard let ai = Assistant.current else { print("no AI tool on this Mac"); exit(1) }
+        var seen = Set<ObjectIdentifier>()
+        let watch = Task { @MainActor in
+          while !Task.isCancelled { if let i = statusItem?.button?.image { seen.insert(ObjectIdentifier(i)) }; try? await Task.sleep(nanoseconds: 20_000_000) }
+        }
+        let t = Date()
+        let j = await ai.ask(verdictInstructions, "<<<OLDER MESSAGE\n(none)\n>>>\n<<<NEWEST MESSAGE\nREVIEW CHANGES_REQUESTED:\nPlease add a test for the retry path.\n>>>")
+        let during = seen.count
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        watch.cancel()
+        print("\(ai.name): answered \(j != nil) in \(String(format: "%.1f", Date().timeIntervalSince(t)))s, different dot pictures shown while it worked \(during), back to rest after \(statusItem?.button?.image === AppDelegate.dots), still busy \(Thinking.isBusy)")
+        exit(0)
+      }
+      return
+    }
     if args.contains("--menutest") {
       // The menu bar icon: is it there, and does a click show, hide and show the window again.
       installStatusItem()
