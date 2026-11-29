@@ -411,6 +411,9 @@ struct DetailHead: View {
 
         Text(title).font(.system(size: Zoom.s * 21, weight: .bold, design: .rounded)).lineSpacing(1)
           .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        if let line = pr?.short, !line.isEmpty {
+          Text(line).font(.system(size: Zoom.s * 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
 
         if let pr, d?.state != "MERGED", d?.state != "CLOSED" {
           if !pr.note.isEmpty, pr.status == .waiting || pr.status == .blocked {
@@ -484,7 +487,7 @@ struct StackStrip: View {
             .padding(z(2.5))
             .overlay(Circle().strokeBorder(Color.primary.opacity(m.id == pr.id ? 0.85 : 0), lineWidth: 1.5))
         }
-        .buttonStyle(.plain).help("#\(String(m.id)) \(m.short.isEmpty ? m.title : m.short)")
+        .buttonStyle(.plain).help("#\(String(m.id)) \(m.title)")
       }
       Text("\(pr.order) of \(mates.count)").font(.system(size: Zoom.s * 11).monospacedDigit()).foregroundStyle(.secondary)
     }

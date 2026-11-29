@@ -12,12 +12,14 @@ extension PRStore {
       list.enumerated().map { i, r in Round(at: ago(r.0), key: "r\(i)", status: r.1, note: "") }
     }
     var list: [PR] = []
+    let blurbs = [412: "Keeps the editor usable with no connection", 413: "Stores changes locally until the network returns", 398: "Lets people sign in without a password",
+                  430: "Adds a print-ready export for sharing boards", 431: "Stops the empty state from crashing on launch"]
     func add(_ id: Int, _ title: String, _ status: Status, note: String = "", group: Int, kind: GroupKind, name: String,
              order: Int = 0, of count: Int = 0, stack: Int? = nil, rounds r: [(Double, Status)] = [],
              pending: Double? = nil, sent: Double? = nil, clash: Bool = false, picture: Int? = nil) {
       var p = PR(id: id, title: title, url: "https://github.com/acme/atlas/pull/\(id)", head: "b\(id)", base: clash || status == .approved ? "main" : "b\(id - 1)",
                  updatedAt: "", headOid: "", reviewDecision: "", failedChecks: "", isDraft: false, status: status, note: note)
-      p.short = title; p.group = group; p.kind = kind; p.groupName = name; p.order = order; p.stackNumber = stack
+      p.short = blurbs[id] ?? ""; p.group = group; p.kind = kind; p.groupName = name; p.order = order; p.stackNumber = stack
       p.hasParent = kind == .stack && order > 1; p.hasChild = kind == .stack && order < count
       p.rounds = rounds(r); p.pendingSince = pending.map(ago); p.sentAt = sent.map(ago)
       if clash { p.conflicting = true; p.conflictFiles = ["CHANGELOG.md"] }

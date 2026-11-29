@@ -62,9 +62,12 @@ struct PRRow: View, Equatable {
       VStack(alignment: .leading, spacing: z(3)) {
         HStack(alignment: .firstTextBaseline, spacing: z(6)) {
           Text("#\(String(pr.id))").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
-          Text(pr.short.isEmpty ? pr.title : pr.short).font(.system(size: Zoom.s * 13.5, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+          // The real title, on one line. One too long is cut at the end; the whole of it shows on hover.
+          Text(pr.title).font(.system(size: Zoom.s * 13.5, weight: .semibold)).lineLimit(1).truncationMode(.tail)
         }
+        // Under it: what needs doing, when something does. Otherwise the AI's one line on what the pull request is.
         if !line.isEmpty { Text(line).font(.system(size: Zoom.s * 11)).foregroundStyle(.secondary).lineLimit(1) }
+        else if !pr.short.isEmpty { Text(pr.short).font(.system(size: Zoom.s * 11)).foregroundStyle(.tertiary).lineLimit(1) }
       }
       Spacer(minLength: z(6))
 
