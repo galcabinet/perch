@@ -410,6 +410,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       }
       return
     }
+    if args.contains("--stackmergetest") {
+      // Merges the first stack of the repository for real, approved or not, through the app's own path, and
+      // reports what the app showed. Only for a throwaway repository.
+      Task { @MainActor in
+        await prs.refresh()
+        for _ in 0..<60 where !prs.prs.contains(where: \.inStack) || !PRStore.hasStackTool { try? await Task.sleep(nanoseconds: 500_000_000) }
+        let group = prs.prs.filter { $0.inStack }
+        guard !group.isEmpty else { print("no stack found, stack tool \(PRStore.hasStackTool)"); exit(1) }
+        print("stack \(group[0].stackNumber ?? 0): \(group.map { "#\($0.id)\($0.isDraft ? " draft" : "")" }.joined(separator: ", ")), header button would show: \(prs.wholeStackReady(group))")
+        var said: [String] = []
+        prs.mergeStack(group, only: group)
+        var sawMerged = false
+        for _ in 0..<240 {
+          if let t = prs.toast, said.last != t { said.append(t) }
+          if !prs.merged.isEmpty { sawMerged = true }
+          if prs.stackMerging.isEmpty, prs.merged.isEmpty, prs.merging.isEmpty { break }
+          try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        let left = prs.prs.filter { g in group.contains { $0.id == g.id } }.map(\.id)
+        print("the app said: \(said), showed Merged on the rows: \(sawMerged), rows left: \(left)")
+        exit(0)
+      }
+      return
+    }
     if args.contains("--pulsetest") {
       // Runs the pulse for half a minute and counts: how often it asked, how often GitHub said "changed",
       // and what it cost against the hourly limit.

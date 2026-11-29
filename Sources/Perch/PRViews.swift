@@ -352,23 +352,31 @@ struct PRList: View {
               Spacer()
               // The chat that made the whole stack or group. It shows here once, not again on every row.
               if !shared.isEmpty { ChatButton(chats: shared) }
-              // A stack goes in as one: every approved pull request from the bottom up, all or none.
+              // A stack goes in as one, when all of it is approved: all or none, in one click.
               let part = store.readyPart(of: g)
-              if !part.isEmpty, !part.contains(where: { store.merged.contains($0.id) }) {
-                let busy = g[0].stackNumber.map { store.stackMerging.contains($0) } ?? false
+              let busy = g[0].stackNumber.map { store.stackMerging.contains($0) } ?? false
+              if (store.wholeStackReady(g) || busy), !part.contains(where: { store.merged.contains($0.id) }) {
                 Button { store.mergeStack(g) } label: {
                   HStack(spacing: z(5)) {
                     if busy { ProgressView().controlSize(.mini) } else { Image(systemName: "arrow.triangle.merge").font(.system(size: Zoom.s * 10, weight: .bold)) }
-                    Text(busy ? "Merging" : (part.count == g.count ? (g.count == 1 ? "Merge" : "Merge all \(g.count)") : "Merge first \(part.count)"))
-                      .font(.system(size: Zoom.s * 11.5, weight: .semibold))
+                    Text(busy ? "Merging" : (g.count == 1 ? "Merge" : "Merge all \(g.count)")).font(.system(size: Zoom.s * 11.5, weight: .semibold))
                   }
                   .padding(.horizontal, z(12)).frame(height: z(26)).foregroundStyle(.white)
                   .glass(Capsule(), tint: Status.approved.color, plain: Status.approved.color.opacity(0.3))
                   .contentShape(Capsule())
                 }
                 .buttonStyle(.plain).disabled(busy)
-                .help(part.count == g.count ? "Squash and merge the whole stack into main, all of it or none of it"
-                      : "Squash and merge the first \(part.count), which are approved. The rest keep their place and their reviews.")
+                .help("Squash and merge the whole stack, all of it or none of it")
+              } else if !part.isEmpty, g[0].inStack {
+                // Part of the stack is approved. Merging only that part makes GitHub push the rest again, which can
+                // cost the rest their approvals, so it is not one click: it waits in a menu, with the warning.
+                Menu {
+                  Button("Merge only the first \(part.count). The rest are pushed again and may need a new review") { store.mergeStack(g) }
+                } label: {
+                  Text("\(part.count) of \(g.count) approved").font(.system(size: Zoom.s * 11, weight: .medium))
+                }
+                .menuStyle(.borderlessButton).fixedSize()
+                .help("The stack merges in one click when all \(g.count) are approved")
               }
               HStack(spacing: z(4)) {
                 Image(systemName: g[0].kind == .stack ? "arrow.down" : (g[0].kind == .group ? "circle.grid.2x2.fill" : "circle.dotted"))

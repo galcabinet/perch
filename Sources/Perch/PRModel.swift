@@ -923,11 +923,15 @@ final class PRStore: ObservableObject {
     guard group.first?.inStack == true, Self.hasStackTool || demo else { return [] }
     return Array(group.prefix { $0.ready })
   }
+  /// True when the whole stack can go in. Only then is one click safe: after a merge of just the bottom part,
+  /// GitHub rebases and pushes what is left, within seconds, and a repository that drops approvals on a push
+  /// then drops theirs. Seen on a test stack: merged at :50, the pull request above it pushed at :55.
+  func wholeStackReady(_ group: [PR]) -> Bool { let p = readyPart(of: group); return !p.isEmpty && p.count == group.count }
 
   /// Merges the approved bottom part of a stack, all of it or none of it, with GitHub's own stack merge.
   /// Nothing is rebased or pushed, so the pull requests above keep their approvals.
-  func mergeStack(_ group: [PR]) {
-    let part = readyPart(of: group)
+  func mergeStack(_ group: [PR], only forced: [PR]? = nil) {
+    let part = forced ?? readyPart(of: group)
     guard let top = part.last, let key = group.first?.stackNumber, !stackMerging.contains(key) else { return }
     stackMerging.insert(key)
     for p in part { merging[p.id] = "Merging" }
