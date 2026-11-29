@@ -61,7 +61,7 @@ struct PRRow: View, Equatable {
 
       VStack(alignment: .leading, spacing: z(3)) {
         HStack(alignment: .firstTextBaseline, spacing: z(6)) {
-          Text("#\(String(pr.id))").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
+          Text("#\(String(pr.number))").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
           // The real title, on one line. One too long is cut at the end; the whole of it shows on hover.
           Text(pr.title).font(.system(size: Zoom.s * 13.5, weight: .semibold)).lineLimit(1).truncationMode(.tail)
         }
@@ -258,6 +258,7 @@ struct RoundDot<Mark: View>: View {
 struct StatusPills: View {
   @ObservedObject var store: PRStore
   var review = false
+  var focus: String? = nil
 
   var body: some View {
     // The words go first when the window gets narrow, then the counts are all that is left.
@@ -269,8 +270,8 @@ struct StatusPills: View {
 
   private func pills(words: Bool) -> some View {
     let counts: [(icon: String, color: Color, label: String, n: Int)] = review
-      ? [Ask.new, .back, .waiting, .approved].map { a in (a.icon, a.color, a.label, store.asks.filter { $0.ask == a }.count) }
-      : [(Status.approved, "Approved"), (.waiting, "Need the yes"), (.blocked, "Not ready"), (.unreviewed, "No review")].map { s, label in (s.icon, s.color, label, store.prs.filter { $0.status == s }.count) }
+      ? [Ask.new, .back, .waiting, .approved].map { a in (a.icon, a.color, a.label, store.asks.filter { $0.ask == a && (focus == nil || $0.repo == focus) }.count) }
+      : [(Status.approved, "Approved"), (.waiting, "Need the yes"), (.blocked, "Not ready"), (.unreviewed, "No review")].map { s, label in (s.icon, s.color, label, store.prs.filter { $0.status == s && (focus == nil || $0.repo == focus) }.count) }
     return HStack(spacing: z(6)) {
       ForEach(counts, id: \.label) { c in
         if c.n > 0 {
@@ -341,8 +342,26 @@ struct PRHeader: View {
 /// Every open pull request, in cards: stacks first, then groups, then the ones on their own.
 struct PRList: View {
   @ObservedObject var store: PRStore
+  @ObservedObject var nav: Nav
   var review = false  // the pull requests that wait for you, in the same cards
-  private var shown: [PR] { review ? store.asks : store.prs }
+  private var shown: [PR] {
+    let all = review ? store.asks : store.prs
+    guard Repos.many, let f = nav.focus else { return all }
+    return all.filter { $0.repo == f }
+  }
+  /// With several repositories, each one is a section. The ones where something needs you come first.
+  private var sections: [RepoSection] {
+    var by: [String: [[PR]]] = [:], order: [String] = []
+    for g in groups { if by[g[0].repo] == nil { order.append(g[0].repo) }; by[g[0].repo, default: []].append(g) }
+    let all = order.map { RepoSection(id: $0, groups: by[$0] ?? []) }
+    return all.filter { $0.needs > 0 } + all.filter { $0.needs == 0 }
+  }
+  private func key(_ s: RepoSection) -> String { (review ? "r:" : "") + s.id }
+  /// Open unless folded by hand. Left alone, a section is open when something in it needs you.
+  private func isOpen(_ s: RepoSection) -> Bool {
+    if !Repos.many || nav.focus == s.id { return true }
+    return !(nav.folded[key(s)] ?? (s.needs == 0))
+  }
 
   var groups: [[PR]] {
     var out: [[PR]] = []
@@ -360,14 +379,21 @@ struct PRList: View {
   private func list(narrow: Bool, room: CGFloat) -> some View {
     ScrollView(showsIndicators: true) {
       VStack(alignment: .leading, spacing: z(8)) {
-        ForEach(groups, id: \.[0].cardID) { g in
+        ForEach(sections) { s in
+          if Repos.many {
+            RepoHead(section: s, open: isOpen(s), review: review, solo: nav.focus == s.id) {
+              withAnimation(.snappy(duration: 0.22)) { nav.folded[key(s)] = isOpen(s) }
+            }
+          }
+          if isOpen(s) {
+        ForEach(s.groups, id: \.[0].cardID) { g in
           let shared = store.sharedChats(g)
           Card(tint: g[0].tint) {
             HStack(spacing: z(8)) {
               ColorTile(pr: g[0], store: store)
               Text(g[0].groupName).font(.system(size: Zoom.s * 16, weight: .bold, design: .rounded)).lineLimit(1)
               if g[0].kind == .stack, let num = g[0].stackNumber {
-                Button { openLink("https://github.com/\(Config.repo)/stack/\(num)") } label: {
+                Button { openLink("https://github.com/\(g[0].repo)/stack/\(num)") } label: {
                   Text("#\(String(num))").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain).help("Open the stack on GitHub")
@@ -419,6 +445,8 @@ struct PRList: View {
                     narrow: narrow, minute: Int(Date().timeIntervalSince1970 / 60), store: store).equatable()
                 .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 0.97, anchor: .top))))
             }
+          }
+        }
           }
         }
         if shown.isEmpty {
@@ -485,12 +513,13 @@ struct ColorTile: View {
 struct PRFooter: View {
   @ObservedObject var store: PRStore
   var review = false
+  var focus: String? = nil
   var body: some View {
     HStack {
       Text(store.toast ?? store.error ?? (store.updated.map { "Updated \($0.formatted(date: .omitted, time: .shortened))" } ?? ""))
         .lineLimit(1)
       Spacer()
-      Text(review ? "\(store.asks.filter { $0.ask?.yours == true }.count) for you" : "\(store.prs.count) open")
+      Text(review ? "\(store.asks.filter { $0.ask?.yours == true && (focus == nil || $0.repo == focus) }.count) for you" : "\(store.prs.filter { focus == nil || $0.repo == focus }.count) open")
     }
     .font(.system(size: Zoom.s * 10.5)).foregroundStyle(.tertiary)
     .padding(.horizontal, z(16)).padding(.vertical, z(7))

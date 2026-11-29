@@ -38,7 +38,8 @@ enum LoginItem {
 struct SetupView: View {
   let first: Bool
   var done: () -> Void
-  @StateObject private var repo = Box(Settings.repo)
+  @StateObject private var repos = Box(Repos.all)
+  @StateObject private var found = Box<[(name: String, open: Int)]>([])
   @StateObject private var author = Box(Settings.author)
   @StateObject private var reviewer = Box(Settings.reviewer)
   @StateObject private var changelog = Box(Settings.changelog)
@@ -52,7 +53,7 @@ struct SetupView: View {
   @StateObject private var links = Box(Links.wanted && Links.active)
   @StateObject private var gh = Box("")  // what the GitHub CLI said: a login, or why not
 
-  private var ready: Bool { repo.v.contains("/") && !author.v.trimmingCharacters(in: .whitespaces).isEmpty }
+  private var ready: Bool { !repos.v.isEmpty && !author.v.trimmingCharacters(in: .whitespaces).isEmpty }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -87,7 +88,13 @@ struct SetupView: View {
           }
         }
         Section {
-          field("Repository", "owner/name", $repo.v)
+          RepoPicker(picked: $repos.v, found: found.v) {}
+        } header: {
+          head("Repositories", "shippingbox.fill", Color(red: 0.48, green: 0.52, blue: 0.98))
+        } footer: {
+          note("Tick every repository you work in. Each one gets its own part of the list.")
+        }
+        Section {
           field("Your GitHub name", "login", $author.v)
           field("Reviewer", "optional", $reviewer.v)
           field("Changelog file", "optional", $changelog.v)
@@ -180,7 +187,7 @@ struct SetupView: View {
           Toggle("Open GitHub links in Perch", isOn: $links.v)
         } footer: {
           note(Links.active || !links.v
-               ? "Links to pull requests of \(Settings.repo.isEmpty ? "your repository" : Settings.repo), from Slack or anywhere on this Mac, open here. Every other link opens in \(Links.browser.map { $0.deletingPathExtension().lastPathComponent } ?? "your browser") as before."
+               ? "Links to pull requests of \(Repos.all.count == 1 ? Repos.all[0] : "your repositories"), from Slack or anywhere on this Mac, open here. Every other link opens in \(Links.browser.map { $0.deletingPathExtension().lastPathComponent } ?? "your browser") as before."
                : "macOS asks you once to let Perch receive links. It passes every link that is not a pull request on to your browser.")
         }
         Section {
@@ -214,6 +221,7 @@ struct SetupView: View {
     .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
     .ignoresSafeArea()
     .onAppear(perform: detect)
+    .task { found.v = await Repos.suggest() }
     .task { if !first { newest.v = await Updater.latestVersion() ?? "" } }
   }
 
@@ -302,10 +310,7 @@ struct SetupView: View {
   private func save() {
     let d = UserDefaults.standard
     func clean(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
-    // A pasted GitHub link works too: keep only owner/name.
-    var r = clean(repo.v).replacingOccurrences(of: "https://github.com/", with: "")
-    r = r.split(separator: "/").prefix(2).joined(separator: "/")
-    d.set(r, forKey: "repo")
+    Repos.save(repos.v)
     d.set(clean(author.v), forKey: "author")
     d.set(clean(reviewer.v), forKey: "reviewer")
     d.set(clean(changelog.v), forKey: "changelog")

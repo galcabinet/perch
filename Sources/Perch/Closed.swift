@@ -29,9 +29,9 @@ extension PRStore {
     defer { closedLoading = false }
     let query = """
     query($q:String!,$after:String){search(query:$q,type:ISSUE,first:30,after:$after){issueCount pageInfo{hasNextPage endCursor}
-    nodes{... on PullRequest{number title url merged mergedAt closedAt}}}}
+    nodes{... on PullRequest{number title url merged mergedAt closedAt repository{nameWithOwner}}}}}
     """
-    var args = ["api", "graphql", "-f", "query=\(query)", "-f", "q=repo:\(Config.repo) is:pr is:closed author:\(Config.author) sort:updated-desc"]
+    var args = ["api", "graphql", "-f", "query=\(query)", "-f", "q=\(Repos.query) is:pr is:closed author:\(Config.author) sort:updated-desc"]
     if more, let c = closedCursor { args += ["-f", "after=\(c)"] }
     let r = await run(Config.gh, args)
     guard r.ok, let root = try? JSONSerialization.jsonObject(with: Data(r.out.utf8)) as? [String: Any],
@@ -39,7 +39,8 @@ extension PRStore {
           let nodes = search["nodes"] as? [[String: Any]] else { return }
     let iso = ISO8601DateFormatter()
     let page = nodes.compactMap { o -> ClosedPR? in
-      guard let n = o["number"] as? Int else { return nil }
+      guard let num = o["number"] as? Int, let repo = Repos.named((o["repository"] as? [String: Any])?["nameWithOwner"] as? String) else { return nil }
+      let n = Repos.id(repo, num)
       let when = (o["mergedAt"] as? String) ?? (o["closedAt"] as? String) ?? ""
       return ClosedPR(id: n, title: clean(o["title"] as? String ?? ""), url: o["url"] as? String ?? "",
                       merged: o["merged"] as? Bool ?? false, at: iso.date(from: when) ?? .distantPast)
@@ -124,7 +125,7 @@ struct ClosedRow: View {
       Image(systemName: pr.merged ? "arrow.triangle.merge" : "xmark")
         .font(.system(size: Zoom.s * 10, weight: .bold)).foregroundStyle(pr.merged ? purple : Color.secondary)
         .frame(width: z(18))
-      Text("#\(String(pr.id))").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
+      Text((Repos.many ? Repos.short(Repos.repo(of: pr.id)) + " " : "") + "#\(String(Repos.number(of: pr.id)))").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
       Text(pr.title).font(.system(size: Zoom.s * 13, weight: .medium)).lineLimit(1).truncationMode(.tail)
       Spacer(minLength: z(8))
       Text((pr.merged ? "Merged " : "Closed ") + agoWords(pr.at)).font(.system(size: Zoom.s * 11)).foregroundStyle(.secondary).fixedSize()

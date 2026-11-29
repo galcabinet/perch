@@ -238,11 +238,11 @@ extension PRStore {
     try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
     return u
   }()
-  private func detailFile(_ id: Int) -> URL { Self.detailDir.appendingPathComponent("\(Config.repo.replacingOccurrences(of: "/", with: "_"))-\(id).json") }
+  private func detailFile(_ id: Int) -> URL { Self.detailDir.appendingPathComponent("\(Repos.repo(of: id).replacingOccurrences(of: "/", with: "_"))-\(Repos.number(of: id)).json") }
 
   /// Shows a pull request in the window. Whatever is in hand is shown at once; a fresh copy follows if the one shown is old.
   func open(_ id: Int, focus: String? = nil, tab: DetailTab = .talk) {
-    if selfTestLog != nil { selfTestLog!.append("opened #\(id)") }
+    if selfTestLog != nil { selfTestLog!.append("opened #\(Repos.number(of: id))") }
     opened = Opened(id: id, focus: focus, tab: tab)
     if !prs.contains(where: { $0.id == id }), asks.contains(where: { $0.id == id }) { nav.side = .review }
     seen(id)
@@ -265,7 +265,7 @@ extension PRStore {
     while !detailWaiting.isEmpty, detailRunning < 3 || urgent {
       let (id, stamp, force) = detailWaiting.removeFirst()
       detailRunning += 1
-      let file = detailFile(id), repo = Config.repo, has = details[id] != nil
+      let file = detailFile(id), repo = Repos.repo(of: id), number = Repos.number(of: id), has = details[id] != nil
       Task.detached(priority: urgent ? .userInitiated : .utility) { [weak self] in
         // The saved copy first: it is on screen in a few milliseconds, even when GitHub is slow.
         var saved: PRDetail?
@@ -275,7 +275,7 @@ extension PRStore {
           await self?.take(id, d, p)
         }
         if force || has || saved == nil || saved?.stamp != stamp {
-          if let d = await GitHub.detail(repo, id, stamp: stamp) {
+          if let d = await GitHub.detail(repo, number, stamp: stamp) {
             let p = Parsed.make(d)
             if let data = try? JSONEncoder().encode(d) { try? data.write(to: file, options: .atomic) }
             await self?.take(id, d, p)
@@ -337,47 +337,57 @@ extension PRStore {
   func startPulse() {
     guard pulse == nil, !demo else { return }
     pulse = Task { [weak self] in
-      var stamp = "", asked = "", others = ""
+      var asked = "", others: [String: String] = [:]
       var askedOthers = Date.distantPast
       var wait = 4.0
       while !Task.isCancelled {
         try? await Task.sleep(nanoseconds: UInt64(wait * 1e9))
         guard let self, Settings.isSetUp else { wait = 5; continue }
-        // Low Power Mode asks less often. Either way it is one tiny request on a connection kept open.
+        // Low Power Mode asks less often. Either way these are tiny requests on a connection kept open.
         let base = ProcessInfo.processInfo.isLowPowerModeEnabled ? 15.0 : 4.0
-        let link = "https://api.github.com/repos/\(Config.repo)/issues?creator=\(Config.author)&state=open&sort=updated&direction=desc&per_page=100"
-        guard let url = URL(string: link) else { wait = 30; continue }
-        if link != asked { asked = link; stamp = ""; others = "" }
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-        req.setValue("bearer \(await GitHub.auth())", forHTTPHeaderField: "Authorization")
-        if !stamp.isEmpty { req.setValue(stamp, forHTTPHeaderField: "If-None-Match") }
-        guard let (_, resp) = try? await GitHub.session.data(for: req), let http = resp as? HTTPURLResponse else {
+        let repos = Repos.all
+        if repos.joined() != asked { asked = repos.joined(); others = [:] }
+        // One small question per repository: has the list of your open pull requests there changed?
+        var changed = false, http: HTTPURLResponse?
+        for repo in repos {
+          guard let url = URL(string: "https://api.github.com/repos/\(repo)/issues?creator=\(Config.author)&state=open&sort=updated&direction=desc&per_page=100") else { continue }
+          var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+          req.setValue("bearer \(await GitHub.auth())", forHTTPHeaderField: "Authorization")
+          if let s = others["mine:" + repo] { req.setValue(s, forHTTPHeaderField: "If-None-Match") }
+          guard let (_, resp) = try? await GitHub.session.data(for: req), let h = resp as? HTTPURLResponse else { http = nil; break }
+          http = h
+          if h.statusCode == 200 {
+            let new = h.value(forHTTPHeaderField: "ETag") ?? ""
+            if let was = others["mine:" + repo], was != new { changed = true }
+            others["mine:" + repo] = new
+          } else if h.statusCode != 304 { break }
+        }
+        guard let http else {
           wait = min(60, max(base, wait * 2))  // no network: ask less and less often until it is back
           continue
         }
         // The same question about everybody's open pull requests, for the ones that wait for your review.
         // A change there reads only that side again, and at most once in fifteen seconds.
-        if let u = URL(string: "https://api.github.com/repos/\(Config.repo)/pulls?state=open&sort=updated&direction=desc&per_page=100") {
+        var othersChanged = false
+        for repo in repos {
+          guard let u = URL(string: "https://api.github.com/repos/\(repo)/pulls?state=open&sort=updated&direction=desc&per_page=100") else { continue }
           var q = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
           q.setValue("bearer \(await GitHub.auth())", forHTTPHeaderField: "Authorization")
-          if !others.isEmpty { q.setValue(others, forHTTPHeaderField: "If-None-Match") }
+          if let s = others["all:" + repo] { q.setValue(s, forHTTPHeaderField: "If-None-Match") }
           if let (_, r) = try? await GitHub.session.data(for: q), let h = r as? HTTPURLResponse, h.statusCode == 200 {
             let new = h.value(forHTTPHeaderField: "ETag") ?? ""
-            if others.isEmpty { others = new }
-            else if new != others, Date().timeIntervalSince(askedOthers) > 15 { others = new; askedOthers = Date(); await self.refreshAsks() }
+            if let was = others["all:" + repo], was != new {
+              // Not taken while the last read is too fresh: the old stamp stays, so the next tick asks again.
+              if Date().timeIntervalSince(askedOthers) > 15 { othersChanged = true; others["all:" + repo] = new }
+            } else { others["all:" + repo] = new }
           }
         }
+        if othersChanged { askedOthers = Date(); await self.refreshAsks() }
         self.pulseAsked += 1
         switch http.statusCode {
-        case 304:
-          self.pulseQuiet += 1
+        case 304, 200:
           wait = base
-        case 200:
-          let new = http.value(forHTTPHeaderField: "ETag") ?? ""
-          let changed = !stamp.isEmpty && new != stamp
-          stamp = new
-          wait = base
-          if changed { self.pulseHits += 1; await self.refresh() }
+          if changed { self.pulseHits += 1; await self.refresh() } else { self.pulseQuiet += 1 }
         case 401:
           _ = await GitHub.auth(fresh: true)
           wait = 30

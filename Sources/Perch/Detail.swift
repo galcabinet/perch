@@ -83,7 +83,7 @@ struct DetailBar: View {
         .glass(Capsule(), plain: Color.primary.opacity(0.1)).contentShape(Capsule())
       }
       .buttonStyle(.plain).help("Back to the list (Esc)")
-      Text("#\(String(opened.id))").font(.system(size: Zoom.s * 13, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(.secondary).allowsHitTesting(false)
+      Text((Repos.many ? Repos.short(Repos.repo(of: opened.id)) + " " : "") + "#\(String(Repos.number(of: opened.id)))").font(.system(size: Zoom.s * 13, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(.secondary).allowsHitTesting(false)
       if store.detailBusy.contains(opened.id) { ProgressView().controlSize(.small).scaleEffect(0.7) }
       Spacer()
       if let chats = store.chats[opened.id], !chats.isEmpty { ChatButton(chats: chats, size: 26, glass: true) }
@@ -147,25 +147,23 @@ struct DetailView: View {
         .background(QuietScroller())
       }
       .environment(\.pictureSet, p.map { p in
-        let all = (p.body + (d?.events ?? []).flatMap { p.events[$0.id] ?? [] }).compactMap { b -> String? in if case .image(let u) = b.kind { return u } else { return nil } }
+        var blocks: [MDBlock] = p.body
+        for e in d?.events ?? [] { blocks += p.events[e.id] ?? [] }
+        var all: [String] = []
+        for b in blocks { if case .image(let u) = b.kind { all.append(u) } }
         let films = Set(self.pr?.videos ?? [])
         return all.filter(films.contains) + all.filter { !films.contains($0) }
       } ?? [])
       // A link to another pull request of this repository opens here, not in the browser.
-      .environment(\.openURL, OpenURLAction { url in
-        let parts = url.path.split(separator: "/").map(String.init)
-        guard url.host == "github.com", parts.count >= 4, parts[2] == "pull", let n = Int(parts[3]),
-              (parts[0] + "/" + parts[1]).lowercased() == Config.repo.lowercased() else { openLink(url.absoluteString); return .handled }
-        store.open(n)
-        return .handled
-      })
+      .environment(\.openURL, OpenURLAction { url in store.follow(url); return .handled })
       // A page read after it opened, or read again with new comments: build what is not there yet.
       .onChange(of: pages.details[opened.id]?.fetched) { buildRest() }
       .onAppear {
         // Where this pull request's code is on this Mac: a worktree on its branch if there is one, else the main folder.
         let head = pages.details[opened.id]?.head ?? pr?.head ?? ""
+        let repo = Repos.repo(of: opened.id)
         Task.detached(priority: .utility) {
-          let main = await Config.localRepo
+          let main = await Config.localRepo(repo)
           guard !main.isEmpty else { return }
           let on = ([main] + Scan.worktrees(of: main)).first { Scan.branch(of: $0) == head }
           await MainActor.run { checkout.v = (on ?? main, on != nil) }
@@ -249,7 +247,7 @@ struct DetailView: View {
     ForEach(d.events.prefix(built.v)) { e in
       EventCard(event: e, round: pr?.rounds.first { $0.key == e.key }, parsed: p, lit: lit.v == e.key).id(e.key)
     }
-    if built.v >= d.events.count, d.state == "OPEN" { CommentBox(store: store, id: d.number, review: d.author.lowercased() != store.viewer.lowercased()) }
+    if built.v >= d.events.count, d.state == "OPEN" { CommentBox(store: store, id: opened.id, review: d.author.lowercased() != store.viewer.lowercased()) }
   }
 
   // MARK: Commits
@@ -488,7 +486,7 @@ struct StackStrip: View {
             .padding(z(2.5))
             .overlay(Circle().strokeBorder(Color.primary.opacity(m.id == pr.id ? 0.85 : 0), lineWidth: 1.5))
         }
-        .buttonStyle(.plain).help("#\(String(m.id)) \(m.title)")
+        .buttonStyle(.plain).help("#\(String(m.number)) \(m.title)")
       }
       Text("\(pr.order) of \(mates.count)").font(.system(size: Zoom.s * 11).monospacedDigit()).foregroundStyle(.secondary)
     }

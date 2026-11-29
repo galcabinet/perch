@@ -49,7 +49,6 @@ extension PR {
 }
 
 extension PRStore {
-  static let askNamingURL = Config.supportDir.appendingPathComponent("names-review.json")
   private static let askListURL = Config.supportDir.appendingPathComponent("review.json")
   private struct SavedAsks: Codable { var repo: String; var prs: [PR] }
 
@@ -59,8 +58,7 @@ extension PRStore {
   /// The list as it was when the app last ran, so this side is there with the first frame too.
   func restoreAsks() {
     if demo { return }
-    if let d = try? Data(contentsOf: Self.askNamingURL), let v = try? JSONDecoder().decode(Naming.self, from: d) { askNaming = v }
-    guard let d = try? Data(contentsOf: Self.askListURL), let s = try? JSONDecoder().decode(SavedAsks.self, from: d), s.repo == Settings.repo else { return }
+    guard let d = try? Data(contentsOf: Self.askListURL), let s = try? JSONDecoder().decode(SavedAsks.self, from: d), s.repo == Repos.all.joined(separator: ",") else { return }
     askList = s.prs
     asks = layout(askList, review: true)
     for p in askList { loadThumb(p); knownAsk[p.id] = Self.mark(p) }
@@ -77,13 +75,13 @@ extension PRStore {
     query($a:String!,$b:String!){viewer{login}
     a:search(query:$a,type:ISSUE,first:60){nodes{...F}}
     b:search(query:$b,type:ISSUE,first:60){nodes{...F}}}
-    fragment F on PullRequest{number title url updatedAt createdAt headRefName baseRefName headRefOid isDraft body additions deletions
+    fragment F on PullRequest{repository{nameWithOwner} number title url updatedAt createdAt headRefName baseRefName headRefOid isDraft body additions deletions
     author{login avatarUrl(size:64)}
     last:commits(last:1){nodes{commit{authoredDate statusCheckRollup{state}}}}
     reviews(last:60){nodes{author{login} state submittedAt}}
     timelineItems(last:30,itemTypes:[REVIEW_REQUESTED_EVENT]){nodes{... on ReviewRequestedEvent{createdAt requestedReviewer{... on User{login}}}}}}
     """
-    let base = "repo:\(Config.repo) is:pr is:open -author:@me"
+    let base = "\(Repos.query) is:pr is:open -author:@me"
     // For trying this side on a repository where nobody asked you: PERCH_REVIEW_ALL=1 takes every open pull request of others.
     let wanted = ProcessInfo.processInfo.environment["PERCH_REVIEW_ALL"] == "1" ? "" : " review-requested:@me"
     guard let data = await GitHub.graphql(query, ["a": base + wanted, "b": base + " reviewed-by:@me"]) else { return }
@@ -92,11 +90,15 @@ extension PRStore {
     let me = ((data["viewer"] as? [String: Any])?["login"] as? String ?? viewer).lowercased()
     if !me.isEmpty, me != viewer.lowercased() { viewer = me }
     let iso = ISO8601DateFormatter()
-    let asked = Set(nodes(data, "a").compactMap { $0["number"] as? Int })
+    func key(_ o: [String: Any]) -> Int? {
+      guard let num = o["number"] as? Int, let repo = Repos.named((o["repository"] as? [String: Any])?["nameWithOwner"] as? String) else { return nil }
+      return Repos.id(repo, num)
+    }
+    let asked = Set(nodes(data, "a").compactMap(key))
     var seen: Set<Int> = []
     var list: [PR] = []
     for o in nodes(data, "a") + nodes(data, "b") {
-      guard let n = o["number"] as? Int, seen.insert(n).inserted else { continue }
+      guard let n = key(o), seen.insert(n).inserted else { continue }
       let commit = (nodes(o, "last").first?["commit"] as? [String: Any]) ?? [:]
       let checks = (commit["statusCheckRollup"] as? [String: Any])?["state"] as? String ?? ""
       var pr = PR(id: n, title: clean(o["title"] as? String ?? ""), url: o["url"] as? String ?? "",
@@ -105,6 +107,7 @@ extension PRStore {
                   reviewDecision: "", failedChecks: ["FAILURE", "ERROR"].contains(checks) ? "Checks failed" : "", isDraft: o["isDraft"] as? Bool ?? false,
                   status: .unreviewed, note: "")
       let body = o["body"] as? String ?? ""
+      pr.repo = Repos.repo(of: n)
       pr.author = login(o)
       pr.avatar = (o["author"] as? [String: Any])?["avatarUrl"] as? String ?? ""
       pr.plus = o["additions"] as? Int ?? 0
@@ -152,7 +155,7 @@ extension PRStore {
     }
     askList = list
     askUpdated = Date()
-    if let d = try? JSONEncoder().encode(SavedAsks(repo: Settings.repo, prs: list)) { try? d.write(to: Self.askListURL, options: .atomic) }
+    if let d = try? JSONEncoder().encode(SavedAsks(repo: Repos.all.joined(separator: ","), prs: list)) { try? d.write(to: Self.askListURL, options: .atomic) }
     let laid = layout(list, review: true)
     if laid != asks { asks = laid }
     for p in list { loadThumb(p) }
@@ -179,7 +182,7 @@ extension PRStore {
     let r = await GitHub.graphql("mutation($in:AddPullRequestReviewInput!){addPullRequestReview(input:$in){clientMutationId}}", ["in": input])
     guard r?["addPullRequestReview"] is [String: Any] else { flash("The review was not sent"); return false }
     if event == "APPROVE" { NSSound(named: "Glass")?.play() }
-    flash(event == "APPROVE" ? "Approved #\(id)" : "Sent #\(id) back to the author")
+    flash(event == "APPROVE" ? "Approved #\(Repos.number(of: id))" : "Sent #\(Repos.number(of: id)) back to the author")
     seen(id)
     warm(id, stamp: details[id]?.stamp ?? "", first: true, force: true)
     await refreshAsks()
@@ -194,7 +197,7 @@ extension PRStore {
              order: Int = 0, of count: Int = 0, stack: Int? = nil, rounds r: [(Double, Status)] = [], picture: Int? = nil) {
       var p = PR(id: id, title: title, url: "https://github.com/acme/atlas/pull/\(id)", head: "r\(id)", base: "main",
                  updatedAt: "", headOid: "", reviewDecision: "", failedChecks: "", isDraft: false, status: ask == .approved ? .approved : (r.last?.1 ?? .unreviewed), note: "")
-      p.short = line; p.author = by; p.ask = ask; p.plus = size.0; p.minus = size.1
+      p.repo = "acme/atlas"; p.short = line; p.author = by; p.ask = ask; p.plus = size.0; p.minus = size.1
       p.group = group; p.kind = kind; p.groupName = name; p.order = order; p.stackNumber = stack
       p.hasParent = kind == .stack && order > 1; p.hasChild = kind == .stack && order < count
       p.rounds = r.enumerated().map { i, x in Round(at: ago(x.0), key: "a\(i)", status: x.1, note: "") }

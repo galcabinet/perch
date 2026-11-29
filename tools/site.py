@@ -60,11 +60,11 @@ PAGES = [
       ("h2", "What it needs"),
       ("ul", ["macOS 14 or later, on Apple silicon or Intel",
               "The GitHub CLI, signed in. The first start checks for it and helps you install it.",
-              "A repository on github.com. GitHub Enterprise is not supported yet."]),
+              "One or more repositories on github.com. GitHub Enterprise is not supported yet."]),
     ],
     faq=[("Is Perch free?", "Yes. Perch is free and open source under the MIT license."),
          ("Does Perch send my code anywhere?", "No. Perch talks to GitHub with your own sign-in, from your Mac. It has no server of its own."),
-         ("Can I use it for more than one repository?", "Perch watches one repository at a time. You choose it in Settings and can change it at any time.")],
+         ("Can I use it for more than one repository?", "Yes. Tick every repository you work in, in Settings. Each one gets its own part of the list, and a row of chips narrows the list to one of them.")],
     related=["code-review", "stacked-pull-requests", "alternatives"],
   ),
   dict(
@@ -198,7 +198,7 @@ PAGES = [
       ("p", "It downloads the latest release, puts Perch in your Applications folder and opens it. This is the way to use, because a copy installed like this is not stopped by macOS."),
       ("h2", "First start"),
       ("ol", ["<b>Connect GitHub.</b> Perch looks for the GitHub CLI, helps you install it if it is missing, and signs you in with a code in the browser.",
-              "<b>Pick your repository.</b> Perch lists the repositories where you have open pull requests.",
+              "<b>Pick your repositories.</b> Perch lists the repositories where you have open pull requests. Tick every one you work in.",
               "<b>Pick your AI tool.</b> Claude Code, Codex or Gemini, if one is on your Mac. You can skip this.",
               "<b>Done.</b> Three dots appear in the menu bar."]),
       ("h2", "macOS says \"Apple could not verify Perch\""),
@@ -235,8 +235,8 @@ PAGES = [
         ["<a href=\"https://github.com/menubar-apps/PullBar\">PullBar</a>", "Lists of pull requests by category or by a GitHub search", "Free, with a paid Pro version"]]),
       ("h2", "Pick Gitify if you live in notifications"),
       ("p", "Gitify shows your GitHub notifications: issues, releases, discussions, mentions and more, not only pull requests. It also supports other code hosts. If your day is driven by the notification inbox, Gitify covers more ground than Perch."),
-      ("h2", "Pick Trailer if you watch many repositories or use GitHub Enterprise"),
-      ("p", "Trailer tracks pull requests and issues across the repositories you watch, and it works with GitHub Enterprise. Perch watches one repository on github.com at a time."),
+      ("h2", "Pick Trailer if you track issues too or use GitHub Enterprise"),
+      ("p", "Trailer tracks pull requests and issues across the repositories you watch, and it works with GitHub Enterprise. Perch shows the repositories you tick, on github.com only, and pull requests only."),
       ("h2", "Pick PullBar if you want your own search queries"),
       ("p", "PullBar groups pull requests into categories you define, including any GitHub search. Perch decides the groups for you: your own pull requests, and the ones that wait for your review."),
       ("h2", "Pick Perch if you want to finish the job in the app"),
@@ -246,7 +246,7 @@ PAGES = [
               "<b>It says whose turn it is,</b> in words, using the AI tool already on your Mac.",
               "<b>Your dev servers are in the same window.</b>"]),
       ("h2", "Where Perch falls short today"),
-      ("ul", ["One repository at a time", "github.com only, no GitHub Enterprise", "Pull requests only, no issues or other notifications", "Not yet notarized by Apple, so the Terminal install is the smooth way in"]),
+      ("ul", ["github.com only, no GitHub Enterprise", "Pull requests only, no issues or other notifications", "Not yet notarized by Apple, so the Terminal install is the smooth way in"]),
     ],
     faq=[("Can I use Perch together with one of the others?", "Yes. They do not get in each other's way. Some people keep Gitify for notifications and Perch for pull requests."),
          ("Is Perch a GitHub client?", "For pull requests, yes: you can read, comment, review and merge. It does not cover issues, releases or repository settings.")],
@@ -505,7 +505,7 @@ Install: `{INSTALL}`
 ## Facts
 - Platform: macOS 14 or later, Apple silicon and Intel. Not available for Windows or Linux.
 - Works with github.com. GitHub Enterprise is not supported yet.
-- Watches one repository at a time.
+- Shows the repositories the user picks, each as its own section of one list.
 - Optional AI: Claude Code, Codex or Gemini (through Antigravity), using the tool already signed in on the Mac. No API key is asked for.
 - Perch has no server. It talks to GitHub with the user's own sign-in.
 

@@ -121,7 +121,7 @@ struct HeraldView: View {
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(color, lineWidth: 1.5))
         }
-        Text("#\(String(notice.id))").font(.system(size: 17, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(.white)
+        Text((Repos.many ? Repos.short(Repos.repo(of: notice.id)) + " " : "") + "#\(String(Repos.number(of: notice.id)))").font(.system(size: 17, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(.white)
           .padding(.trailing, 6)
       }
       .padding(.vertical, 10).padding(.leading, 12).padding(.trailing, 14)

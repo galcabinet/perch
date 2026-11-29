@@ -19,7 +19,7 @@ extension PRStore {
              pending: Double? = nil, sent: Double? = nil, clash: Bool = false, picture: Int? = nil) {
       var p = PR(id: id, title: title, url: "https://github.com/acme/atlas/pull/\(id)", head: "b\(id)", base: clash || status == .approved ? "main" : "b\(id - 1)",
                  updatedAt: "", headOid: "", reviewDecision: "", failedChecks: "", isDraft: false, status: status, note: note)
-      p.short = blurbs[id] ?? ""; p.group = group; p.kind = kind; p.groupName = name; p.order = order; p.stackNumber = stack
+      p.repo = "acme/atlas"; p.short = blurbs[id] ?? ""; p.group = group; p.kind = kind; p.groupName = name; p.order = order; p.stackNumber = stack
       p.hasParent = kind == .stack && order > 1; p.hasChild = kind == .stack && order < count
       p.rounds = rounds(r); p.pendingSince = pending.map(ago); p.sentAt = sent.map(ago)
       if clash { p.conflicting = true; p.conflictFiles = ["CHANGELOG.md"] }
@@ -38,6 +38,23 @@ extension PRStore {
     add(430, "Export a board to PDF", .approved, group: 4, kind: .other, name: "On their own", rounds: [(30, .blocked), (7, .approved)], clash: true, picture: 4)
     add(427, "Dark theme for the settings page", .waiting, note: "Design gives the final yes", group: 4, kind: .other, name: "On their own", rounds: [(12, .waiting)], clash: true)
     add(431, "Fix a crash when the list is empty", .unreviewed, group: 4, kind: .other, name: "On their own", pending: 0.6)
+    // Two more repositories, so the sections and the chips have something to show. `--one` leaves them out.
+    if Repos.many {
+      func more(_ repo: String, _ n: Int, _ title: String, _ line: String, _ status: Status, group: Int, kind: GroupKind, name: String, order: Int = 0, of count: Int = 0,
+                stack: Int? = nil, rounds r: [(Double, Status)] = [], pending: Double? = nil, sent: Double? = nil) {
+        var p = PR(id: Repos.id(repo, n), title: title, url: "https://github.com/\(repo)/pull/\(n)", head: "b\(n)", base: kind == .stack && order > 1 ? "b\(n - 1)" : "main",
+                   updatedAt: "", headOid: "", reviewDecision: "", failedChecks: "", isDraft: false, status: status, note: "")
+        p.repo = repo; p.short = line; p.group = group; p.kind = kind; p.groupName = name; p.order = order; p.stackNumber = stack
+        p.hasParent = kind == .stack && order > 1; p.hasChild = kind == .stack && order < count
+        p.rounds = rounds(r); p.pendingSince = pending.map(ago); p.sentAt = sent.map(ago)
+        list.append(p)
+      }
+      more("acme/atlas-api", 88, "Rate limit the public API", "Caps each key at sixty calls a minute", .approved, group: 5, kind: .stack, name: "Rate limits", order: 1, of: 2, stack: 87, rounds: [(20, .blocked), (3, .approved)])
+      more("acme/atlas-api", 89, "Show the limit in the response headers", "Tells clients how many calls are left", .approved, group: 5, kind: .stack, name: "Rate limits", order: 2, of: 2, stack: 87, rounds: [(2, .approved)])
+      more("acme/atlas-api", 91, "Faster cold start", "Loads the config once at boot", .waiting, group: 6, kind: .other, name: "On their own", rounds: [(6, .waiting)])
+      more("acme/site", 31, "New pricing page", "Adds the team plan and a yearly switch", .unreviewed, group: 7, kind: .other, name: "On their own", pending: 5, sent: 4)
+      more("acme/site", 30, "Fix the footer links on phones", "Stops the links from wrapping", .waiting, group: 7, kind: .other, name: "On their own", rounds: [(26, .waiting)])
+    }
     colorGroups(&list)
     prs = list
     let offline = Chat(id: "c1", title: "Offline sync for the editor", updated: now.addingTimeInterval(-600), working: true, archived: false)

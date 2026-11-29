@@ -16,7 +16,7 @@ struct RootView: View {
       ZStack {
         if nav.opened == nil {
           // Room between the window buttons and the buttons on the right, so the counts never sit under either.
-          StatusPills(store: prs, review: nav.side == .review).padding(.horizontal, 78 + z(70)).allowsHitTesting(false)
+          StatusPills(store: prs, review: nav.side == .review, focus: Repos.many ? nav.focus : nil).padding(.horizontal, 78 + z(70)).allowsHitTesting(false)
         }
         HStack {
           if let o = nav.opened { DetailBar(store: prs, pages: prs.pages, opened: o) } else { Spacer(); PRHeader(store: prs) }
@@ -30,13 +30,14 @@ struct RootView: View {
         VStack(spacing: 0) {
           RunPanel(store: runs)
           SideSwitch(store: prs, nav: nav)
-          PRList(store: prs, review: nav.side == .review)
+          if Repos.many { RepoChips(store: prs, nav: nav, review: nav.side == .review) }
+          PRList(store: prs, nav: nav, review: nav.side == .review)
         }
         .opacity(nav.opened == nil ? 1 : 0)
         .allowsHitTesting(nav.opened == nil)
         if let o = nav.opened { DetailView(store: prs, opened: o).id(o.id) }
       }
-      PRFooter(store: prs, review: nav.side == .review)
+      PRFooter(store: prs, review: nav.side == .review, focus: Repos.many ? nav.focus : nil)
     }
     .frame(minWidth: minWindow.width, maxWidth: .infinity, minHeight: minWindow.height, maxHeight: .infinity, alignment: .top)
     .background(WindowGlass())
@@ -311,7 +312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         await click(next)
         for _ in 0..<40 where m.repos.isEmpty { try? await Task.sleep(nanoseconds: 500_000_000) }
         try? await Task.sleep(nanoseconds: 1_000_000_000)
-        report.append("step \(m.step), repositories listed \(m.repos.count), one picked \(!m.repo.isEmpty)")
+        report.append("step \(m.step), repositories listed \(m.repos.count), picked \(m.picked.count)")
         shot(w, "5-repository")
         // On through the rest of the steps, whatever their number, to the last one.
         var k = 6
@@ -618,6 +619,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     Herald.onOpen = { [weak self] id in self?.showWindow(); self?.prs.open(id) }
     // Esc goes back from an open pull request, unless a text box has the keys.
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+      // Command-1 to 9 narrows the list to that repository, Command-0 shows all of them again.
+      if let self, e.window === self.window, e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, Repos.many,
+         let n = Int(e.charactersIgnoringModifiers ?? ""), n <= Repos.all.count {
+        self.prs.nav.focus = n == 0 ? nil : Repos.all[n - 1]
+        self.prs.opened = nil
+        return nil
+      }
       guard let self, e.keyCode == 53, e.window === self.window, self.prs.opened != nil, !(self.window.firstResponder is NSTextView) else { return e }
       self.prs.opened = nil
       return nil

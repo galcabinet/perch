@@ -12,7 +12,7 @@ final class Onboard: ObservableObject {
   @Published var installFailed = false
   @Published var busy = ""           // what is going on right now, in words
   @Published var repos: [(name: String, open: Int)] = []
-  @Published var repo = Settings.repo
+  @Published var picked: [String] = Repos.all
   @Published var reviewer = Settings.reviewer
   @Published var projects = Projects.load()
   @Published var channel = UserDefaults.standard.string(forKey: "slackChannel") ?? ""
@@ -24,8 +24,8 @@ final class Onboard: ObservableObject {
 
   init(step: Int = 0, still: Bool = false) { self.step = step; self.still = still }
 
-  static let titles = ["Welcome", "Connect GitHub", "Pick your repository", "Pick your AI", "Make it yours", "You're all set"]
-  var canGoOn: Bool { step == 1 ? !login.isEmpty : (step == 2 ? repo.split(separator: "/").count == 2 : true) }
+  static let titles = ["Welcome", "Connect GitHub", "Pick your repositories", "Pick your AI", "Make it yours", "You're all set"]
+  var canGoOn: Bool { step == 1 ? !login.isEmpty : (step == 2 ? !picked.isEmpty : true) }
 
   func sound(_ name: String, _ volume: Float = 0.5) {
     guard !still, let s = NSSound(named: name)?.copy() as? NSSound else { return }
@@ -130,16 +130,8 @@ final class Onboard: ObservableObject {
   func loadRepos() {
     guard repos.isEmpty, !login.isEmpty else { return }
     Task {
-      async let mine = run(Config.gh, ["search", "prs", "--author", "@me", "--state", "open", "--limit", "100", "--json", "repository"], timeout: 30)
-      async let recent = run(Config.gh, ["api", "user/repos?sort=pushed&per_page=12", "-q", ".[].full_name"], timeout: 30)
-      var count: [String: Int] = [:]
-      if let arr = try? JSONSerialization.jsonObject(with: Data((await mine).out.utf8)) as? [[String: Any]] {
-        for o in arr { if let n = (o["repository"] as? [String: Any])?["nameWithOwner"] as? String { count[n, default: 0] += 1 } }
-      }
-      var list = count.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map { (name: $0.key, open: $0.value) }
-      for n in (await recent).out.split(separator: "\n").map(String.init) where !list.contains(where: { $0.name == n }) { list.append((n, 0)) }
-      repos = Array(list.prefix(7))
-      if repo.isEmpty, let first = repos.first { repo = first.name }
+      repos = await Repos.suggest()
+      if picked.isEmpty, let first = repos.first { picked = [first.name] }
     }
   }
 
@@ -175,9 +167,7 @@ final class Onboard: ObservableObject {
   func save() {
     let d = UserDefaults.standard
     func clean(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
-    var r = clean(repo).replacingOccurrences(of: "https://github.com/", with: "")
-    r = r.split(separator: "/").prefix(2).joined(separator: "/")
-    d.set(r, forKey: "repo")
+    Repos.save(picked)
     d.set(login, forKey: "author")
     d.set(clean(reviewer), forKey: "reviewer")
     Projects.save(projects.map { p in var p = p; p.runs = p.runs.filter { !clean($0.command).isEmpty }; return p })
@@ -317,22 +307,12 @@ struct OnboardView: View {
   }
 
   private var repository: some View {
-    page("Pick your repository", "Perch shows the pull requests you opened in one repository. You can change it any time.") {
+    page("Pick your repositories", "Tick every repository you work in. Perch shows your pull requests in each one, and the ones that wait for your review. You can change this any time.") {
       if m.repos.isEmpty {
         HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Looking at your repositories").font(.system(size: 12.5)).foregroundStyle(.secondary) }
           .padding(.vertical, 8)
       }
-      ForEach(m.repos, id: \.name) { r in
-        let on = m.repo == r.name
-        TapRow(action: { m.repo = r.name; m.sound("Pop", 0.3) }) {
-          Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 15)).foregroundStyle(on ? Status.approved.color : Color.secondary)
-          Text(r.name).font(.system(size: 13.5, weight: on ? .semibold : .regular)).lineLimit(1).truncationMode(.middle)
-          Spacer(minLength: 6)
-          if r.open > 0 { Text("\(r.open) open").font(.system(size: 11.5, weight: .medium, design: .rounded).monospacedDigit()).foregroundStyle(.secondary) }
-        }
-        .frame(height: 34)
-      }
-      field("Another one", "owner/name", $m.repo)
+      ScrollView { RepoPicker(picked: $m.picked, found: m.repos) { m.sound("Pop", 0.3) } }.frame(maxHeight: 250)
       field("Whose approval counts", "a name, or empty for anyone", $m.reviewer)
     }
   }
@@ -379,7 +359,7 @@ struct OnboardView: View {
       Text("Work smart. Stay efficient.").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary).padding(.top, 6)
       VStack(alignment: .leading, spacing: 2) {
         check(true, "GitHub", "Signed in as \(m.login)")
-        check(true, "Repository", m.repo)
+        check(true, m.picked.count == 1 ? "Repository" : "Repositories", m.picked.map(Repos.shortName).joined(separator: ", "))
         check(!m.projects.isEmpty, "Local projects", m.projects.isEmpty ? "None yet" : m.projects.map(\.name).joined(separator: ", "))
         check(m.assistant != nil, "AI", m.assistant.map { "\($0.name), on \($0.model)" } ?? "None on this Mac")
         check(!m.channel.isEmpty, "Slack", m.channel.isEmpty ? "Not connected" : "Connected")

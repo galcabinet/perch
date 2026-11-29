@@ -57,7 +57,8 @@ enum Links {
   static func pullRequest(_ url: URL) -> (number: Int, tab: DetailTab)? {
     guard let host = url.host?.lowercased(), host == "github.com" || host == "www.github.com" else { return nil }
     let p = url.path.split(separator: "/").map(String.init)
-    guard p.count >= 4, p[2] == "pull", let n = Int(p[3]), "\(p[0])/\(p[1])".lowercased() == Config.repo.lowercased() else { return nil }
+    guard p.count >= 4, p[2] == "pull", let num = Int(p[3]), let repo = Repos.named("\(p[0])/\(p[1])") else { return nil }
+    let n = Repos.id(repo, num)
     let tab: DetailTab = p.count > 4 ? (p[4] == "files" ? .files : (p[4] == "commits" ? .commits : (p[4] == "checks" ? .checks : .talk))) : .talk
     return (n, tab)
   }
