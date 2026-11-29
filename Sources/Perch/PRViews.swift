@@ -353,11 +353,11 @@ struct PRList: View {
   }
 
   var body: some View {
-    GeometryReader { geo in list(narrow: geo.size.width < z(600)) }
+    GeometryReader { geo in list(narrow: geo.size.width < z(600), room: geo.size.height) }
   }
 
   /// Narrow: each row drops its picture and keeps fewer reviews, so the title keeps room to read.
-  private func list(narrow: Bool) -> some View {
+  private func list(narrow: Bool, room: CGFloat) -> some View {
     ScrollView(showsIndicators: true) {
       VStack(alignment: .leading, spacing: z(8)) {
         ForEach(groups, id: \.[0].cardID) { g in
@@ -432,6 +432,11 @@ struct PRList: View {
       }
       .padding(.horizontal, z(10)).padding(.bottom, z(4))
       .background(QuietScroller())
+      // How tall the list is, against the room it has: at start the window takes the list's height.
+      .background(GeometryReader { c in
+        Color.clear.onAppear { Fit.seen(room: room, list: c.size.height, real: !shown.isEmpty) }
+          .onChange(of: c.size.height) { h in Fit.seen(room: room, list: h, real: !shown.isEmpty) }
+      })
     }
   }
 }
@@ -489,5 +494,31 @@ struct PRFooter: View {
     }
     .font(.system(size: Zoom.s * 10.5)).foregroundStyle(.tertiary)
     .padding(.horizontal, z(16)).padding(.vertical, z(7))
+  }
+}
+
+/// At start the window takes the height of what is in it, so no empty space is left under the last card.
+/// Only at start: once the app runs, the window keeps the size you give it.
+@MainActor
+enum Fit {
+  private static let started = Date()
+  private static var pending: DispatchWorkItem?
+
+  static func seen(room: CGFloat, list: CGFloat, real: Bool) {
+    guard real, !demo, Date().timeIntervalSince(started) < 12, room > 0, list > 0 else { return }
+    pending?.cancel()
+    // A short wait, so the height is taken once the list has settled and not for every row that arrives.
+    let work = DispatchWorkItem {
+      guard let w = NSApp.windows.first(where: { $0 is MainWindow }), let screen = w.screen ?? NSScreen.main,
+            (NSApp.delegate as? AppDelegate)?.prs.opened == nil else { return }
+      var f = w.frame
+      let top = f.maxY
+      let want = f.height - room + list + z(6)
+      f.size.height = min(max(want, w.minSize.height), screen.visibleFrame.height)
+      f.origin.y = max(top - f.size.height, screen.visibleFrame.minY)
+      if abs(f.height - w.frame.height) > 2 { w.setFrame(f, display: true, animate: w.isVisible) }
+    }
+    pending = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
   }
 }
