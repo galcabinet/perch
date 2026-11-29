@@ -174,7 +174,7 @@ struct SetupView: View {
           Toggle("Open GitHub links in Perch", isOn: $links.v)
         } footer: {
           note(Links.active || !links.v
-               ? "Links to pull requests of \(repo.v.isEmpty ? "your repository" : repo.v), from Slack or anywhere on this Mac, open here. Every other link opens in \(Links.browser.map { $0.deletingPathExtension().lastPathComponent } ?? "your browser") as before."
+               ? "Links to pull requests of \(Settings.repo.isEmpty ? "your repository" : Settings.repo), from Slack or anywhere on this Mac, open here. Every other link opens in \(Links.browser.map { $0.deletingPathExtension().lastPathComponent } ?? "your browser") as before."
                : "macOS asks you once to let Perch receive links. It passes every link that is not a pull request on to your browser.")
         }
         Section {
