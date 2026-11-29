@@ -51,11 +51,18 @@ enum Config {
 enum Tools {
   static func find(_ name: String) -> String {
     let home = NSHomeDirectory()
-    var dirs = ["/opt/homebrew/bin", "/usr/local/bin", home + "/.local/bin", "/usr/bin"]
-    dirs += (Shell.env?["PATH"] ?? "").split(separator: ":").map(String.init)
+    // Perch's own folder first: the welcome puts the GitHub tool there when the Mac has none.
+    var dirs = [own.path]
+    // A test can ask for a Mac with nothing installed.
+    if ProcessInfo.processInfo.environment["PERCH_BARE"] == nil {
+      dirs += ["/opt/homebrew/bin", "/usr/local/bin", home + "/.local/bin", "/usr/bin"]
+      dirs += (Shell.env?["PATH"] ?? "").split(separator: ":").map(String.init)
+    }
     for d in dirs where FileManager.default.isExecutableFile(atPath: d + "/" + name) { return d + "/" + name }
     return "/usr/bin/false-missing-" + name
   }
+  /// Where Perch keeps a tool it downloaded itself.
+  static let own = Config.supportDir.appendingPathComponent("bin")
   static func has(_ path: String) -> Bool { FileManager.default.isExecutableFile(atPath: path) }
 }
 

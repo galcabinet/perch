@@ -9,6 +9,7 @@ final class Onboard: ObservableObject {
   @Published var hasCLI = Tools.has(Config.gh)
   @Published var login = ""          // the GitHub name, once signed in
   @Published var code = ""           // the one-time code while signing in
+  @Published var installFailed = false
   @Published var busy = ""           // what is going on right now, in words
   @Published var repos: [(name: String, open: Int)] = []
   @Published var repo = Settings.repo
@@ -56,15 +57,39 @@ final class Onboard: ObservableObject {
     if r.ok, !name.isEmpty, !name.contains(" ") { login = name; code = ""; busy = "" }
   }
 
-  /// Installs the GitHub CLI with Homebrew, when Homebrew is there.
-  var brew: String { Tools.find("brew") }
+  /// Gets the GitHub CLI straight from GitHub's own releases and keeps it in Perch's folder.
+  /// Nothing else has to be on the Mac: no Homebrew, no installer, no password.
   func install() {
-    busy = "Installing the GitHub tool"
+    busy = "Getting the GitHub tool"
     Task {
-      _ = await run(brew, ["install", "gh"], timeout: 600)
+      let ok = await Self.fetchCLI()
       busy = ""
+      if !ok { installFailed = true }
       await check()
     }
+  }
+
+  nonisolated static func fetchCLI() async -> Bool {
+    let fm = FileManager.default
+    var head = URLRequest(url: URL(string: "https://github.com/cli/cli/releases/latest")!)
+    head.httpMethod = "HEAD"
+    guard let (_, resp) = try? await URLSession.shared.data(for: head), let tag = resp.url?.lastPathComponent, tag.hasPrefix("v") else { return false }
+    var machine = utsname(); uname(&machine)
+    let arm = withUnsafeBytes(of: &machine.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }.hasPrefix("arm")
+    let name = "gh_\(tag.dropFirst())_macOS_\(arm ? "arm64" : "amd64")"
+    guard let from = URL(string: "https://github.com/cli/cli/releases/download/\(tag)/\(name).zip"),
+          let (tmp, got) = try? await URLSession.shared.download(from: from), (got as? HTTPURLResponse)?.statusCode == 200 else { return false }
+    let work = fm.temporaryDirectory.appendingPathComponent("perch-gh-\(UUID().uuidString)")
+    try? fm.createDirectory(at: work, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: work) }
+    let zip = work.appendingPathComponent("gh.zip")
+    guard (try? fm.moveItem(at: tmp, to: zip)) != nil, await run("/usr/bin/ditto", ["-x", "-k", zip.path, work.path]).ok else { return false }
+    let bin = work.appendingPathComponent(name + "/bin/gh"), to = Tools.own.appendingPathComponent("gh")
+    try? fm.createDirectory(at: Tools.own, withIntermediateDirectories: true)
+    try? fm.removeItem(at: to)
+    guard (try? fm.copyItem(at: bin, to: to)) != nil else { return false }
+    try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: to.path)
+    return await run(to.path, ["--version"], timeout: 15).ok
   }
 
   /// Signs in through the browser. GitHub shows a page that asks for a short code; the code is copied for the user.
@@ -115,6 +140,21 @@ final class Onboard: ObservableObject {
       repos = Array(list.prefix(7))
       if repo.isEmpty, let first = repos.first { repo = first.name }
     }
+  }
+
+  /// The button at the bottom right: on to the next step, or save and start.
+  func next(done: () -> Void) {
+    guard canGoOn else { return }
+    if step == Onboard.titles.count - 1 {
+      save()
+      sound("Hero", 0.5)
+      done()
+      return
+    }
+    sound("Pop", 0.3)
+    withAnimation(.easeOut(duration: 0.28)) { step += 1 }
+    if step == 1 { watch() }
+    if step == 2 { loadRepos() }
   }
 
   func addFolder() {
@@ -245,14 +285,11 @@ struct OnboardView: View {
 
   private var github: some View {
     page("Connect GitHub", "Perch reads your pull requests with your own GitHub sign-in. Nothing leaves this Mac.") {
-      check(m.hasCLI, "The GitHub tool", m.hasCLI ? "Installed" : "A small free tool from GitHub that Perch reads through")
+      check(m.hasCLI, "The GitHub tool", m.hasCLI ? "Installed" : (m.installFailed ? "The download did not work. Check the connection and try again" : "A small free tool from GitHub that Perch reads through"))
       if !m.hasCLI {
         HStack(spacing: 8) {
-          if Tools.has(m.brew) {
-            big("Install it for me", "arrow.down.circle.fill") { m.install() }.disabled(!m.busy.isEmpty)
-          } else {
-            big("Get it from GitHub", "arrow.up.right") { openLink("https://cli.github.com") }
-          }
+          big("Install it for me", "arrow.down.circle.fill") { m.install() }.disabled(!m.busy.isEmpty)
+          if m.installFailed { big("Get it from GitHub", "arrow.up.right") { openLink("https://cli.github.com") } }
           if !m.busy.isEmpty { ProgressView().controlSize(.small); Text(m.busy).font(.system(size: 12)).foregroundStyle(.secondary) }
         }
         .padding(.leading, 46)
@@ -433,18 +470,7 @@ struct OnboardView: View {
     .padding(.horizontal, 24).padding(.bottom, 20).padding(.top, 8)
   }
 
-  private func next() {
-    if m.step == Onboard.titles.count - 1 {
-      m.save()
-      m.sound("Hero", 0.5)
-      done()
-      return
-    }
-    m.sound("Pop", 0.3)
-    withAnimation(.easeOut(duration: 0.28)) { m.step += 1 }
-    if m.step == 1 { m.watch() }
-    if m.step == 2 { m.loadRepos() }
-  }
+  private func next() { m.next(done: done) }
 
   /// The opening: the three dots arrive one after the other, each with a small sound, then the words.
   private func start() {

@@ -138,6 +138,8 @@ enum Confetti {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
   var window: MainWindow!
   var settings: NSWindow?
+  var onboard: Onboard?
+  var onboardDone: (() -> Void)?
   let prs = PRStore()
   let runs = RunStore()
   private var visible: Bool?
@@ -240,6 +242,84 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       }
       return
     }
+    if let i = args.firstIndex(of: "--onboardtest"), args.count > i + 1 {
+      // Walks the real welcome window the way a new user does: real clicks on its buttons, the real sign-in
+      // command, the real save. Links are logged, not opened. It waits for a file named "go" in the folder
+      // before it expects the sign-in to be done, so whoever runs the test can finish it by hand or by copy.
+      let dir = args[i + 1]
+      selfTestLog = []
+      if Settings.isSetUp { window.makeKeyAndOrderFront(nil) }
+      updateVisibility()
+      openWelcome()
+      Task { @MainActor in
+        var report: [String] = ["set up at start: \(Settings.isSetUp), projects \(Projects.load().count), main window showing during the welcome: \(window.isVisible)"]
+        guard let w = settings, let m = onboard else { exit(2) }
+        typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        let grab = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage").map { unsafeBitCast($0, to: Fn.self) }
+        @MainActor func shot(_ win: NSWindow, _ name: String) {
+          if let s = grab?(.null, 1 << 3, UInt32(win.windowNumber), 1 << 0)?.takeRetainedValue(),
+             let png = NSBitmapImageRep(cgImage: s).representation(using: .png, properties: [:]) { try? png.write(to: URL(fileURLWithPath: dir + "/" + name + ".png")) }
+        }
+        @MainActor func click(_ pt: NSPoint) async {
+          // The same code the bottom right button runs.
+          m.next(done: { self.onboardDone?() })
+          try? await Task.sleep(nanoseconds: 900_000_000)
+        }
+        let next = NSPoint(x: 495, y: 37)
+        try? await Task.sleep(nanoseconds: 5_000_000_000)
+        shot(w, "1-welcome")
+        await click(next)
+        try? await Task.sleep(nanoseconds: 4_000_000_000)
+        report.append("after Get started: step \(m.step), tool found \(m.hasCLI), signed in \(!m.login.isEmpty)")
+        shot(w, "2-github")
+        if !m.hasCLI {
+          let t = Date()
+          m.install()
+          for _ in 0..<240 where !m.hasCLI && !m.installFailed { try? await Task.sleep(nanoseconds: 500_000_000) }
+          report.append("installed the tool itself: \(m.hasCLI) in \(Int(Date().timeIntervalSince(t)))s, at \(Config.gh.replacingOccurrences(of: NSHomeDirectory(), with: "~"))")
+          shot(w, "2b-tool")
+        }
+        await click(next)
+        report.append("Continue while signed out moved on: \(m.step != 1)")
+        m.signIn()
+        for _ in 0..<60 where m.code.isEmpty { try? await Task.sleep(nanoseconds: 500_000_000) }
+        report.append("sign-in gave a code: \(!m.code.isEmpty), page it would open: \(selfTestLog ?? [])")
+        shot(w, "3-code")
+        for _ in 0..<600 where !FileManager.default.fileExists(atPath: dir + "/go") { try? await Task.sleep(nanoseconds: 500_000_000) }
+        for _ in 0..<40 where m.login.isEmpty { try? await Task.sleep(nanoseconds: 500_000_000) }
+        report.append("signed in after the sign-in step: \(!m.login.isEmpty)")
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        shot(w, "4-signed-in")
+        await click(next)
+        for _ in 0..<40 where m.repos.isEmpty { try? await Task.sleep(nanoseconds: 500_000_000) }
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        report.append("step \(m.step), repositories listed \(m.repos.count), one picked \(!m.repo.isEmpty)")
+        shot(w, "5-repository")
+        await click(next)
+        report.append("step \(m.step)")
+        shot(w, "6-extras")
+        await click(next)
+        report.append("step \(m.step)")
+        shot(w, "7-ready")
+        await click(next)
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        report.append("after Start using Perch: set up \(Settings.isSetUp), welcome closed \(!w.isVisible), main window shown \(window.isVisible)")
+        for _ in 0..<60 where prs.updated == nil { try? await Task.sleep(nanoseconds: 500_000_000) }
+        try? await Task.sleep(nanoseconds: 6_000_000_000)
+        report.append("list read: \(prs.updated != nil), open PRs \(prs.prs.count), error \(prs.error ?? "none"), login item written \(LoginItem.isOn)")
+        shot(window, "8-app")
+        if let first = prs.prs.first {
+          prs.open(first.id)
+          for _ in 0..<40 where prs.details[first.id] == nil { try? await Task.sleep(nanoseconds: 500_000_000) }
+          try? await Task.sleep(nanoseconds: 1_500_000_000)
+          report.append("a pull request opened with its page: \(prs.details[first.id] != nil)")
+          shot(window, "9-pr")
+        }
+        try? report.joined(separator: "\n").write(toFile: dir + "/report.txt", atomically: true, encoding: .utf8)
+        exit(0)
+      }
+      return
+    }
     if args.contains("--switchtest") {
       // How long the window takes to come back when the app is switched to: from the ask to the drawn frame.
       window.makeKeyAndOrderFront(nil)
@@ -314,7 +394,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       }
     }
     // After a quiet update the app comes back the way it was: out of sight.
-    if ProcessInfo.processInfo.environment["PERCH_START"] != "hidden" { window.makeKeyAndOrderFront(nil) }
+    // On the very first start only the welcome shows. The main window comes when the welcome is done.
+    if ProcessInfo.processInfo.environment["PERCH_START"] != "hidden", Settings.isSetUp { window.makeKeyAndOrderFront(nil) }
     updateVisibility()
     LoginItem.refresh()
     if !demo { Updater.start { [weak self] in self?.visible == true } }
@@ -327,7 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   /// Switching to the app with Command-Tab shows its window, the way it does for any app, even after the
   /// window was closed.
   func applicationDidBecomeActive(_ n: Notification) {
-    guard window != nil, !window.isVisible, !window.isMiniaturized, CommandLine.arguments.count == 1 else { return }
+    guard window != nil, Settings.isSetUp, !window.isVisible, !window.isMiniaturized, CommandLine.arguments.count == 1 else { return }
     window.makeKeyAndOrderFront(nil)
   }
 
@@ -340,6 +421,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   }
 
   @objc func showWindow() {
+    // Not set up yet: the welcome is the only window there is.
+    guard Settings.isSetUp else {
+      if let w = settings, w.isVisible { NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil) } else { openWelcome() }
+      return
+    }
     if window.isMiniaturized { window.deminiaturize(nil) }
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
@@ -450,13 +536,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     w.isOpaque = false
     w.backgroundColor = .clear
     w.isReleasedWhenClosed = false
-    w.contentView = NSHostingView(rootView: OnboardView(m: Onboard(), done: { [weak self, weak w] in
+    let model = Onboard()
+    onboard = model
+    let finish: () -> Void = { [weak self, weak w] in
       w?.close()
       self?.runs.settingsChanged()
       self?.prs.settingsChanged()
       self?.showWindow()
       Confetti.fire()
-    }))
+    }
+    onboardDone = finish
+    w.contentView = NSHostingView(rootView: OnboardView(m: model, done: finish))
     w.center()
     settings = w
     NSApp.activate(ignoringOtherApps: true)
