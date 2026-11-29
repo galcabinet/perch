@@ -11,7 +11,9 @@
 curl -fsSL https://galshichrur.github.io/perch/install.sh | sh
 ```
 
-Or download [Perch.zip](https://github.com/galshichrur/perch/releases/latest/download/Perch.zip), unzip it and move Perch to Applications.
+Paste that in Terminal. It downloads Perch, puts it in Applications and opens it.
+
+You can also download [Perch.zip](https://github.com/galshichrur/perch/releases/latest/download/Perch.zip). macOS stops a downloaded copy with "Apple could not verify Perch", because Perch is not yet notarized by Apple. If you see that, click Done, open System Settings, go to Privacy & Security, scroll down and click Open Anyway.
 
 Free and open source. macOS 14 or later, Apple silicon and Intel. The first start walks you through the setup in about a minute.
 
