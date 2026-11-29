@@ -48,11 +48,11 @@ struct PRRow: View, Equatable {
         }
         if pr.kind == .stack {
           // The number is the PR's place in the stack: 1 lands first.
-          Circle().fill(pr.status.color).frame(width: z(17), height: z(17))
+          Circle().fill(pr.dot).frame(width: z(17), height: z(17))
             .overlay(Text("\(pr.order)").font(.system(size: Zoom.s * 10, weight: .bold).monospacedDigit()).foregroundStyle(.white))
             .opacity(pr.status == .checking ? 0.45 : 1)
         } else {
-          Circle().fill(pr.status.color).frame(width: z(10), height: z(10))
+          Circle().fill(pr.dot).frame(width: z(10), height: z(10))
             .opacity(pr.status == .checking ? 0.45 : 1)
         }
       }
@@ -66,12 +66,25 @@ struct PRRow: View, Equatable {
           Text(pr.title).font(.system(size: Zoom.s * 13.5, weight: .semibold)).lineLimit(1).truncationMode(.tail)
         }
         // Under it: what needs doing, when something does. Otherwise the AI's one line on what the pull request is.
-        if !line.isEmpty { Text(line).font(.system(size: Zoom.s * 11)).foregroundStyle(.secondary).lineLimit(1) }
+        if pr.ask != nil {
+          // Somebody else's work: who wrote it, then the AI's line on what it is.
+          HStack(spacing: z(5)) {
+            Face(login: pr.author, url: pr.avatar, size: 14)
+            Text(pr.author).font(.system(size: Zoom.s * 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+            let rest = ([pr.isDraft ? "Draft" : "", pr.short, pr.ciFailed ? "Checks failed" : ""]).filter { !$0.isEmpty }.joined(separator: " · ")
+            if !rest.isEmpty { Text("· " + rest).font(.system(size: Zoom.s * 11)).foregroundStyle(.tertiary).lineLimit(1) }
+          }
+        }
+        else if !line.isEmpty { Text(line).font(.system(size: Zoom.s * 11)).foregroundStyle(.secondary).lineLimit(1) }
         else if !pr.short.isEmpty { Text(pr.short).font(.system(size: Zoom.s * 11)).foregroundStyle(.tertiary).lineLimit(1) }
       }
       Spacer(minLength: z(6))
 
       if !chats.isEmpty { ChatButton(chats: chats) }
+      if pr.ask != nil, !narrow {
+        Text("+\(pr.plus) −\(pr.minus)").font(.system(size: Zoom.s * 10.5, weight: .medium, design: .rounded).monospacedDigit()).foregroundStyle(.tertiary).fixedSize()
+          .help("Lines added and removed")
+      }
       // The reviews are the story of the pull request, so they are the biggest thing on the row.
       RoundsStrip(pr: pr, store: store, few: narrow)
 
@@ -110,6 +123,8 @@ struct PRRow: View, Equatable {
         // While it merges the button stays where it is and says what it is doing, so nothing jumps.
         pill(merging != nil ? nil : "arrow.triangle.merge", merging.map { $0 == "Merging" ? "Merging" : $0 } ?? "Merge", Status.approved.color,
              help: pr.conflicting ? "Bring main in, keep both sides of \(Settings.changelog), then squash and merge" : "Squash and merge into main") { store.merge(pr) }
+      } else if let a = pr.ask {
+        if a.yours { pill("eye.fill", "Review", a.color, help: a == .new ? "Open it and review" : "The author changed it since your review") { store.open(pr.id) } }
       } else if needsSend {
         pill(sent ? "checkmark" : "paperplane.fill", "Send", nil, help: "Send the link to Slack for review") { store.sendToSlack(pr) }
       }
@@ -134,7 +149,7 @@ struct PRRow: View, Equatable {
         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(pr.url, forType: .string)
       }
       Divider()
-      Button("Send to Slack") { store.sendToSlack(pr) }
+      if pr.ask == nil { Button("Send to Slack") { store.sendToSlack(pr) } }
       if pr.ciFailed { Button("See the failed checks") { store.open(pr.id, tab: .checks) } }
       if pr.canMerge { Button("Squash and merge") { store.merge(pr) } }
     }
@@ -199,13 +214,13 @@ struct RoundsStrip: View {
         }
       }
       if let since = pr.pendingSince {
-        RoundDot(time: pr.sentAt ?? since, big: true, scale: k, help: pr.sentAt != nil ? "Sent, waiting for review" : "Updated, not reviewed yet") {
+        RoundDot(time: pr.sentAt ?? since, big: true, scale: k, help: pr.ask == .new ? "Waits for your review" : (pr.ask == .back ? "Changed since your review" : (pr.sentAt != nil ? "Sent, waiting for review" : "Updated, not reviewed yet"))) {
           store.open(pr.id)
         } mark: {
           if pr.sentAt != nil {
             Image(systemName: "clock.fill").font(.system(size: Zoom.s * 18 * k)).foregroundStyle(.secondary)
           } else {
-            Circle().strokeBorder(Color.secondary, lineWidth: 2).frame(width: z(19) * k, height: z(19) * k)
+            Circle().strokeBorder(pr.ask?.color ?? Color.secondary, lineWidth: 2).frame(width: z(19) * k, height: z(19) * k)
           }
         }
       }
@@ -242,6 +257,7 @@ struct RoundDot<Mark: View>: View {
 /// How the open pull requests stand, in words, in the middle of the title bar.
 struct StatusPills: View {
   @ObservedObject var store: PRStore
+  var review = false
 
   var body: some View {
     // The words go first when the window gets narrow, then the counts are all that is left.
@@ -252,17 +268,19 @@ struct StatusPills: View {
   }
 
   private func pills(words: Bool) -> some View {
-    HStack(spacing: z(6)) {
-      ForEach([(Status.approved, "Approved"), (.waiting, "Need the yes"), (.blocked, "Not ready"), (.unreviewed, "No review")], id: \.1) { s, label in
-        let n = store.prs.filter { $0.status == s }.count
-        if n > 0 {
+    let counts: [(icon: String, color: Color, label: String, n: Int)] = review
+      ? [Ask.new, .back, .waiting, .approved].map { a in (a.icon, a.color, a.label, store.asks.filter { $0.ask == a }.count) }
+      : [(Status.approved, "Approved"), (.waiting, "Need the yes"), (.blocked, "Not ready"), (.unreviewed, "No review")].map { s, label in (s.icon, s.color, label, store.prs.filter { $0.status == s }.count) }
+    return HStack(spacing: z(6)) {
+      ForEach(counts, id: \.label) { c in
+        if c.n > 0 {
           HStack(spacing: z(5)) {
-            Image(systemName: s.icon).font(.system(size: Zoom.s * 8, weight: .heavy)).foregroundStyle(s.color)
-            Text("\(n)").font(.system(size: Zoom.s * 12, weight: .bold, design: .rounded).monospacedDigit())
-            if words { Text(label).font(.system(size: Zoom.s * 11.5, weight: .medium)).foregroundStyle(.secondary) }
+            Image(systemName: c.icon).font(.system(size: Zoom.s * 8, weight: .heavy)).foregroundStyle(c.color)
+            Text("\(c.n)").font(.system(size: Zoom.s * 12, weight: .bold, design: .rounded).monospacedDigit())
+            if words { Text(c.label).font(.system(size: Zoom.s * 11.5, weight: .medium)).foregroundStyle(.secondary) }
           }
           .padding(.horizontal, z(9)).frame(height: z(22))
-          .background(Capsule().fill(s.color.opacity(0.18)))
+          .background(Capsule().fill(c.color.opacity(0.18)))
         }
       }
     }
@@ -323,10 +341,12 @@ struct PRHeader: View {
 /// Every open pull request, in cards: stacks first, then groups, then the ones on their own.
 struct PRList: View {
   @ObservedObject var store: PRStore
+  var review = false  // the pull requests that wait for you, in the same cards
+  private var shown: [PR] { review ? store.asks : store.prs }
 
   var groups: [[PR]] {
     var out: [[PR]] = []
-    for p in store.prs {
+    for p in shown {
       if let l = out.last, l[0].group == p.group { out[out.count - 1].append(p) } else { out.append([p]) }
     }
     return out
@@ -401,14 +421,14 @@ struct PRList: View {
             }
           }
         }
-        if store.prs.isEmpty {
-          if store.error == nil, store.updated == nil, Settings.isSetUp { Skeleton() } else {
-            Text(store.error ?? "No open PRs")
+        if shown.isEmpty {
+          if store.error == nil, (review ? store.askUpdated : store.updated) == nil, Settings.isSetUp { Skeleton() } else {
+            Text(store.error ?? (review ? "Nothing waits for your review" : "No open PRs"))
               .font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, z(40))
           }
         }
         // Not before the list was read once: a lone "Closed" card on an empty window says nothing.
-        if store.updated != nil || !store.prs.isEmpty { ClosedCard(store: store) }
+        if !review, store.updated != nil || !store.prs.isEmpty { ClosedCard(store: store) }
       }
       .padding(.horizontal, z(10)).padding(.bottom, z(4))
       .background(QuietScroller())
@@ -459,12 +479,13 @@ struct ColorTile: View {
 /// One quiet line under the list: the last message, or when the list was last read.
 struct PRFooter: View {
   @ObservedObject var store: PRStore
+  var review = false
   var body: some View {
     HStack {
       Text(store.toast ?? store.error ?? (store.updated.map { "Updated \($0.formatted(date: .omitted, time: .shortened))" } ?? ""))
         .lineLimit(1)
       Spacer()
-      Text("\(store.prs.count) open")
+      Text(review ? "\(store.asks.filter { $0.ask?.yours == true }.count) for you" : "\(store.prs.count) open")
     }
     .font(.system(size: Zoom.s * 10.5)).foregroundStyle(.tertiary)
     .padding(.horizontal, z(16)).padding(.vertical, z(7))

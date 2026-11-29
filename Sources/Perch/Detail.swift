@@ -71,7 +71,7 @@ struct DetailBar: View {
   let opened: Opened
 
   var body: some View {
-    let pr = store.prs.first { $0.id == opened.id }
+    let pr = store.find(opened.id)
     let url = store.details[opened.id]?.url ?? pr?.url ?? store.closed.first { $0.id == opened.id }?.url ?? ""
     HStack(spacing: z(8)) {
       Button { store.opened = nil } label: {
@@ -125,7 +125,7 @@ struct DetailView: View {
     _tab = StateObject(wrappedValue: Box(opened.tab))
   }
 
-  private var pr: PR? { store.prs.first { $0.id == opened.id } }
+  private var pr: PR? { store.find(opened.id) }
   private var tint: Color { pr?.tint ?? Palette.colors[Palette.graphite].color }
 
   var body: some View {
@@ -249,7 +249,7 @@ struct DetailView: View {
     ForEach(d.events.prefix(built.v)) { e in
       EventCard(event: e, round: pr?.rounds.first { $0.key == e.key }, parsed: p, lit: lit.v == e.key).id(e.key)
     }
-    if built.v >= d.events.count, d.state == "OPEN" { CommentBox(store: store, id: d.number) }
+    if built.v >= d.events.count, d.state == "OPEN" { CommentBox(store: store, id: d.number, review: d.author.lowercased() != store.viewer.lowercased()) }
   }
 
   // MARK: Commits
@@ -380,6 +380,7 @@ struct DetailHead: View {
     if d?.state == "CLOSED" { return ("Closed", .gray, "xmark") }
     guard let pr else { return ("Open", .gray, "circle") }
     if pr.isDraft { return ("Draft", .gray, "pencil") }
+    if let a = pr.ask { return (a.label, a.color, a.icon) }
     let label = [Status.approved: "Approved", .waiting: "Needs only the yes", .blocked: "Not ready", .unreviewed: "No review yet", .checking: "Checking"][pr.status] ?? ""
     return (label, pr.status.color, pr.status.icon)
   }
@@ -426,7 +427,7 @@ struct DetailHead: View {
           if !pr.rounds.isEmpty || pr.pendingSince != nil {
             // Every review, in order. This is the story of the pull request, so it gets the room.
             VStack(alignment: .leading, spacing: z(4)) {
-              Text(pr.rounds.count == 1 ? "1 review" : "\(pr.rounds.count) reviews").font(.system(size: Zoom.s * 11.5, weight: .semibold)).foregroundStyle(.secondary)
+              Text(pr.ask != nil ? "Your reviews" : (pr.rounds.count == 1 ? "1 review" : "\(pr.rounds.count) reviews")).font(.system(size: Zoom.s * 11.5, weight: .semibold)).foregroundStyle(.secondary)
               RoundsStrip(pr: pr, store: store, all: true)
             }
             .padding(.horizontal, z(10)).padding(.vertical, z(8)).frame(maxWidth: .infinity, alignment: .leading)
@@ -447,7 +448,7 @@ struct DetailHead: View {
             } else if pr.canMerge || (store.merging[pr.id] != nil && !pr.inStack) {
               action(store.merging[pr.id] ?? "Merge", "arrow.triangle.merge", Status.approved.color) { store.merge(pr) }
             }
-            if pr.pendingSince != nil && pr.sentAt == nil {
+            if pr.ask == nil, pr.pendingSince != nil && pr.sentAt == nil {
               action("Send for review", "paperplane.fill", nil) { store.sendToSlack(pr) }
             }
           }
@@ -476,12 +477,12 @@ struct StackStrip: View {
   let pr: PR
 
   var body: some View {
-    let mates = store.prs.filter { $0.group == pr.group }
+    let mates = (pr.ask != nil ? store.asks : store.prs).filter { $0.group == pr.group }
     HStack(spacing: z(6)) {
       Text(pr.groupName).font(.system(size: Zoom.s * 11.5, weight: .semibold)).foregroundStyle(.secondary)
       ForEach(mates) { m in
         Button { if m.id != pr.id { store.open(m.id) } } label: {
-          Circle().fill(m.status.color).frame(width: z(19), height: z(19))
+          Circle().fill(m.dot).frame(width: z(19), height: z(19))
             .overlay(Text("\(m.order)").font(.system(size: Zoom.s * 10, weight: .bold).monospacedDigit()).foregroundStyle(.white))
             .opacity(m.id == pr.id ? 1 : 0.55)
             .padding(z(2.5))
@@ -574,6 +575,7 @@ struct ThreadView: View {
 struct CommentBox: View {
   @ObservedObject var store: PRStore
   let id: Int
+  var review = false  // somebody else's pull request: it can also be approved or sent back
   @StateObject private var text = Box("")
   @StateObject private var sending = Box(false)
 
@@ -586,21 +588,35 @@ struct CommentBox: View {
           .overlay(alignment: .topLeading) {
             if text.v.isEmpty { Text("Write a comment").font(.system(size: Zoom.s * 13)).foregroundStyle(.tertiary).padding(.horizontal, z(11)).padding(.vertical, z(6)).allowsHitTesting(false) }
           }
-        Button {
-          let words = text.v.trimmingCharacters(in: .whitespacesAndNewlines)
-          sending.v = true
-          Task { if await store.comment(id, words) { text.v = "" }; sending.v = false }
-        } label: {
-          Text(sending.v ? "Posting" : "Comment").font(.system(size: Zoom.s * 11, weight: .semibold))
-            .padding(.horizontal, z(12)).frame(height: z(26)).foregroundStyle(.white)
-            .glass(Capsule(), tint: .accentColor, plain: Color.accentColor.opacity(0.4)).contentShape(Capsule())
+        HStack(spacing: z(8)) {
+          Spacer()
+          if review {
+            // The whole review from here: a plain comment, back to the author, or the yes.
+            send("Request changes", "arrow.uturn.backward", Status.blocked.color, needsWords: true) { await store.review(id, "REQUEST_CHANGES", $0) }
+            send("Approve", "checkmark", Status.approved.color, needsWords: false) { await store.review(id, "APPROVE", $0) }
+          }
+          send(sending.v ? "Posting" : "Comment", nil, .accentColor, needsWords: true) { await store.comment(id, $0) }
         }
-        .buttonStyle(.plain)
-        .disabled(sending.v || text.v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        .opacity(text.v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
       }
       .padding(z(8))
     }
+  }
+
+  private func send(_ title: String, _ icon: String?, _ color: Color, needsWords: Bool, _ run: @escaping (String) async -> Bool) -> some View {
+    let words = text.v.trimmingCharacters(in: .whitespacesAndNewlines)
+    let off = sending.v || (needsWords && words.isEmpty)
+    return Button {
+      sending.v = true
+      Task { if await run(words) { text.v = "" }; sending.v = false }
+    } label: {
+      HStack(spacing: z(4)) {
+        if let icon { Image(systemName: icon).font(.system(size: Zoom.s * 9.5, weight: .bold)) }
+        Text(title).font(.system(size: Zoom.s * 11, weight: .semibold))
+      }
+      .padding(.horizontal, z(12)).frame(height: z(26)).foregroundStyle(.white)
+      .glass(Capsule(), tint: color, plain: color.opacity(0.4)).contentShape(Capsule())
+    }
+    .buttonStyle(.plain).disabled(off).opacity(off ? 0.5 : 1)
   }
 }
 

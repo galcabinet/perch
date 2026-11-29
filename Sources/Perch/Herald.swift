@@ -11,6 +11,8 @@ enum Herald {
     let id: Int
     let status: Status
     let image: NSImage?
+    var tint: Color? = nil   // news for a reviewer has its own color and icon
+    var icon: String? = nil
   }
   static var onOpen: ((Int) -> Void)?
   static var isOn: Bool {
@@ -97,7 +99,7 @@ struct HeraldView: View {
   @StateObject private var hover = Box(false)
 
   var body: some View {
-    let color = notice.status.color
+    let color = notice.tint ?? notice.status.color
     VStack {
       HStack(spacing: 12) {
         ZStack {
@@ -108,7 +110,7 @@ struct HeraldView: View {
               .animation(.easeOut(duration: 1.5).repeatCount(notice.status == .approved ? 4 : 2, autoreverses: false).delay(Double(i) * 0.45), value: ring.v)
           }
           Circle().fill(color.gradient)
-          Image(systemName: notice.status.icon).font(.system(size: 17, weight: .heavy))
+          Image(systemName: notice.icon ?? notice.status.icon).font(.system(size: 17, weight: .heavy))
             .foregroundStyle(notice.status == .waiting ? Color.black.opacity(0.8) : .white)
             .scaleEffect(shown.v ? 1 : 0.3)
         }

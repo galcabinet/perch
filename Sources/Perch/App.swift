@@ -16,7 +16,7 @@ struct RootView: View {
       ZStack {
         if nav.opened == nil {
           // Room between the window buttons and the buttons on the right, so the counts never sit under either.
-          StatusPills(store: prs).padding(.horizontal, 78 + z(70)).allowsHitTesting(false)
+          StatusPills(store: prs, review: nav.side == .review).padding(.horizontal, 78 + z(70)).allowsHitTesting(false)
         }
         HStack {
           if let o = nav.opened { DetailBar(store: prs, pages: prs.pages, opened: o) } else { Spacer(); PRHeader(store: prs) }
@@ -29,13 +29,14 @@ struct RootView: View {
       ZStack(alignment: .top) {
         VStack(spacing: 0) {
           RunPanel(store: runs)
-          PRList(store: prs)
+          SideSwitch(store: prs, nav: nav)
+          PRList(store: prs, review: nav.side == .review)
         }
         .opacity(nav.opened == nil ? 1 : 0)
         .allowsHitTesting(nav.opened == nil)
         if let o = nav.opened { DetailView(store: prs, opened: o).id(o.id) }
       }
-      PRFooter(store: prs)
+      PRFooter(store: prs, review: nav.side == .review)
     }
     .frame(minWidth: minWindow.width, maxWidth: .infinity, minHeight: minWindow.height, maxHeight: .infinity, alignment: .top)
     .background(WindowGlass())

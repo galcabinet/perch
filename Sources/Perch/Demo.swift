@@ -47,6 +47,7 @@ extension PRStore {
                   Chat(id: "c4", title: "Fix the search debounce", updated: now.addingTimeInterval(-20000), working: false, archived: false)]
     updated = now
     error = nil
+    loadDemoAsks()
   }
 
   /// A small made-up app screen, so demo rows have a picture like real ones do.
@@ -77,7 +78,7 @@ extension PRStore {
 extension PRStore {
   /// A made-up page for a demo pull request, so the page can be tried and pictured with nothing connected.
   func loadDemoDetail(_ id: Int) {
-    let pr = prs.first { $0.id == id }
+    let pr = find(id)
     let title = pr?.title ?? closed.first { $0.id == id }?.title ?? "A pull request"
     let now = Date()
     let body = """

@@ -244,10 +244,11 @@ extension PRStore {
   func open(_ id: Int, focus: String? = nil, tab: DetailTab = .talk) {
     if selfTestLog != nil { selfTestLog!.append("opened #\(id)") }
     opened = Opened(id: id, focus: focus, tab: tab)
+    if !prs.contains(where: { $0.id == id }), asks.contains(where: { $0.id == id }) { nav.side = .review }
     seen(id)
     if demo { if details[id] == nil { loadDemoDetail(id) }; return }
     if let d = details[id], Date().timeIntervalSince(d.fetched) < 20 { return }
-    warm(id, stamp: prs.first { $0.id == id }?.stamp ?? "", first: true, force: true)
+    warm(id, stamp: find(id)?.stamp ?? "", first: true, force: true)
   }
 
   /// Makes sure this pull request is ready to open: from disk if the saved copy is current, from GitHub if not.
@@ -302,7 +303,9 @@ extension PRStore {
   /// After the list is read: get every changed pull request ready, and forget the ones that are gone.
   func warmAll() {
     for p in prs { warm(p.id, stamp: p.stamp) }
-    let keep = Set(prs.map(\.id)).union(closed.map(\.id)).union(opened.map { [$0.id] } ?? [])
+    // The ones that wait for you first, and not a whole busy repository at once.
+    for p in asks.filter({ $0.ask?.yours == true }).prefix(15) { warm(p.id, stamp: p.stamp) }
+    let keep = Set(prs.map(\.id)).union(asks.map(\.id)).union(closed.map(\.id)).union(opened.map { [$0.id] } ?? [])
     for id in details.keys where !keep.contains(id) { details[id] = nil; parsed[id] = nil }
   }
 
@@ -334,7 +337,8 @@ extension PRStore {
   func startPulse() {
     guard pulse == nil, !demo else { return }
     pulse = Task { [weak self] in
-      var stamp = "", asked = ""
+      var stamp = "", asked = "", others = ""
+      var askedOthers = Date.distantPast
       var wait = 4.0
       while !Task.isCancelled {
         try? await Task.sleep(nanoseconds: UInt64(wait * 1e9))
@@ -343,13 +347,25 @@ extension PRStore {
         let base = ProcessInfo.processInfo.isLowPowerModeEnabled ? 15.0 : 4.0
         let link = "https://api.github.com/repos/\(Config.repo)/issues?creator=\(Config.author)&state=open&sort=updated&direction=desc&per_page=100"
         guard let url = URL(string: link) else { wait = 30; continue }
-        if link != asked { asked = link; stamp = "" }
+        if link != asked { asked = link; stamp = ""; others = "" }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         req.setValue("bearer \(await GitHub.auth())", forHTTPHeaderField: "Authorization")
         if !stamp.isEmpty { req.setValue(stamp, forHTTPHeaderField: "If-None-Match") }
         guard let (_, resp) = try? await GitHub.session.data(for: req), let http = resp as? HTTPURLResponse else {
           wait = min(60, max(base, wait * 2))  // no network: ask less and less often until it is back
           continue
+        }
+        // The same question about everybody's open pull requests, for the ones that wait for your review.
+        // A change there reads only that side again, and at most once in fifteen seconds.
+        if let u = URL(string: "https://api.github.com/repos/\(Config.repo)/pulls?state=open&sort=updated&direction=desc&per_page=100") {
+          var q = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+          q.setValue("bearer \(await GitHub.auth())", forHTTPHeaderField: "Authorization")
+          if !others.isEmpty { q.setValue(others, forHTTPHeaderField: "If-None-Match") }
+          if let (_, r) = try? await GitHub.session.data(for: q), let h = r as? HTTPURLResponse, h.statusCode == 200 {
+            let new = h.value(forHTTPHeaderField: "ETag") ?? ""
+            if others.isEmpty { others = new }
+            else if new != others, Date().timeIntervalSince(askedOthers) > 15 { others = new; askedOthers = Date(); await self.refreshAsks() }
+          }
         }
         self.pulseAsked += 1
         switch http.statusCode {

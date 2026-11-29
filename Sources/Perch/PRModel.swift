@@ -114,6 +114,11 @@ struct PR: Identifiable, Equatable, Codable {
   var stackNumber: Int?  // GitHub's own number for the stack, when it has one
   var short = ""  // one short line from the AI that says what the pull request does, shown under its real title
   var lead = ""   // the start of the description, as plain words: what the AI reads to write that line
+  var author = ""  // who wrote it. Shown only on pull requests that are not yours
+  var avatar = ""
+  var ask: Ask?    // set on a pull request you review: where it stands for you
+  var plus = 0
+  var minus = 0
   var imageURL: String?
   var images: [String] = []  // every picture in the description, in order
   var videos: [String] = []  // every film in it
@@ -130,10 +135,10 @@ struct PR: Identifiable, Equatable, Codable {
   /// One click can land it: approved, aimed at main, and no blocking check failed.
   /// A pull request of a GitHub stack is never merged alone: squashing the bottom one forces the rest to be
   /// rebased and pushed again, and that push throws away their approvals. A stack merges as one, from its header.
-  var canMerge: Bool { status == .approved && base == Config.mainBranch && !isDraft && !ciFailed && !(inStack && PRStore.hasStackTool) }
+  var canMerge: Bool { ask == nil && status == .approved && base == Config.mainBranch && !isDraft && !ciFailed && !(inStack && PRStore.hasStackTool) }
   var inStack: Bool { kind == .stack && stackNumber != nil }
   /// Approved, with nothing failing: ready to go in as part of its stack.
-  var ready: Bool { status == .approved && !isDraft && !ciFailed }
+  var ready: Bool { ask == nil && status == .approved && !isDraft && !ciFailed }
 }
 
 enum GroupKind: String, Codable { case stack, group, other }
@@ -263,7 +268,13 @@ Answer with one line of JSON and nothing else:
 {"todo":"<at most 9 plain words, or empty>","owed":"<at most 9 plain words, or empty>"}
 """
 
-final class Nav: ObservableObject { @Published var opened: Opened? }
+final class Nav: ObservableObject {
+  @Published var opened: Opened?
+  /// Your own pull requests, or the ones that wait for your review.
+  @Published var side: Side = CommandLine.arguments.contains("--review") || UserDefaults.standard.string(forKey: "side") == Side.review.rawValue ? .review : .mine {
+    didSet { UserDefaults.standard.set(side.rawValue, forKey: "side") }
+  }
+}
 final class Pages: ObservableObject {
   @Published var details: [Int: PRDetail] = [:]
   @Published var busy: Set<Int> = []
@@ -272,6 +283,16 @@ final class Pages: ObservableObject {
 @MainActor
 final class PRStore: ObservableObject {
   @Published var prs: [PR] = []
+  // The pull requests of other people that wait for you. See Review.swift.
+  @Published var asks: [PR] = []
+  var askList: [PR] = []
+  var askNaming = Naming()
+  var askNamingBusy = false
+  var askBusy = false
+  var askUpdated: Date?
+  var askLoaded = false
+  var knownAsk: [Int: String] = [:]
+  var viewer: String { get { UserDefaults.standard.string(forKey: "viewer") ?? Config.author } set { UserDefaults.standard.set(newValue, forKey: "viewer") } }
   @Published var loading = false
   @Published var error: String?
   @Published var updated: Date?
@@ -286,17 +307,21 @@ final class PRStore: ObservableObject {
   private var chosenColors: Set<String> = demo ? [] : Set(UserDefaults.standard.stringArray(forKey: "chosenColors") ?? [])
 
   /// Gives every stack and group its color. A new one gets the color the others use least, and keeps it.
-  func colorGroups(_ list: inout [PR]) {
+  func colorGroups(_ list: inout [PR], review: Bool = false) {
+    let pre = review ? "r:" : ""  // the two sides keep their colors apart
     var first: [Int: Int] = [:]
     for (i, p) in list.enumerated() where first[p.group] == nil { first[p.group] = i }
     for i in list.indices {
       let head = list[first[list[i].group]!]
-      list[i].groupKey = head.kind == .stack ? "s\(head.id)" : (head.kind == .group ? "g" + head.groupName : "other")
+      list[i].groupKey = pre + (head.kind == .stack ? "s\(head.id)" : (head.kind == .group ? "g" + head.groupName : "other"))
     }
     let keys = Set(list.map(\.groupKey))
-    if !list.isEmpty { groupColors = groupColors.filter { keys.contains($0.key) }; chosenColors.formIntersection(keys) }
+    if !list.isEmpty {
+      groupColors = groupColors.filter { $0.key.hasPrefix("r:") != review || keys.contains($0.key) }
+      chosenColors = chosenColors.filter { $0.hasPrefix("r:") != review || keys.contains($0) }
+    }
     for i in first.values.sorted() where groupColors[list[i].groupKey] == nil {
-      if list[i].kind == .other { groupColors["other"] = Palette.graphite; continue }
+      if list[i].kind == .other { groupColors[pre + "other"] = Palette.graphite; continue }
       let used = groupColors.values
       groupColors[list[i].groupKey] = [0, 4, 2, 5, 6, 3, 1].min {  // neighbours get colors that are far apart
         a, b in used.filter { $0 == a }.count < used.filter { $0 == b }.count } ?? 0
@@ -310,6 +335,7 @@ final class PRStore: ObservableObject {
   /// The user picked a color, or with nil handed the choice back to the app.
   func setColor(_ key: String, _ index: Int?) {
     if let index { groupColors[key] = index; chosenColors.insert(key) } else { groupColors[key] = nil; chosenColors.remove(key) }
+    if key.hasPrefix("r:") { var list = asks; colorGroups(&list, review: true); asks = list; return }
     var list = prs
     colorGroups(&list)
     prs = list
@@ -395,6 +421,7 @@ final class PRStore: ObservableObject {
       naming = v
     }
     restore()
+    restoreAsks()
     findStackTool()
   }
 
@@ -416,7 +443,7 @@ final class PRStore: ObservableObject {
   /// Settings changed: forget the old list and read again.
   func settingsChanged() {
     closed = []; closedTotal = 0; closedCursor = nil; details = [:]; parsed = [:]; opened = nil
-    lastList = []; prs = []; clashes = [:]; stackOf = [:]; stacksSig = ""; error = nil; updated = nil
+    lastList = []; prs = []; askList = []; asks = []; askUpdated = nil; askLoaded = false; knownAsk = [:]; clashes = [:]; stackOf = [:]; stacksSig = ""; error = nil; updated = nil
     Task { await refresh() }
   }
 
@@ -442,6 +469,7 @@ final class PRStore: ObservableObject {
   func refresh() async {
     if loading { return }
     if closedOpen { Task { await loadClosed() } }
+    if !demo, askUpdated.map({ Date().timeIntervalSince($0) > 45 }) ?? true { Task { await refreshAsks() } }
     if demo { loadDemo(); return }
     guard Settings.isSetUp else { prs = []; lastList = []; error = "Choose a repository in Settings"; return }
     loading = true
@@ -580,11 +608,11 @@ final class PRStore: ObservableObject {
     for p in list { loadThumb(p) }
     // Every picture and film of every pull request, to disk, ahead of any click.
     for p in list { for u in p.media { Pictures.shared.want(u, show: false) } }
-    let kept = thumbs.filter { id, _ in list.contains { $0.id == id && $0.imageURL != nil } }
+    let kept = thumbs.filter { id, _ in (list + askList).contains { $0.id == id && $0.imageURL != nil } }
     if kept.count != thumbs.count { thumbs = kept }
     for p in list { settle(p.id, p.status, round: p.rounds.last?.key ?? "") }
     known = known.filter { k, _ in list.contains { $0.id == k } }
-    fresh.formIntersection(list.map(\.id))
+    fresh.formIntersection((list + askList).map(\.id))
     updated = Date()
     loadChats()
     warmAll()
@@ -596,7 +624,7 @@ final class PRStore: ObservableObject {
   }
 
   /// Films in a description: GitHub writes an uploaded film as its link alone on a line, or in a video tag.
-  private func films(_ body: String) -> [String] {
+  func films(_ body: String) -> [String] {
     guard let re = try? NSRegularExpression(pattern: #"(?m)^\s*(https://github\.com/user-attachments/assets/[a-z0-9-]+)\s*$|<video[^>]*?src=["']([^"']+)["']"#) else { return [] }
     return re.matches(in: body, range: NSRange(body.startIndex..., in: body)).compactMap { m in
       (Range(m.range(at: 1), in: body) ?? Range(m.range(at: 2), in: body)).map { String(body[$0]) }
@@ -604,7 +632,7 @@ final class PRStore: ObservableObject {
   }
 
   /// Every picture in a description, with its caption. The row shows the first "After" one, or else the first.
-  private func pictures(_ body: String) -> [(String, String)] {
+  func pictures(_ body: String) -> [(String, String)] {
     guard let re = try? NSRegularExpression(pattern: #"!\[([^\]]*)\]\((https://github\.com/user-attachments/assets/[a-z0-9-]+)\)"#) else { return [] }
     let ms = re.matches(in: body, range: NSRange(body.startIndex..., in: body))
     return ms.compactMap { m -> (String, String)? in
@@ -614,7 +642,7 @@ final class PRStore: ObservableObject {
   }
 
   /// Downloads once, keeps a small copy on disk, and never holds the full screenshot in memory.
-  private func loadThumb(_ pr: PR) {
+  func loadThumb(_ pr: PR) {
     guard let url = pr.imageURL, thumbURL[pr.id] != url, let remote = URL(string: url) else { return }
     if thumbURL[pr.id] != nil { thumbs[pr.id] = nil }  // the PR shows another picture now
     thumbURL[pr.id] = url
@@ -652,7 +680,8 @@ final class PRStore: ObservableObject {
   }
 
   /// Stacks first (biggest first), each in base-to-tip order, then the PRs that stand alone.
-  private func layout(_ list: [PR]) -> [PR] {
+  func layout(_ list: [PR], review: Bool = false) -> [PR] {
+    let naming = review ? askNaming : self.naming
     let byHead = Dictionary(list.map { ($0.head, $0) }, uniquingKeysWith: { a, _ in a })
     var kids: [String: [PR]] = [:]
     for p in list where byHead[p.base] != nil { kids[p.base, default: []].append(p) }
@@ -690,7 +719,7 @@ final class PRStore: ObservableObject {
     }
     g += 1
     out += singles.map { var x = $0; x.group = g; x.kind = .other; x.groupName = "On their own"; return x }
-    colorGroups(&out)
+    colorGroups(&out, review: review)
     return out
   }
 
@@ -732,8 +761,8 @@ final class PRStore: ObservableObject {
   }
 
   /// GitHub's stack numbers, asked for only when the set of open PRs changes.
-  private func loadStacks(_ list: [PR]) {
-    let sig = list.map { String($0.id) }.sorted().joined(separator: ",")
+  func loadStacks(_ list: [PR]) {
+    let sig = (lastList + askList).map { String($0.id) }.sorted().joined(separator: ",")
     if sig == stacksSig { return }
     stacksSig = sig
     Task {
@@ -746,6 +775,7 @@ final class PRStore: ObservableObject {
       }
       stackOf = map
       prs = layout(lastList)
+      if !askList.isEmpty { asks = layout(askList, review: true) }
     }
   }
 
@@ -760,11 +790,12 @@ final class PRStore: ObservableObject {
   }
 
   /// Asks the AI for the names and the one-line descriptions once per set of open PRs, and keeps the answer on disk.
-  private func nameGroups(_ list: [PR]) {
+  func nameGroups(_ list: [PR], review: Bool = false) {
+    let naming = review ? askNaming : self.naming
     let sig = "lines 2|" + list.sorted { $0.id < $1.id }.map { "\($0.id)>\($0.base)>\($0.title)" }.joined(separator: ",")
-    if sig == naming.sig || namingBusy || list.isEmpty { return }
-    namingBusy = true
-    let laid = layout(list)
+    if sig == naming.sig || (review ? askNamingBusy : namingBusy) || list.isEmpty { return }
+    if review { askNamingBusy = true } else { namingBusy = true }
+    let laid = layout(list, review: review)
     var stacks: [Int: [PR]] = [:]
     for p in laid where p.kind == .stack { stacks[p.group, default: []].append(p) }
     let stackText = stacks.values.sorted { $0[0].id < $1[0].id }.map { ps in
@@ -795,7 +826,7 @@ final class PRStore: ObservableObject {
     >>>
     """
     Task {
-      defer { namingBusy = false }
+      defer { if review { askNamingBusy = false } else { namingBusy = false } }
       guard let j = await Assistant.current?.ask(instructions, data, timeout: 120) else { return }
       var v = Naming()
       v.stacks = j["stacks"] as? [String: String] ?? [:]
@@ -805,7 +836,13 @@ final class PRStore: ObservableObject {
       }
       v.titles = j["titles"] as? [String: String] ?? [:]
       v.sig = sig
-      naming = v
+      if review {
+        askNaming = v
+        if let d = try? JSONEncoder().encode(v) { try? d.write(to: Self.askNamingURL) }
+        asks = layout(askList, review: true)
+        return
+      }
+      self.naming = v
       if let d = try? JSONEncoder().encode(v) { try? d.write(to: namingURL) }
       prs = layout(lastList)
     }
