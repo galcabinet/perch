@@ -127,7 +127,12 @@ struct PR: Identifiable, Equatable, Codable {
   var pendingSince: Date?      // set when the branch changed after the last review, or was never reviewed
   var sentAt: Date?            // set when this exact commit was sent on Slack
   /// One click can land it: approved, aimed at main, and no blocking check failed.
-  var canMerge: Bool { status == .approved && base == Config.mainBranch && !isDraft && !ciFailed }
+  /// A pull request of a GitHub stack is never merged alone: squashing the bottom one forces the rest to be
+  /// rebased and pushed again, and that push throws away their approvals. A stack merges as one, from its header.
+  var canMerge: Bool { status == .approved && base == Config.mainBranch && !isDraft && !ciFailed && !(inStack && PRStore.hasStackTool) }
+  var inStack: Bool { kind == .stack && stackNumber != nil }
+  /// Approved, with nothing failing: ready to go in as part of its stack.
+  var ready: Bool { status == .approved && !isDraft && !ciFailed }
 }
 
 enum GroupKind: String, Codable { case stack, group, other }
@@ -199,15 +204,16 @@ struct Verdict: Codable {
   var note: String
 }
 
-func run(_ path: String, _ args: [String], stdin: String? = nil, timeout: TimeInterval = 120, mergeErr: Bool = false) async -> (out: String, ok: Bool) {
+func run(_ path: String, _ args: [String], stdin: String? = nil, timeout: TimeInterval = 120, mergeErr: Bool = false, cwd: String? = nil, env extra: [String: String] = [:]) async -> (out: String, ok: Bool) {
   await withCheckedContinuation { cont in
     DispatchQueue.global(qos: .utility).async {
       let p = Process()
       p.executableURL = URL(fileURLWithPath: path)
       p.arguments = args
-      p.currentDirectoryURL = Config.supportDir
+      p.currentDirectoryURL = cwd.map { URL(fileURLWithPath: $0) } ?? Config.supportDir
       var env = ProcessInfo.processInfo.environment
       env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + NSHomeDirectory() + "/.local/bin"
+      for (k, v) in extra { env[k] = v }
       env.removeValue(forKey: "CLAUDECODE")
       env.removeValue(forKey: "CLAUDE_CODE_ENTRYPOINT")
       p.environment = env
@@ -361,6 +367,7 @@ final class PRStore: ObservableObject {
   @Published var merging: [Int: String] = [:]  // PR number to the step it is on
   /// Merged a moment ago: the button says so before the row goes.
   @Published var merged: Set<Int> = []
+  @Published var stackMerging: Set<Int> = []  // stack numbers being merged
   /// Merged, and gone from the list. GitHub's search still lists a pull request as open for a little while after
   /// it is merged, so a refresh in that time must not bring it back.
   private var gone: [Int: Date] = [:]
@@ -387,6 +394,7 @@ final class PRStore: ObservableObject {
       naming = v
     }
     restore()
+    findStackTool()
   }
 
   private let listURL = Config.supportDir.appendingPathComponent("list.json")
@@ -895,6 +903,61 @@ final class PRStore: ObservableObject {
         try? await Task.sleep(nanoseconds: 5_000_000_000)
       }
       flash("#\(pr.id) not merged: \(last.split(separator: "\n").last.map(String.init) ?? "GitHub refused")")
+    }
+  }
+
+  /// True when the GitHub CLI has the stack tool, which merges a whole stack in one all-or-nothing step.
+  /// Found out once, away from the main thread: asking while a view is being drawn would freeze and crash the drawing.
+  nonisolated(unsafe) static var hasStackTool = demo
+
+  func findStackTool() {
+    guard !demo else { return }
+    Task {
+      let ok = await run(Config.gh, ["stack", "--version"], timeout: 20).ok
+      if ok != Self.hasStackTool { Self.hasStackTool = ok; objectWillChange.send() }
+    }
+  }
+
+  /// The pull requests of a stack that can go in now: from the bottom up, for as long as each one is approved.
+  func readyPart(of group: [PR]) -> [PR] {
+    guard group.first?.inStack == true, Self.hasStackTool || demo else { return [] }
+    return Array(group.prefix { $0.ready })
+  }
+
+  /// Merges the approved bottom part of a stack, all of it or none of it, with GitHub's own stack merge.
+  /// Nothing is rebased or pushed, so the pull requests above keep their approvals.
+  func mergeStack(_ group: [PR]) {
+    let part = readyPart(of: group)
+    guard let top = part.last, let key = group.first?.stackNumber, !stackMerging.contains(key) else { return }
+    stackMerging.insert(key)
+    for p in part { merging[p.id] = "Merging" }
+    Task {
+      defer { stackMerging.remove(key); for p in part { merging[p.id] = nil } }
+      let m: (out: String, ok: Bool) = demo ? await { try? await Task.sleep(nanoseconds: 1_100_000_000); return ("", true) }()
+        : await run(Config.gh, ["stack", "merge", "\(top.id)", "--yes", "--squash"], timeout: 300, mergeErr: true,
+                    cwd: Config.localRepo.isEmpty ? nil : Config.localRepo, env: ["GH_REPO": Config.repo])
+      guard m.ok else {
+        let why = m.out.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty } ?? "GitHub refused"
+        flash("Stack not merged: \(why)")
+        return
+      }
+      for p in part { merging[p.id] = nil }
+      withAnimation(.spring(response: 0.32, dampingFraction: 0.6)) { for p in part { merged.insert(p.id) } }
+      if let s = NSSound(named: "Hero")?.copy() as? NSSound { s.volume = 0.55; s.play() }
+      NotificationCenter.default.post(name: .merged, object: nil)
+      flash(part.count == 1 ? "Merged #\(top.id)" : "Merged \(part.count) pull requests")
+      try? await Task.sleep(nanoseconds: 1_600_000_000)
+      let ids = Set(part.map(\.id))
+      for id in ids { gone[id] = Date() }
+      if let o = opened, ids.contains(o.id) { opened = nil }
+      withAnimation(.easeInOut(duration: 0.32)) {
+        lastList.removeAll { ids.contains($0.id) }
+        prs = demo ? prs.filter { !ids.contains($0.id) } : layout(lastList)
+      }
+      for id in ids { merged.remove(id) }
+      if demo { return }
+      try? await Task.sleep(nanoseconds: 3_000_000_000)
+      await refresh()
     }
   }
 

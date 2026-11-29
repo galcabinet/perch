@@ -98,7 +98,6 @@ struct ChatButton: View {
   var glass = false
   @StateObject private var open = Box(false)
   @StateObject private var h = Box(false)
-  @StateObject private var pulse = Box(false)
 
   var body: some View {
     let working = chats.contains(where: \.working)
@@ -106,17 +105,15 @@ struct ChatButton: View {
       Image(systemName: working ? "bubble.left.and.text.bubble.right.fill" : "bubble.left.fill")
         .font(.system(size: Zoom.s * size * 0.42, weight: .semibold))
         .foregroundStyle(working ? Color.accentColor : Color.secondary)
-        .opacity(working && pulse.v ? 0.45 : 1)
         .frame(width: z(size), height: z(size))
+        // While an agent works there, a soft blue light breathes behind the icon.
+        .background { if working { Breath(color: .controlAccentColor, radius: z(size) / 2, low: 0.15).padding(z(1)) } }
         .background(Circle().fill(Color.primary.opacity(glass ? 0 : (h.v ? 0.14 : 0))))
         .glass(Circle(), plain: Color.primary.opacity(0.08), on: glass)
         .contentShape(Circle())
     }
     .buttonStyle(.plain)
     .onHover { h.v = $0 }
-    .animation(working ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true) : .default, value: pulse.v)
-    .onAppear { pulse.v = working }
-    .onChange(of: working) { pulse.v = working }
     .help(chats.count == 1 ? "Open the chat in T3 Code: \(chats[0].title)" + (working ? " (working now)" : "") : "\(chats.count) chats in T3 Code")
     .popover(isPresented: $open.v, arrowEdge: .bottom) {
       VStack(alignment: .leading, spacing: z(2)) {

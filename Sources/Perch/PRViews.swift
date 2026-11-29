@@ -103,7 +103,7 @@ struct PRRow: View, Equatable {
       // One button at most: the next thing this pull request needs from you. The rest is in the right-click menu.
       if merged {
         MergedPill()
-      } else if pr.canMerge || merging != nil {
+      } else if pr.canMerge || (merging != nil && !pr.inStack) {
         // While it merges the button stays where it is and says what it is doing, so nothing jumps.
         pill(merging != nil ? nil : "arrow.triangle.merge", merging.map { $0 == "Merging" ? "Merging" : $0 } ?? "Merge", Status.approved.color,
              help: pr.conflicting ? "Bring main in, keep both sides of \(Settings.changelog), then squash and merge" : "Squash and merge into main") { store.merge(pr) }
@@ -352,6 +352,24 @@ struct PRList: View {
               Spacer()
               // The chat that made the whole stack or group. It shows here once, not again on every row.
               if !shared.isEmpty { ChatButton(chats: shared) }
+              // A stack goes in as one: every approved pull request from the bottom up, all or none.
+              let part = store.readyPart(of: g)
+              if !part.isEmpty, !part.contains(where: { store.merged.contains($0.id) }) {
+                let busy = g[0].stackNumber.map { store.stackMerging.contains($0) } ?? false
+                Button { store.mergeStack(g) } label: {
+                  HStack(spacing: z(5)) {
+                    if busy { ProgressView().controlSize(.mini) } else { Image(systemName: "arrow.triangle.merge").font(.system(size: Zoom.s * 10, weight: .bold)) }
+                    Text(busy ? "Merging" : (part.count == g.count ? (g.count == 1 ? "Merge" : "Merge all \(g.count)") : "Merge first \(part.count)"))
+                      .font(.system(size: Zoom.s * 11.5, weight: .semibold))
+                  }
+                  .padding(.horizontal, z(12)).frame(height: z(26)).foregroundStyle(.white)
+                  .glass(Capsule(), tint: Status.approved.color, plain: Status.approved.color.opacity(0.3))
+                  .contentShape(Capsule())
+                }
+                .buttonStyle(.plain).disabled(busy)
+                .help(part.count == g.count ? "Squash and merge the whole stack into main, all of it or none of it"
+                      : "Squash and merge the first \(part.count), which are approved. The rest keep their place and their reviews.")
+              }
               HStack(spacing: z(4)) {
                 Image(systemName: g[0].kind == .stack ? "arrow.down" : (g[0].kind == .group ? "circle.grid.2x2.fill" : "circle.dotted"))
                   .font(.system(size: Zoom.s * 9, weight: .bold))

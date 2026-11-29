@@ -2,6 +2,7 @@
 // drops in under the menu bar with the state's color and icon, the pull request's picture and its number.
 // An approval also throws a little confetti and plays a soft sound. A click brings the app up on that pull request.
 import AppKit
+import QuartzCore
 import SwiftUI
 
 @MainActor
@@ -144,14 +145,40 @@ struct HeraldView: View {
 /// Marks a row whose pull request has news nobody looked at yet: a soft breathing light in the state's color.
 struct FreshGlow: View {
   let color: Color
-  @StateObject private var on = Box(false)
-
   var body: some View {
-    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(color.opacity(on.v ? 0.24 : 0.10))
-      .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(color.opacity(on.v ? 0.9 : 0.35), lineWidth: 1.5))
-      .shadow(color: color.opacity(on.v ? 0.55 : 0), radius: 9)
-      .animation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true), value: on.v)
-      .onAppear { on.v = true }
-      .allowsHitTesting(false)
+    Breath(color: NSColor(color), radius: 8, low: 0.45).allowsHitTesting(false)
+  }
+}
+
+/// A shape that breathes: its light goes up and down, for as long as it shows. The system's own layer animation
+/// does it, on the graphics chip. A SwiftUI animation that repeats forever works the app's main thread on every
+/// frame, which cost about a third of a processor core while a row with news was on screen.
+struct Breath: NSViewRepresentable {
+  let color: NSColor
+  var radius: CGFloat = 8
+  var low: Float = 0.45
+  var filled = true
+
+  func makeNSView(context: Context) -> NSView {
+    let v = NSView()
+    v.wantsLayer = true
+    paint(v)
+    return v
+  }
+  func updateNSView(_ v: NSView, context: Context) { paint(v) }
+
+  private func paint(_ v: NSView) {
+    guard let l = v.layer else { return }
+    l.cornerRadius = radius; l.cornerCurve = .continuous
+    l.backgroundColor = color.withAlphaComponent(filled ? 0.24 : 1).cgColor
+    l.borderColor = filled ? color.withAlphaComponent(0.9).cgColor : nil
+    l.borderWidth = filled ? 1.5 : 0
+    if l.animation(forKey: "breath") == nil {
+      let a = CABasicAnimation(keyPath: "opacity")
+      a.fromValue = 1; a.toValue = low
+      a.duration = 1.1; a.autoreverses = true; a.repeatCount = .infinity
+      a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+      l.add(a, forKey: "breath")
+    }
   }
 }
