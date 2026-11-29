@@ -309,12 +309,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         try? await Task.sleep(nanoseconds: 1_000_000_000)
         report.append("step \(m.step), repositories listed \(m.repos.count), one picked \(!m.repo.isEmpty)")
         shot(w, "5-repository")
-        await click(next)
-        report.append("step \(m.step)")
-        shot(w, "6-extras")
-        await click(next)
-        report.append("step \(m.step)")
-        shot(w, "7-ready")
+        // On through the rest of the steps, whatever their number, to the last one.
+        var k = 6
+        while m.step < Onboard.titles.count - 1 {
+          await click(next)
+          report.append("step \(m.step): \(Onboard.titles[m.step]), AI picked \(m.assistant?.name ?? "none")")
+          shot(w, "\(k)-step\(m.step)")
+          k += 1
+        }
         await click(next)
         try? await Task.sleep(nanoseconds: 1_000_000_000)
         report.append("after Start using Perch: set up \(Settings.isSetUp), welcome closed \(!w.isVisible), main window shown \(window.isVisible)")

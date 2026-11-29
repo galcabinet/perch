@@ -16,6 +16,7 @@ final class Onboard: ObservableObject {
   @Published var reviewer = Settings.reviewer
   @Published var projects = Projects.load()
   @Published var channel = UserDefaults.standard.string(forKey: "slackChannel") ?? ""
+  @Published var assistant = Assistant.current
   @Published var atLogin = true
   private var watching = false
   private var proc: Process?
@@ -23,7 +24,7 @@ final class Onboard: ObservableObject {
 
   init(step: Int = 0, still: Bool = false) { self.step = step; self.still = still }
 
-  static let titles = ["Welcome", "Connect GitHub", "Pick your repository", "Make it yours", "You're all set"]
+  static let titles = ["Welcome", "Connect GitHub", "Pick your repository", "Pick your AI", "Make it yours", "You're all set"]
   var canGoOn: Bool { step == 1 ? !login.isEmpty : (step == 2 ? repo.split(separator: "/").count == 2 : true) }
 
   func sound(_ name: String, _ volume: Float = 0.5) {
@@ -181,6 +182,7 @@ final class Onboard: ObservableObject {
     d.set(clean(reviewer), forKey: "reviewer")
     Projects.save(projects.map { p in var p = p; p.runs = p.runs.filter { !clean($0.command).isEmpty }; return p })
     d.set(clean(channel), forKey: "slackChannel")
+    Assistant.choose(assistant)
     LoginItem.set(atLogin)
   }
 }
@@ -225,7 +227,8 @@ struct OnboardView: View {
         case 0: welcome
         case 1: github
         case 2: repository
-        case 3: extras
+        case 3: ai
+        case 4: extras
         default: ready
         }
       }
@@ -334,8 +337,18 @@ struct OnboardView: View {
     }
   }
 
+  private var ai: some View {
+    page("Pick your AI", "Perch reads each review to tell amber from red, and gives your stacks short names. It runs the tool of a subscription you already have, on its small fast model.") {
+      AssistantPicker(choice: $m.assistant).padding(.horizontal, 8).padding(.vertical, 6)
+      if Assistant.allCases.allSatisfy({ !$0.installed }) {
+        Text("None of these is on this Mac. That is fine: Perch then uses GitHub's own review state. You can add one later.")
+          .font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 8)
+      }
+    }
+  }
+
   private var extras: some View {
-    page("Make it yours", "All of these are optional. Skip them and add them later in Settings.") {
+    page("Make it yours", "All three are optional. Skip them and add them later in Settings.") {
       extra("play.fill", "Local projects", "Start your dev servers from Perch and see every one that runs.") {
         ForEach(m.projects) { p in
           HStack(spacing: 8) {
@@ -351,11 +364,6 @@ struct OnboardView: View {
         TextField("", text: $m.channel, prompt: Text("Right-click a channel, Copy link")).textFieldStyle(.plain).font(.system(size: 12.5))
           .padding(.horizontal, 10).frame(height: 30)
           .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black.opacity(0.22)))
-      }
-      extra("sparkle", "Claude Code", Tools.has(Config.claude)
-            ? "Connected. Perch reads each review with Claude Haiku to tell amber from red, and names your stacks."
-            : "Not on this Mac. Perch works without it. With it, reviews are read by Claude Haiku to tell amber from red.") {
-        if !Tools.has(Config.claude) { big("Get Claude Code", "arrow.up.right") { openLink("https://claude.com/claude-code") } }
       }
       extra("power", "Open at login", "Perch waits quietly in the menu bar and tells you when a review comes in.") {
         Toggle("", isOn: $m.atLogin).labelsHidden().toggleStyle(.switch)
@@ -373,7 +381,7 @@ struct OnboardView: View {
         check(true, "GitHub", "Signed in as \(m.login)")
         check(true, "Repository", m.repo)
         check(!m.projects.isEmpty, "Local projects", m.projects.isEmpty ? "None yet" : m.projects.map(\.name).joined(separator: ", "))
-        check(Tools.has(Config.claude), "Claude Code", Tools.has(Config.claude) ? "Connected, on Claude Haiku" : "Not on this Mac")
+        check(m.assistant != nil, "AI", m.assistant.map { "\($0.name), on \($0.model)" } ?? "None on this Mac")
         check(!m.channel.isEmpty, "Slack", m.channel.isEmpty ? "Not connected" : "Connected")
       }
       .padding(8).plate(RoundedRectangle(cornerRadius: 18, style: .continuous))

@@ -222,20 +222,6 @@ func run(_ path: String, _ args: [String], stdin: String? = nil, timeout: TimeIn
   }
 }
 
-/// Asks Claude one short question and returns its answer's JSON object. Haiku at low effort, with no tools,
-/// MCP servers, settings, skills or saved session: a plain `claude -p` carries about 43,000 tokens of
-/// Claude Code's own setup on every call, this about 900. The instructions go in the system prompt, which
-/// stays the same from call to call and is cached; only the data changes. An older Claude Code that does not
-/// know a flag gets the plain call instead.
-func askClaude(_ instructions: String, _ data: String, timeout: TimeInterval = 90) async -> [String: Any]? {
-  let lean = ["-p", "--model", "haiku", "--effort", "low", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
-              "--disable-slash-commands", "--no-session-persistence", "--system-prompt", instructions]
-  var c = await run(Config.claude, lean, stdin: data, timeout: timeout)
-  if !c.ok { c = await run(Config.claude, ["-p", "--model", "haiku"], stdin: instructions + "\n\n" + data, timeout: timeout) }
-  guard c.ok, let a = c.out.firstIndex(of: "{"), let b = c.out.lastIndex(of: "}") else { return nil }
-  return try? JSONSerialization.jsonObject(with: Data(c.out[a...b].utf8)) as? [String: Any]
-}
-
 /// What the classifier is told. Tested on 97 real review rounds: about 99 in 100 right, run after run.
 /// The answer names what the author must do, and the color follows from it: anything there is red, nothing is yellow.
 /// The short examples are what stop optional items, CI holds and the reviewer's own final look from turning red.
@@ -772,7 +758,7 @@ final class PRStore: ObservableObject {
     """
     Task {
       defer { namingBusy = false }
-      guard let j = await askClaude(instructions, data, timeout: 120) else { return }
+      guard let j = await Assistant.current?.ask(instructions, data, timeout: 120) else { return }
       var v = Naming()
       v.stacks = j["stacks"] as? [String: String] ?? [:]
       v.groups = (j["groups"] as? [[String: Any]] ?? []).compactMap { g in
@@ -791,8 +777,8 @@ final class PRStore: ObservableObject {
     if inFlight.contains(n) { return }
     if inFlight.count >= 3 { queue[n] = key; return }
     queue[n] = nil
-    // No Claude on this Mac: take GitHub's own word for it.
-    guard Tools.has(Config.claude) else {
+    // No AI tool on this Mac: take GitHub's own word for it.
+    guard let ai = Assistant.current else {
       guard let i = lastList.firstIndex(where: { $0.id == n }), lastList[i].status == .checking else { return }
       let asked = lastList[i].reviewDecision == "CHANGES_REQUESTED"
       lastList[i].status = asked ? .blocked : .waiting
@@ -827,7 +813,7 @@ final class PRStore: ObservableObject {
       guard let newest = tail.last else { return }
       let older = tail.count > 1 ? tail[0] : "(none)"
       let data = "<<<OLDER MESSAGE\n\(older)\n>>>\n<<<NEWEST MESSAGE\n\(newest)\n>>>"
-      guard let j = await askClaude(verdictInstructions, data) else { return }
+      guard let j = await ai.ask(verdictInstructions, data) else { return }
       func words(_ k: String) -> String {
         let t = (j[k] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return t.prefix(1).uppercased() + t.dropFirst()

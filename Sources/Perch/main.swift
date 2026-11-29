@@ -42,6 +42,28 @@ if let i = CommandLine.arguments.firstIndex(of: "--chats"), CommandLine.argument
   exit(0)
 }
 
+// `--asktest` asks each AI tool on this Mac the same review question and prints what came back and how long it took.
+if CommandLine.arguments.contains("--asktest") {
+  let cases = [("blocked", "REVIEW CHANGES_REQUESTED:\ntldr: close, one thing left. Please add a test for the retry path, then I approve."),
+               ("waiting", "COMMENT:\nNothing left for you to change. I will give it a final look for size tomorrow and approve.")]
+  let sem = DispatchSemaphore(value: 0)
+  Task.detached {
+    for a in Assistant.allCases {
+      guard a.installed else { print("\(a.name): not on this Mac"); continue }
+      for (want, text) in cases {
+        let t = Date()
+        let j = await a.ask(verdictInstructions, "<<<OLDER MESSAGE\n(none)\n>>>\n<<<NEWEST MESSAGE\n\(text)\n>>>")
+        let todo = (j?["todo"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        let got = j == nil ? "no answer" : (todo.isEmpty ? "waiting" : "blocked")
+        print("\(a.name) (\(a.model)): wanted \(want), got \(got) in \(String(format: "%.1f", Date().timeIntervalSince(t)))s  \(j.map { String(describing: $0).prefix(110) } ?? "")")
+      }
+    }
+    sem.signal()
+  }
+  sem.wait()
+  exit(0)
+}
+
 MainActor.assumeIsolated {
   // One copy only, however it was started. A second start just shows the first one's window.
   let me = NSRunningApplication.current
