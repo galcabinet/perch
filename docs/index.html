@@ -68,6 +68,14 @@ section{padding:6.5rem 0 0}
 h2{font-size:2.75rem;line-height:1.05;letter-spacing:-.035em;font-weight:600;text-wrap:balance}
 .head p{color:var(--soft);font-size:1.125rem;margin-top:1rem;text-wrap:pretty}
 
+svg.i{width:1.125rem;height:1.125rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn svg.i{margin-top:-.1em}
+.ico{width:2.75rem;height:2.75rem;border-radius:.875rem;background:var(--chip);display:grid;place-items:center;margin-bottom:1.25rem;flex:none}
+.ico svg.i{width:1.375rem;height:1.375rem}
+.news .ico{margin-left:auto;margin-right:auto;background:rgba(95,191,119,.22);color:#9be3ae}
+.sm h3{display:flex;align-items:center;gap:.5rem}
+.sm h3 svg.i{color:var(--soft)}
+footer li a{display:inline-flex;align-items:center;gap:.4rem}
 .grid{display:grid;gap:1rem}
 .g3{grid-template-columns:repeat(3,1fr)}
 .g2{grid-template-columns:repeat(2,1fr)}
@@ -158,19 +166,32 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-apple" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12.152 6.896c-.948 0-2.415-1.078-3.960-1.040-2.040.027-3.910 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.090 1.013 1.454 2.208 3.090 3.792 3.039 1.520-.065 2.090-.987 3.935-.987 1.831 0 2.350.987 3.960.948 1.637-.026 2.676-1.480 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.220-4.857-.026-3.040 2.480-4.494 2.597-4.559-1.429-2.090-3.623-2.324-4.390-2.376-2-.156-3.675 1.090-4.610 1.090zM15.530 3.830c.843-1.012 1.400-2.427 1.245-3.830-1.207.052-2.662.805-3.532 1.818-.780.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol>
+<symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .297c-6.630 0-12 5.373-12 12 0 5.303 3.438 9.800 8.205 11.385.600.113.820-.258.820-.577 0-.285-.010-1.040-.015-2.040-3.338.724-4.042-1.610-4.042-1.610C4.422 18.070 3.633 17.700 3.633 17.700c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.070 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.760-1.605-2.665-.300-5.466-1.332-5.466-5.930 0-1.310.465-2.380 1.235-3.220-.135-.303-.540-1.523.105-3.176 0 0 1.005-.322 3.300 1.230.960-.267 1.980-.399 3-.405 1.020.006 2.040.138 3 .405 2.280-1.552 3.285-1.230 3.285-1.230.645 1.653.240 2.873.120 3.176.765.840 1.230 1.910 1.230 3.220 0 4.610-2.805 5.625-5.475 5.920.420.360.810 1.096.810 2.220 0 1.606-.015 2.896-.015 3.286 0 .315.210.690.825.570C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
+<symbol id="i-stack" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/></symbol>
+<symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9.500 13h6M9.500 17h6"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-6 4.500z"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.500 6l-3 12"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.500V11a6 6 0 0112 0v5.500l1.500 2h-15zM10 21.500h4"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 13.500h6L10 21l8-10.500h-6z"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9.500H6zM8.500 11V8a3.500 3.500 0 017 0v3"/></symbol>
+<symbol id="i-term" viewBox="0 0 24 24"><path d="M5 8l4 4-4 4M12 17h7"/></symbol>
+</defs></svg>
 
 <header class="sky hero" id="top">
   <nav>
     <div class="pill">
       <a class="brand" href="#top"><img src="img/icon-128.png" width="24" height="24" alt="">Perch</a>
       <div class="links"><a href="#dots">Dots</a><a href="#read">Read</a><a href="#news">News</a><a href="#runs">Runs</a><a href="#faq">Questions</a></div>
-      <a class="btn" href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip">Download</a>
+      <a class="btn" href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip"><svg class="i"><use href="#i-apple"/></svg>Download</a>
     </div>
   </nav>
   <h1 id="line">Keep your PRs for the gym.<span class="e">🏋️</span></h1>
   <p class="sub">Perch looks after the other kind. <b>Every pull request you opened, in one small Mac window:</b> who approved, what is blocking, and what to do next.</p>
   <div class="cta">
-    <a class="btn big" href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip">Download for Mac</a>
+    <a class="btn big" href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip"><svg class="i"><use href="#i-apple"/></svg>Download for Mac</a>
     <span class="fine">Free and open source. macOS 14 or later. <a href="#start">Or install from Terminal</a></span>
   </div>
   <div class="win lights"><img src="img/app.webp" width="1360" height="1890" alt="The Perch window: local dev servers on top, then pull requests in colored groups, each with its review dots"></div>
@@ -191,7 +212,7 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
       <div class="card wide">
         <div class="split">
           <div>
-            <h3>Stacks in order. Groups by topic.</h3>
+            <div class="ico"><svg class="i"><use href="#i-stack"/></svg></div><h3>Stacks in order. Groups by topic.</h3>
             <p>Stacked PRs show in the order they land. Loose PRs that belong together get a name and a color of their own.</p>
             <p><b>Every review is a dot on the row, oldest first,</b> so you see the whole back and forth without reading a thread.</p>
           </div>
@@ -213,7 +234,7 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
       <div class="card wide">
         <div class="split">
           <div>
-            <h3>Everything GitHub shows, in one calm page</h3>
+            <div class="ico"><svg class="i"><use href="#i-doc"/></svg></div><h3>Everything GitHub shows, in one calm page</h3>
             <ul class="ticks">
               <li>The description, with its tables, checklists and pictures</li>
               <li>Comments and reviews, under the lines of code they are about</li>
@@ -226,12 +247,12 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
         </div>
       </div>
       <div class="card">
-        <h3>Reviews keep their color</h3>
+        <div class="ico"><svg class="i"><use href="#i-chat"/></svg></div><h3>Reviews keep their color</h3>
         <p>Each review card is green, amber or red, with a short verdict. Click a dot on any row to land on that exact review.</p>
         <div class="shot"><img loading="lazy" src="img/review.webp" width="1321" height="359" alt="A review marked Not ready, with the code it comments on"></div>
       </div>
       <div class="card">
-        <h3>The diff, and your editor one click away</h3>
+        <div class="ico"><svg class="i"><use href="#i-code"/></svg></div><h3>The diff, and your editor one click away</h3>
         <p>Read the change with line numbers. Open any file in VS Code, Cursor, Zed or Xcode at the first changed line.</p>
         <div class="shot"><img loading="lazy" src="img/files.webp" width="1321" height="942" alt="The Files tab showing a diff with added and removed lines"></div>
       </div>
@@ -248,7 +269,7 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
     </div>
     <div class="grid g2">
       <div class="card news wide">
-        <h3>An approval drops in with confetti</h3>
+        <div class="ico"><svg class="i"><use href="#i-bell"/></svg></div><h3>An approval drops in with confetti</h3>
         <p style="max-width:34rem;margin-left:auto;margin-right:auto">A small pill lands under your menu bar, whatever app you are in, with a soft chime. Amber and red ones arrive quietly when there is work to do. Click it and the PR opens.</p>
         <img loading="lazy" src="img/herald.webp" width="920" height="460" alt="A pill with a green check, the pull request's picture and its number, with confetti flying out of it">
       </div>
@@ -267,7 +288,7 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
       <div class="card wide">
         <div class="split">
           <div>
-            <h3>Start it your way. Stop it in one click.</h3>
+            <div class="ico"><svg class="i"><use href="#i-play"/></svg></div><h3>Start it your way. Stop it in one click.</h3>
             <ul class="ticks">
               <li>Several ways to run each project: web, desktop, whatever you set</li>
               <li>Pick a branch and run its newest commit</li>
@@ -278,9 +299,9 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
           <div class="shot"><img loading="lazy" src="img/runs.webp" width="1321" height="442" alt="Two projects: one with three servers running on their ports, one starting with a progress bar"></div>
         </div>
       </div>
-      <div class="card sm"><div class="num">0%</div><h3 style="margin-top:.75rem">CPU while idle</h3><p>A native Mac app. It stops asking GitHub when its window is hidden.</p></div>
-      <div class="card sm"><div class="num">0</div><h3 style="margin-top:.75rem">servers of ours</h3><p>Perch talks to GitHub with your own sign-in. Nothing else leaves your Mac.</p></div>
-      <div class="card sm"><div class="num">MIT</div><h3 style="margin-top:.75rem">open source</h3><p>Read the code, build it yourself, send a PR. We will see it in Perch.</p></div>
+      <div class="card sm"><div class="num">0%</div><h3 style="margin-top:.75rem"><svg class="i"><use href="#i-bolt"/></svg>CPU while idle</h3><p>A native Mac app. It stops asking GitHub when its window is hidden.</p></div>
+      <div class="card sm"><div class="num">0</div><h3 style="margin-top:.75rem"><svg class="i"><use href="#i-lock"/></svg>servers of ours</h3><p>Perch talks to GitHub with your own sign-in. Nothing else leaves your Mac.</p></div>
+      <div class="card sm"><div class="num">MIT</div><h3 style="margin-top:.75rem"><svg class="i"><use href="#i-github"/></svg>open source</h3><p>Read the code, build it yourself, send a PR. We will see it in Perch.</p></div>
     </div>
   </div>
 </section>
@@ -299,8 +320,8 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
         <li><b>Pick your repository</b><span>Perch lists the ones where you have open PRs. Choose one and you are in.</span></li>
       </ol>
       <div class="get">
-        <a class="btn big light" href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Download for Mac</a>
-        <button class="btn big ghost" id="copy" type="button"><svg viewBox="0 0 24 24"><path d="M5 8l4 4-4 4M12 17h7"/></svg><span>Copy the Terminal command</span></button>
+        <a class="btn big light" href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip"><svg class="i"><use href="#i-apple"/></svg>Download for Mac</a>
+        <button class="btn big ghost" id="copy" type="button"><svg class="i"><use href="#i-term"/></svg><span>Copy the Terminal command</span></button>
       </div>
       <code id="cmd">curl -fsSL https://galshichrur.github.io/perch/install.sh | sh</code>
     </div>
@@ -327,7 +348,7 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
   <div class="last">
     <h2>Now go lift something heavy.<span class="e" style="display:inline-block;transform:rotate(-8deg);margin-left:.08em">🏋️</span></h2>
     <p>Perch will keep count of the other PRs.</p>
-    <a class="btn big" href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip">Download for Mac</a>
+    <a class="btn big" href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip"><svg class="i"><use href="#i-apple"/></svg>Download for Mac</a>
   </div>
   <footer>
     <div class="me">
@@ -335,8 +356,8 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
       <p>A free, open source app for Mac. Made by <a href="https://github.com/galshichrur" style="text-decoration:underline;text-underline-offset:.2em">galshichrur</a>.</p>
     </div>
     <div class="cols">
-      <div><h5>Perch</h5><ul><li><a href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip">Download</a></li><li><a href="#start">Install from Terminal</a></li><li><a href="https://github.com/galshichrur/perch/releases">Release notes</a></li></ul></div>
-      <div><h5>Open source</h5><ul><li><a href="https://github.com/galshichrur/perch">Source on GitHub</a></li><li><a href="https://github.com/galshichrur/perch/issues">Report a bug</a></li><li><a href="https://github.com/galshichrur/perch/blob/main/LICENSE">MIT license</a></li></ul></div>
+      <div><h5>Perch</h5><ul><li><a href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip"><svg class="i"><use href="#i-apple"/></svg>Download</a></li><li><a href="#start"><svg class="i"><use href="#i-term"/></svg>Install from Terminal</a></li><li><a href="https://github.com/galshichrur/perch/releases">Release notes</a></li></ul></div>
+      <div><h5>Open source</h5><ul><li><a href="https://github.com/galshichrur/perch"><svg class="i"><use href="#i-github"/></svg>Source on GitHub</a></li><li><a href="https://github.com/galshichrur/perch/issues">Report a bug</a></li><li><a href="https://github.com/galshichrur/perch/blob/main/LICENSE">MIT license</a></li></ul></div>
       <div><h5>This page</h5><ul><li><a href="#dots">Dots</a></li><li><a href="#read">Read a PR</a></li><li><a href="#runs">Local runs</a></li><li><a href="#faq">Questions</a></li></ul></div>
     </div>
   </footer>
