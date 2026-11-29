@@ -360,6 +360,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       }
       return
     }
+    if let i = args.firstIndex(of: "--settingsshot"), args.count > i + 1 {
+      // Opens Settings as a user does and takes a picture of the real window, with its glass.
+      window.makeKeyAndOrderFront(nil)
+      Task { @MainActor in
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        openSettings()
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        if let w = settings, let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
+           let shot = unsafeBitCast(sym, to: Fn.self)(.null, 1 << 3, UInt32(w.windowNumber), 1 << 0)?.takeRetainedValue(),
+           let png = NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:]) {
+          try? png.write(to: URL(fileURLWithPath: args[i + 1]))
+          print("settings window \(Int(w.frame.width))x\(Int(w.frame.height))")
+        }
+        exit(0)
+      }
+      return
+    }
     if args.contains("--thinktest") {
       // A real question to the AI in use, while watching the menu bar dots: do they move, and stop after.
       installStatusItem()
@@ -711,20 +729,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
   @objc func openSettings() {
     settings?.close()
-    let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+    // A rounded panel of its own shape: no title bar strip, only the close button, at the corner.
+    let w = RoundPanel(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
     w.title = Settings.isSetUp ? "Settings" : "Perch"
     w.titleVisibility = .hidden
     w.titlebarAppearsTransparent = true
     w.isMovableByWindowBackground = true
     w.isOpaque = false
     w.backgroundColor = .clear
+    w.hasShadow = true
     w.isReleasedWhenClosed = false
+    w.standardWindowButton(.miniaturizeButton)?.isHidden = true
+    w.standardWindowButton(.zoomButton)?.isHidden = true
     w.contentView = NSHostingView(rootView: SetupView(first: !Settings.isSetUp, done: { [weak self, weak w] in
       w?.close()
       self?.runs.settingsChanged()
       self?.prs.settingsChanged()
     }))
+    // Exactly the size of its rounded panel, so no empty window shows around it. The view must not size the
+    // window itself: it would add the title bar's height on top.
+    (w.contentView as? NSHostingView<SetupView>)?.sizingOptions = []
+    w.setContentSize(SetupView.size)
     w.center()
+    // Next to the main window when it shows, so it reads as part of Perch.
+    if window.isVisible, let v = window.screen?.visibleFrame {
+      var f = w.frame
+      f.origin.x = window.frame.minX - f.width - 12 >= v.minX ? window.frame.minX - f.width - 12 : min(window.frame.maxX + 12, v.maxX - f.width)
+      f.origin.y = max(v.minY, window.frame.maxY - f.height)
+      w.setFrame(f, display: false)
+    }
     settings = w
     NSApp.activate(ignoringOtherApps: true)
     w.makeKeyAndOrderFront(nil)

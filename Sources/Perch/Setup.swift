@@ -177,19 +177,34 @@ struct SetupView: View {
       }
       .formStyle(.grouped)
       .scrollContentBackground(.hidden)
+      .controlSize(.small)
+      .scrollIndicators(.automatic)
+      .background(QuietScroller())
+      .environment(\.defaultMinListRowHeight, 30)
       HStack {
         Spacer()
         saveButton
       }
-      .padding(.horizontal, 20).padding(.bottom, 16).padding(.top, 6)
+      .padding(.horizontal, 18).padding(.bottom, 14).padding(.top, 4)
     }
-    .padding(.top, 22)
-    .frame(width: 520, height: min((NSScreen.main?.visibleFrame.height ?? 800) - 40, first ? 860 : 940))
+    .padding(.top, 34)
+    .overlay(alignment: .top) {
+      // A small handle-like title, centered, in place of a title bar.
+      Text(first ? "Perch" : "Settings").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+        .frame(height: 34)
+    }
+    // A compact panel: the form scrolls inside it instead of the window growing to the height of the screen.
+    .frame(width: Self.size.width, height: Self.size.height)
     .background(WindowGlass())
+    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
     .ignoresSafeArea()
     .onAppear(perform: detect)
     .task { if !first { newest.v = await Updater.latestVersion() ?? "" } }
   }
+
+  /// A compact panel: the form scrolls inside it instead of the window growing to the height of the screen.
+  static var size: NSSize { NSSize(width: 440, height: min((NSScreen.main?.visibleFrame.height ?? 800) - 80, 600)) }
 
   @ViewBuilder private var saveButton: some View {
     let button = Button(action: save) {

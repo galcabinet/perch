@@ -186,3 +186,8 @@ struct Card<Content: View>: View {
       .plate(RoundedRectangle(cornerRadius: z(16), style: .continuous), tint: tint)
   }
 }
+
+/// A window whose own frame is clear, for content that draws its own rounded shape. Esc closes it.
+final class RoundPanel: NSWindow {
+  override func cancelOperation(_ sender: Any?) { close() }
+}
