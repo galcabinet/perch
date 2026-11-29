@@ -73,17 +73,17 @@ struct DetailBar: View {
   var body: some View {
     let pr = store.prs.first { $0.id == opened.id }
     let url = store.details[opened.id]?.url ?? pr?.url ?? store.closed.first { $0.id == opened.id }?.url ?? ""
-    HStack(spacing: 8) {
+    HStack(spacing: z(8)) {
       Button { store.opened = nil } label: {
-        HStack(spacing: 4) {
-          Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold))
-          Text("PRs").font(.system(size: 12, weight: .semibold))
+        HStack(spacing: z(4)) {
+          Image(systemName: "chevron.left").font(.system(size: Zoom.s * 11, weight: .bold))
+          Text("PRs").font(.system(size: Zoom.s * 12, weight: .semibold))
         }
-        .padding(.horizontal, 10).frame(height: 26)
+        .padding(.horizontal, z(10)).frame(height: z(26))
         .glass(Capsule(), plain: Color.primary.opacity(0.1)).contentShape(Capsule())
       }
       .buttonStyle(.plain).help("Back to the list (Esc)")
-      Text("#\(String(opened.id))").font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(.secondary)
+      Text("#\(String(opened.id))").font(.system(size: Zoom.s * 13, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(.secondary).allowsHitTesting(false)
       if store.detailBusy.contains(opened.id) { ProgressView().controlSize(.small).scaleEffect(0.7) }
       Spacer()
       if let chats = store.chats[opened.id], !chats.isEmpty { ChatButton(chats: chats, size: 26, glass: true) }
@@ -100,8 +100,8 @@ struct DetailBar: View {
 
   private func bar(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      Image(systemName: icon).font(.system(size: 11, weight: .semibold))
-        .frame(width: 26, height: 26).glass(Circle(), plain: Color.primary.opacity(0.08)).contentShape(Circle())
+      Image(systemName: icon).font(.system(size: Zoom.s * 11, weight: .semibold))
+        .frame(width: z(26), height: z(26)).glass(Circle(), plain: Color.primary.opacity(0.08)).contentShape(Circle())
     }
     .buttonStyle(.plain).foregroundStyle(.secondary).help(help)
   }
@@ -132,7 +132,7 @@ struct DetailView: View {
     let p = store.parsed[opened.id]
     ScrollViewReader { proxy in
       ScrollView(showsIndicators: true) {
-        LazyVStack(alignment: .leading, spacing: 8) {
+        LazyVStack(alignment: .leading, spacing: z(8)) {
           DetailHead(store: store, id: opened.id, pr: pr, d: d, tint: tint)
           if let d, let p {
             tabs(d)
@@ -143,11 +143,11 @@ struct DetailView: View {
             case .files: files(d, p)
             }
           } else {
-            Text("Reading the pull request").font(.system(size: 12)).foregroundStyle(.secondary)
-              .frame(maxWidth: .infinity).padding(.vertical, 40)
+            Text("Reading the pull request").font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary)
+              .frame(maxWidth: .infinity).padding(.vertical, z(40))
           }
         }
-        .padding(.horizontal, 10).padding(.bottom, 10)
+        .padding(.horizontal, z(10)).padding(.bottom, z(10))
         .background(QuietScroller())
       }
       .environment(\.pictureSet, p.map { p in
@@ -186,25 +186,25 @@ struct DetailView: View {
 
   private func tabs(_ d: PRDetail) -> some View {
     let failed = d.checks.filter { $0.rank == 0 }.count
-    return HStack(spacing: 6) {
+    return HStack(spacing: z(6)) {
       ForEach(DetailTab.allCases, id: \.self) { t in
         let count = t == .talk ? d.events.count : (t == .commits ? d.commitCount : (t == .checks ? d.checks.count : d.changedFiles))
         Button { tab.v = t } label: {
-          HStack(spacing: 5) {
-            Text(t.rawValue).font(.system(size: 12, weight: .semibold))
-            if count > 0 { Text("\(count)").font(.system(size: 11, weight: .medium).monospacedDigit()).opacity(0.6) }
-            if t == .checks, failed > 0 { Circle().fill(Status.blocked.color).frame(width: 6, height: 6) }
+          HStack(spacing: z(5)) {
+            Text(t.rawValue).font(.system(size: Zoom.s * 12, weight: .semibold))
+            if count > 0 { Text("\(count)").font(.system(size: Zoom.s * 11, weight: .medium).monospacedDigit()).opacity(0.6) }
+            if t == .checks, failed > 0 { Circle().fill(Status.blocked.color).frame(width: z(6), height: z(6)) }
           }
-          .padding(.horizontal, 12).frame(height: 28)
+          .padding(.horizontal, z(12)).frame(height: z(28))
           .foregroundStyle(tab.v == t ? Color.primary : Color.secondary)
           .background(Capsule().fill(tab.v == t ? tint.opacity(0.32) : Color.clear))
           .contentShape(Capsule())
         }
         .buttonStyle(.plain)
       }
-      Spacer(minLength: 0)
+      Spacer(minLength: z(0))
     }
-    .padding(4)
+    .padding(z(4))
     .plate(Capsule())
   }
 
@@ -212,11 +212,11 @@ struct DetailView: View {
 
   @ViewBuilder private func talk(_ d: PRDetail, _ p: Parsed) -> some View {
     Card {
-      VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: z(10)) {
         Byline(author: d.author, words: "opened this " + agoWords(d.createdAt))
-        if p.body.isEmpty { Text("No description").font(.system(size: 13)).foregroundStyle(.secondary) } else { MarkdownView(blocks: whole.v ? p.body : Array(p.body.prefix(10))) }
+        if p.body.isEmpty { Text("No description").font(.system(size: Zoom.s * 13)).foregroundStyle(.secondary) } else { MarkdownView(blocks: whole.v ? p.body : Array(p.body.prefix(10))) }
       }
-      .padding(12)
+      .padding(z(12))
     }
     ForEach(d.events) { e in
       EventCard(event: e, round: pr?.rounds.first { $0.key == e.key }, parsed: p, lit: lit.v == e.key).id(e.key)
@@ -231,15 +231,15 @@ struct DetailView: View {
       ForEach(d.commits.reversed()) { c in
         TapRow(action: { openLink(d.url + "/commits/" + c.id) }) {
           Circle().fill(c.state == "SUCCESS" ? Status.approved.color : (c.state == "FAILURE" || c.state == "ERROR" ? Status.blocked.color : Color.secondary.opacity(0.5)))
-            .frame(width: 7, height: 7).frame(width: 18)
-          Text(String(c.id.prefix(7))).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
-          Text(c.message).font(.system(size: 13, weight: .medium)).lineLimit(1)
-          Spacer(minLength: 8)
-          Text(c.author + ", " + agoWords(c.at)).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
+            .frame(width: z(7), height: z(7)).frame(width: z(18))
+          Text(String(c.id.prefix(7))).font(.system(size: Zoom.s * 11, design: .monospaced)).foregroundStyle(.secondary)
+          Text(c.message).font(.system(size: Zoom.s * 13, weight: .medium)).lineLimit(1)
+          Spacer(minLength: z(8))
+          Text(c.author + ", " + agoWords(c.at)).font(.system(size: Zoom.s * 11)).foregroundStyle(.secondary).fixedSize()
         }
       }
       if d.commitCount > d.commits.count {
-        Text("The newest \(d.commits.count) of \(d.commitCount)").font(.system(size: 11)).foregroundStyle(.secondary).padding(.vertical, 8)
+        Text("The newest \(d.commits.count) of \(d.commitCount)").font(.system(size: Zoom.s * 11)).foregroundStyle(.secondary).padding(.vertical, z(8))
       }
     }
   }
@@ -248,18 +248,18 @@ struct DetailView: View {
 
   @ViewBuilder private func checks(_ d: PRDetail) -> some View {
     if d.checks.isEmpty {
-      Card { Text("No checks ran on the newest commit").font(.system(size: 12)).foregroundStyle(.secondary).padding(.vertical, 14) }
+      Card { Text("No checks ran on the newest commit").font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary).padding(.vertical, z(14)) }
     } else {
       Card {
         ForEach(d.checks) { c in
           TapRow(action: { if !c.url.isEmpty { openLink(c.url) } }) {
             Image(systemName: ["xmark.circle.fill", "clock.fill", "checkmark.circle.fill", "minus.circle"][c.rank])
-              .font(.system(size: 12)).frame(width: 18)
+              .font(.system(size: Zoom.s * 12)).frame(width: z(18))
               .foregroundStyle([Status.blocked.color, Status.waiting.color, Status.approved.color, Color.secondary][c.rank])
-            Text(c.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
-            Spacer(minLength: 8)
+            Text(c.name).font(.system(size: Zoom.s * 13, weight: .medium)).lineLimit(1)
+            Spacer(minLength: z(8))
             Text(["Failed", "Running", "Passed", "Skipped"][c.rank] + (c.seconds.map { $0 >= 60 ? " in \($0 / 60)m \($0 % 60)s" : " in \($0)s" } ?? ""))
-              .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+              .font(.system(size: Zoom.s * 11).monospacedDigit()).foregroundStyle(.secondary).fixedSize()
           }
         }
       }
@@ -269,15 +269,15 @@ struct DetailView: View {
   // MARK: Files
 
   @ViewBuilder private func files(_ d: PRDetail, _ p: Parsed) -> some View {
-    HStack(spacing: 8) {
-      Text("\(d.changedFiles) files").font(.system(size: 12, weight: .semibold))
-      Text("+\(d.additions)").font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(Status.approved.color)
-      Text("−\(d.deletions)").font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(Status.blocked.color)
+    HStack(spacing: z(8)) {
+      Text("\(d.changedFiles) files").font(.system(size: Zoom.s * 12, weight: .semibold))
+      Text("+\(d.additions)").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit()).foregroundStyle(Status.approved.color)
+      Text("−\(d.deletions)").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit()).foregroundStyle(Status.blocked.color)
       Spacer()
       if let home = checkout.v, let ed = Editors.current {
         Button { Editors.open(home.root, in: ed) } label: {
-          Label("Open in \(ed.name)", systemImage: "chevron.left.forwardslash.chevron.right").font(.system(size: 11, weight: .semibold))
-            .padding(.horizontal, 10).frame(height: 24).foregroundStyle(.white)
+          Label("Open in \(ed.name)", systemImage: "chevron.left.forwardslash.chevron.right").font(.system(size: Zoom.s * 11, weight: .semibold))
+            .padding(.horizontal, z(10)).frame(height: z(24)).foregroundStyle(.white)
             .glass(Capsule(), plain: Color.primary.opacity(0.13)).contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -289,12 +289,12 @@ struct DetailView: View {
         Button(allShut ? "Unfold all" : "Fold all") {
           flipped.v = Set(p.files.filter { $0.folded == allShut }.map(\.id))
         }
-        .buttonStyle(.plain).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+        .buttonStyle(.plain).font(.system(size: Zoom.s * 11, weight: .medium)).foregroundStyle(.secondary)
       }
     }
-    .padding(.horizontal, 8).padding(.top, 2)
+    .padding(.horizontal, z(8)).padding(.top, z(2))
     if let note = d.diffNote {
-      Card { Text(note).font(.system(size: 12)).foregroundStyle(.secondary).padding(.vertical, 14) }
+      Card { Text(note).font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary).padding(.vertical, z(14)) }
     }
     ForEach(p.files) { f in
       FileHead(file: f, open: isOpen(f), edit: checkout.v.flatMap { home in
@@ -315,9 +315,9 @@ struct TapRow<Content: View>: View {
   @StateObject private var h = Box(false)
 
   var body: some View {
-    HStack(spacing: 8) { content }
-      .padding(.horizontal, 8).frame(height: 30)
-      .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(h.v ? 0.07 : 0)))
+    HStack(spacing: z(8)) { content }
+      .padding(.horizontal, z(8)).frame(height: z(30))
+      .background(RoundedRectangle(cornerRadius: z(8)).fill(Color.primary.opacity(h.v ? 0.07 : 0)))
       .contentShape(Rectangle())
       .onHover { h.v = $0 }
       .onTapGesture(perform: action)
@@ -329,12 +329,12 @@ struct Byline: View {
   let words: String
 
   var body: some View {
-    HStack(spacing: 7) {
-      Text(String(author.prefix(1)).uppercased()).font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(.white)
-        .frame(width: 20, height: 20)
+    HStack(spacing: z(7)) {
+      Text(String(author.prefix(1)).uppercased()).font(.system(size: Zoom.s * 10, weight: .bold, design: .rounded)).foregroundStyle(.white)
+        .frame(width: z(20), height: z(20))
         .background(Circle().fill(Palette.colors[abs(author.hashValue) % Palette.graphite].color.gradient))
-      Text(author).font(.system(size: 12.5, weight: .semibold))
-      Text(words).font(.system(size: 12)).foregroundStyle(.secondary)
+      Text(author).font(.system(size: Zoom.s * 12.5, weight: .semibold))
+      Text(words).font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary)
     }
   }
 }
@@ -359,54 +359,54 @@ struct DetailHead: View {
   var body: some View {
     let title = pr?.title ?? d.map { store.clean($0.title) } ?? store.closed.first { $0.id == id }?.title ?? ""
     Card(tint: tint) {
-      VStack(alignment: .leading, spacing: 10) {
-        HStack(spacing: 8) {
-          HStack(spacing: 5) {
-            Image(systemName: state.icon).font(.system(size: 9, weight: .heavy))
-            Text(state.label).font(.system(size: 11.5, weight: .bold, design: .rounded))
+      VStack(alignment: .leading, spacing: z(10)) {
+        HStack(spacing: z(8)) {
+          HStack(spacing: z(5)) {
+            Image(systemName: state.icon).font(.system(size: Zoom.s * 9, weight: .heavy))
+            Text(state.label).font(.system(size: Zoom.s * 11.5, weight: .bold, design: .rounded))
           }
           .foregroundStyle(pr?.status == .waiting && d?.state == "OPEN" ? Color.black.opacity(0.8) : .white)
-          .padding(.horizontal, 9).frame(height: 22)
+          .padding(.horizontal, z(9)).frame(height: z(22))
           .background(Capsule().fill(state.color))
           if let d {
-            Text(d.head).font(.system(size: 11, design: .monospaced)).lineLimit(1).truncationMode(.middle)
-            Image(systemName: "arrow.right").font(.system(size: 8, weight: .bold))
-            Text(d.base).font(.system(size: 11, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+            Text(d.head).font(.system(size: Zoom.s * 11, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+            Image(systemName: "arrow.right").font(.system(size: Zoom.s * 8, weight: .bold))
+            Text(d.base).font(.system(size: Zoom.s * 11, design: .monospaced)).lineLimit(1).truncationMode(.middle)
           }
-          Spacer(minLength: 4)
+          Spacer(minLength: z(4))
           if let d {
             Text("+\(d.additions)").foregroundStyle(Status.approved.color)
             Text("−\(d.deletions)").foregroundStyle(Status.blocked.color)
           }
         }
-        .font(.system(size: 11.5, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
+        .font(.system(size: Zoom.s * 11.5, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
 
-        Text(title).font(.system(size: 21, weight: .bold, design: .rounded)).lineSpacing(1)
+        Text(title).font(.system(size: Zoom.s * 21, weight: .bold, design: .rounded)).lineSpacing(1)
           .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
 
         if let pr, d?.state != "MERGED", d?.state != "CLOSED" {
           if !pr.note.isEmpty, pr.status == .waiting || pr.status == .blocked {
-            HStack(spacing: 6) {
-              Circle().fill(pr.status.color).frame(width: 7, height: 7)
-              Text(pr.note).font(.system(size: 12.5, weight: .medium))
+            HStack(spacing: z(6)) {
+              Circle().fill(pr.status.color).frame(width: z(7), height: z(7))
+              Text(pr.note).font(.system(size: Zoom.s * 12.5, weight: .medium))
             }
           }
           if pr.kind == .stack { StackStrip(store: store, pr: pr) }
           if !pr.rounds.isEmpty || pr.pendingSince != nil {
             // Every review, in order. This is the story of the pull request, so it gets the room.
-            VStack(alignment: .leading, spacing: 4) {
-              Text(pr.rounds.count == 1 ? "1 review" : "\(pr.rounds.count) reviews").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: z(4)) {
+              Text(pr.rounds.count == 1 ? "1 review" : "\(pr.rounds.count) reviews").font(.system(size: Zoom.s * 11.5, weight: .semibold)).foregroundStyle(.secondary)
               RoundsStrip(pr: pr, store: store, all: true)
             }
-            .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black.opacity(0.16)))
+            .padding(.horizontal, z(10)).padding(.vertical, z(8)).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: z(12), style: .continuous).fill(Color.black.opacity(0.16)))
           }
-          HStack(spacing: 8) {
+          HStack(spacing: z(8)) {
             Spacer()
             if pr.ciFailed {
               Button { store.open(pr.id, tab: .checks) } label: {
-                Label("Checks failed", systemImage: "xmark.octagon.fill").font(.system(size: 11, weight: .semibold))
-                  .padding(.horizontal, 10).frame(height: 26).foregroundStyle(.white)
+                Label("Checks failed", systemImage: "xmark.octagon.fill").font(.system(size: Zoom.s * 11, weight: .semibold))
+                  .padding(.horizontal, z(10)).frame(height: z(26)).foregroundStyle(.white)
                   .glass(Capsule(), tint: Status.blocked.color, plain: Status.blocked.color.opacity(0.3)).contentShape(Capsule())
               }
               .buttonStyle(.plain).help(pr.failedChecks)
@@ -420,17 +420,17 @@ struct DetailHead: View {
           }
         }
       }
-      .padding(12)
+      .padding(z(12))
     }
   }
 
   private func action(_ title: String, _ icon: String, _ color: Color?, _ run: @escaping () -> Void) -> some View {
     Button(action: run) {
-      HStack(spacing: 4) {
-        Image(systemName: icon).font(.system(size: 10, weight: .bold))
-        Text(title).font(.system(size: 11, weight: .semibold))
+      HStack(spacing: z(4)) {
+        Image(systemName: icon).font(.system(size: Zoom.s * 10, weight: .bold))
+        Text(title).font(.system(size: Zoom.s * 11, weight: .semibold))
       }
-      .padding(.horizontal, 11).frame(height: 26).foregroundStyle(.white)
+      .padding(.horizontal, z(11)).frame(height: z(26)).foregroundStyle(.white)
       .glass(Capsule(), tint: color, plain: (color ?? Color.primary).opacity(0.2)).contentShape(Capsule())
     }
     .buttonStyle(.plain).disabled(store.merging[pr?.id ?? 0] != nil)
@@ -444,19 +444,19 @@ struct StackStrip: View {
 
   var body: some View {
     let mates = store.prs.filter { $0.group == pr.group }
-    HStack(spacing: 6) {
-      Text(pr.groupName).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+    HStack(spacing: z(6)) {
+      Text(pr.groupName).font(.system(size: Zoom.s * 11.5, weight: .semibold)).foregroundStyle(.secondary)
       ForEach(mates) { m in
         Button { if m.id != pr.id { store.open(m.id) } } label: {
-          Circle().fill(m.status.color).frame(width: 19, height: 19)
-            .overlay(Text("\(m.order)").font(.system(size: 10, weight: .bold).monospacedDigit()).foregroundStyle(.white))
+          Circle().fill(m.status.color).frame(width: z(19), height: z(19))
+            .overlay(Text("\(m.order)").font(.system(size: Zoom.s * 10, weight: .bold).monospacedDigit()).foregroundStyle(.white))
             .opacity(m.id == pr.id ? 1 : 0.55)
-            .padding(2.5)
+            .padding(z(2.5))
             .overlay(Circle().strokeBorder(Color.primary.opacity(m.id == pr.id ? 0.85 : 0), lineWidth: 1.5))
         }
         .buttonStyle(.plain).help("#\(String(m.id)) \(m.short.isEmpty ? m.title : m.short)")
       }
-      Text("\(pr.order) of \(mates.count)").font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+      Text("\(pr.order) of \(mates.count)").font(.system(size: Zoom.s * 11).monospacedDigit()).foregroundStyle(.secondary)
     }
   }
 }
@@ -480,23 +480,23 @@ struct EventCard: View {
 
   var body: some View {
     Card(tint: color) {
-      VStack(alignment: .leading, spacing: 10) {
-        HStack(spacing: 8) {
+      VStack(alignment: .leading, spacing: z(10)) {
+        HStack(spacing: z(8)) {
           Byline(author: event.author, words: (event.review ? "reviewed " : "commented ") + agoWords(event.at))
-          Spacer(minLength: 4)
+          Spacer(minLength: z(4))
           if let color, !verdict.isEmpty {
-            HStack(spacing: 5) {
-              Circle().fill(color).frame(width: 7, height: 7)
-              Text(verdict).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
+            HStack(spacing: z(5)) {
+              Circle().fill(color).frame(width: z(7), height: z(7))
+              Text(verdict).font(.system(size: Zoom.s * 11.5, weight: .semibold)).lineLimit(1)
             }
           }
         }
         if let blocks = parsed.events[event.id], !blocks.isEmpty { MarkdownView(blocks: blocks) }
         ForEach(event.threads) { ThreadView(thread: $0, parsed: parsed) }
       }
-      .padding(12)
+      .padding(z(12))
     }
-    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(lit ? 0.7 : 0), lineWidth: 1.5).allowsHitTesting(false))
+    .overlay(RoundedRectangle(cornerRadius: z(16), style: .continuous).strokeBorder(Color.primary.opacity(lit ? 0.7 : 0), lineWidth: 1.5).allowsHitTesting(false))
     .animation(.easeOut(duration: 0.5), value: lit)
   }
 }
@@ -507,33 +507,33 @@ struct ThreadView: View {
   let parsed: Parsed
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 6) {
-        Image(systemName: "doc.text").font(.system(size: 10))
-        Text(thread.path + (thread.line.map { ":\($0)" } ?? "")).font(.system(size: 11, design: .monospaced)).lineLimit(1).truncationMode(.head)
-        Spacer(minLength: 4)
-        if thread.resolved { Label("Resolved", systemImage: "checkmark").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Status.approved.color) }
-        else if thread.outdated { Text("Outdated").font(.system(size: 10.5, weight: .semibold)) }
+    VStack(alignment: .leading, spacing: z(0)) {
+      HStack(spacing: z(6)) {
+        Image(systemName: "doc.text").font(.system(size: Zoom.s * 10))
+        Text(thread.path + (thread.line.map { ":\($0)" } ?? "")).font(.system(size: Zoom.s * 11, design: .monospaced)).lineLimit(1).truncationMode(.head)
+        Spacer(minLength: z(4))
+        if thread.resolved { Label("Resolved", systemImage: "checkmark").font(.system(size: Zoom.s * 10.5, weight: .semibold)).foregroundStyle(Status.approved.color) }
+        else if thread.outdated { Text("Outdated").font(.system(size: Zoom.s * 10.5, weight: .semibold)) }
       }
-      .foregroundStyle(.secondary).padding(.horizontal, 10).frame(height: 28)
+      .foregroundStyle(.secondary).padding(.horizontal, z(10)).frame(height: z(28))
       let lines = thread.hunk.split(separator: "\n", omittingEmptySubsequences: false).suffix(5)
       ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
-        Text(String(l)).font(.system(size: 11, design: .monospaced)).lineLimit(1)
-          .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 17)
+        Text(String(l)).font(.system(size: Zoom.s * 11, design: .monospaced)).lineLimit(1)
+          .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, z(10)).frame(height: z(17))
           .background(l.hasPrefix("+") ? Status.approved.color.opacity(0.16) : (l.hasPrefix("-") ? Status.blocked.color.opacity(0.16) : Color.clear))
       }
-      VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: z(10)) {
         ForEach(thread.notes) { n in
-          VStack(alignment: .leading, spacing: 5) {
+          VStack(alignment: .leading, spacing: z(5)) {
             Byline(author: n.author, words: agoWords(n.at))
             if let b = parsed.notes[n.id] { MarkdownView(blocks: b) }
           }
         }
       }
-      .padding(10)
+      .padding(z(10))
     }
-    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.2)))
-    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    .background(RoundedRectangle(cornerRadius: z(10), style: .continuous).fill(Color.black.opacity(0.2)))
+    .clipShape(RoundedRectangle(cornerRadius: z(10), style: .continuous))
     .opacity(thread.resolved ? 0.6 : 1)
   }
 }
@@ -546,27 +546,27 @@ struct CommentBox: View {
 
   var body: some View {
     Card {
-      VStack(alignment: .trailing, spacing: 8) {
-        TextEditor(text: $text.v).font(.system(size: 13)).scrollContentBackground(.hidden)
-          .frame(minHeight: 54, maxHeight: 160).padding(6)
-          .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.black.opacity(0.2)))
+      VStack(alignment: .trailing, spacing: z(8)) {
+        TextEditor(text: $text.v).font(.system(size: Zoom.s * 13)).scrollContentBackground(.hidden)
+          .frame(minHeight: z(54), maxHeight: z(160)).padding(z(6))
+          .background(RoundedRectangle(cornerRadius: z(9), style: .continuous).fill(Color.black.opacity(0.2)))
           .overlay(alignment: .topLeading) {
-            if text.v.isEmpty { Text("Write a comment").font(.system(size: 13)).foregroundStyle(.tertiary).padding(.horizontal, 11).padding(.vertical, 6).allowsHitTesting(false) }
+            if text.v.isEmpty { Text("Write a comment").font(.system(size: Zoom.s * 13)).foregroundStyle(.tertiary).padding(.horizontal, z(11)).padding(.vertical, z(6)).allowsHitTesting(false) }
           }
         Button {
           let words = text.v.trimmingCharacters(in: .whitespacesAndNewlines)
           sending.v = true
           Task { if await store.comment(id, words) { text.v = "" }; sending.v = false }
         } label: {
-          Text(sending.v ? "Posting" : "Comment").font(.system(size: 11, weight: .semibold))
-            .padding(.horizontal, 12).frame(height: 26).foregroundStyle(.white)
+          Text(sending.v ? "Posting" : "Comment").font(.system(size: Zoom.s * 11, weight: .semibold))
+            .padding(.horizontal, z(12)).frame(height: z(26)).foregroundStyle(.white)
             .glass(Capsule(), tint: .accentColor, plain: Color.accentColor.opacity(0.4)).contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .disabled(sending.v || text.v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         .opacity(text.v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
       }
-      .padding(8)
+      .padding(z(8))
     }
   }
 }
@@ -606,28 +606,28 @@ struct FileHead: View {
   let toggle: () -> Void
 
   var body: some View {
-    HStack(spacing: 8) {
-      Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
-        .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 14)
-      Text(file.path).font(.system(size: 12, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.head)
-      if !file.note.isEmpty { Text(file.note).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
-      Spacer(minLength: 6)
+    HStack(spacing: z(8)) {
+      Image(systemName: "chevron.right").font(.system(size: Zoom.s * 9, weight: .bold)).foregroundStyle(.secondary)
+        .rotationEffect(.degrees(open ? 90 : 0)).frame(width: z(14))
+      Text(file.path).font(.system(size: Zoom.s * 12, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.head)
+      if !file.note.isEmpty { Text(file.note).font(.system(size: Zoom.s * 11)).foregroundStyle(.secondary).lineLimit(1) }
+      Spacer(minLength: z(6))
       Text("+\(file.adds)").foregroundStyle(Status.approved.color)
       Text("−\(file.dels)").foregroundStyle(Status.blocked.color)
       if let edit {
         Button(action: edit) {
-          Image(systemName: "arrow.up.forward.square").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-            .frame(width: 24, height: 24).contentShape(Rectangle())
+          Image(systemName: "arrow.up.forward.square").font(.system(size: Zoom.s * 12, weight: .semibold)).foregroundStyle(.secondary)
+            .frame(width: z(24), height: z(24)).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help("Open this file in your editor, at the first changed line")
       }
     }
-    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-    .padding(.horizontal, 10).frame(height: 34)
-    .plate(RoundedRectangle(cornerRadius: 11, style: .continuous))
+    .font(.system(size: Zoom.s * 11, weight: .semibold).monospacedDigit())
+    .padding(.horizontal, z(10)).frame(height: z(34))
+    .plate(RoundedRectangle(cornerRadius: z(11), style: .continuous))
     .contentShape(Rectangle())
     .onTapGesture(perform: toggle)
-    .padding(.top, 4)
+    .padding(.top, z(4))
   }
 }
 
@@ -636,23 +636,23 @@ struct DiffRow: View {
 
   var body: some View {
     if line.kind == 3 {
-      Text(line.text).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1)
-        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 22)
+      Text(line.text).font(.system(size: Zoom.s * 10.5, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, z(10)).frame(height: z(22))
         .background(Color.primary.opacity(0.05))
-        .padding(.top, -8)
+        .padding(.top, z(-8))
     } else {
-      HStack(alignment: .firstTextBaseline, spacing: 0) {
-        Text(line.old > 0 ? String(line.old) : "").frame(width: 36, alignment: .trailing)
-        Text(line.new > 0 ? String(line.new) : "").frame(width: 36, alignment: .trailing)
-        Text(line.kind == 1 ? "+" : (line.kind == 2 ? "−" : " ")).frame(width: 18)
+      HStack(alignment: .firstTextBaseline, spacing: z(0)) {
+        Text(line.old > 0 ? String(line.old) : "").frame(width: z(36), alignment: .trailing)
+        Text(line.new > 0 ? String(line.new) : "").frame(width: z(36), alignment: .trailing)
+        Text(line.kind == 1 ? "+" : (line.kind == 2 ? "−" : " ")).frame(width: z(18))
           .foregroundStyle(line.kind == 1 ? Status.approved.color : Status.blocked.color)
         Text(line.text).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .font(.system(size: 11.5, design: .monospaced)).foregroundStyle(.tertiary)
-      .padding(.vertical, 1.5).padding(.trailing, 8)
+      .font(.system(size: Zoom.s * 11.5, design: .monospaced)).foregroundStyle(.tertiary)
+      .padding(.vertical, z(1.5)).padding(.trailing, z(8))
       .background(line.kind == 1 ? Status.approved.color.opacity(0.15) : (line.kind == 2 ? Status.blocked.color.opacity(0.15) : Color.black.opacity(0.12)))
-      .padding(.top, -8)
+      .padding(.top, z(-8))
     }
   }
 }

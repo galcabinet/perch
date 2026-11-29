@@ -104,10 +104,10 @@ struct ChatButton: View {
     let working = chats.contains(where: \.working)
     Button { if chats.count == 1 { T3.open(chats[0]) } else { open.v.toggle() } } label: {
       Image(systemName: working ? "bubble.left.and.text.bubble.right.fill" : "bubble.left.fill")
-        .font(.system(size: size * 0.42, weight: .semibold))
+        .font(.system(size: Zoom.s * size * 0.42, weight: .semibold))
         .foregroundStyle(working ? Color.accentColor : Color.secondary)
         .opacity(working && pulse.v ? 0.45 : 1)
-        .frame(width: size, height: size)
+        .frame(width: z(size), height: z(size))
         .background(Circle().fill(Color.primary.opacity(glass ? 0 : (h.v ? 0.14 : 0))))
         .glass(Circle(), plain: Color.primary.opacity(0.08), on: glass)
         .contentShape(Circle())
@@ -119,17 +119,17 @@ struct ChatButton: View {
     .onChange(of: working) { pulse.v = working }
     .help(chats.count == 1 ? "Open the chat in T3 Code: \(chats[0].title)" + (working ? " (working now)" : "") : "\(chats.count) chats in T3 Code")
     .popover(isPresented: $open.v, arrowEdge: .bottom) {
-      VStack(alignment: .leading, spacing: 2) {
+      VStack(alignment: .leading, spacing: z(2)) {
         ForEach(chats.prefix(8)) { c in
           TapRow(action: { open.v = false; T3.open(c) }) {
-            Circle().fill(c.working ? Color.accentColor : Color.secondary.opacity(0.4)).frame(width: 7, height: 7).frame(width: 14)
-            Text(c.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
-            Spacer(minLength: 16)
-            Text(c.working ? "Working" : (c.archived ? "Put away" : agoWords(c.updated))).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
+            Circle().fill(c.working ? Color.accentColor : Color.secondary.opacity(0.4)).frame(width: z(7), height: z(7)).frame(width: z(14))
+            Text(c.title).font(.system(size: Zoom.s * 13, weight: .medium)).lineLimit(1)
+            Spacer(minLength: z(16))
+            Text(c.working ? "Working" : (c.archived ? "Put away" : agoWords(c.updated))).font(.system(size: Zoom.s * 11)).foregroundStyle(.secondary).fixedSize()
           }
         }
       }
-      .padding(8).frame(minWidth: 320)
+      .padding(z(8)).frame(minWidth: z(320))
     }
   }
 }

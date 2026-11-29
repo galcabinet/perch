@@ -72,23 +72,23 @@ struct ClosedCard: View {
           store.closedOpen.toggle()
           if store.closedOpen { Task { await store.loadClosed() } }
         } label: {
-          HStack(spacing: 8) {
-            Image(systemName: "archivebox.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.primary.opacity(0.9))
-              .frame(width: 24, height: 24)
-              .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(tint.opacity(0.35)))
-            Text("Closed PRs").font(.system(size: 16, weight: .bold, design: .rounded))
+          HStack(spacing: z(8)) {
+            Image(systemName: "archivebox.fill").font(.system(size: Zoom.s * 11, weight: .bold)).foregroundStyle(Color.primary.opacity(0.9))
+              .frame(width: z(24), height: z(24))
+              .background(RoundedRectangle(cornerRadius: z(7), style: .continuous).fill(tint.opacity(0.35)))
+            Text("Closed PRs").font(.system(size: Zoom.s * 16, weight: .bold, design: .rounded))
             Spacer()
             if store.closedOpen, store.closedTotal > 0 {
-              Text("\(store.closedTotal) closed").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.primary.opacity(0.8))
-                .padding(.horizontal, 8).padding(.vertical, 3)
+              Text("\(store.closedTotal) closed").font(.system(size: Zoom.s * 11, weight: .medium)).foregroundStyle(Color.primary.opacity(0.8))
+                .padding(.horizontal, z(8)).padding(.vertical, z(3))
                 .background(Capsule().fill(tint.opacity(0.22)))
             }
             if store.closedLoading { ProgressView().controlSize(.small) }
-            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
+            Image(systemName: "chevron.right").font(.system(size: Zoom.s * 10, weight: .bold)).foregroundStyle(.secondary)
               .rotationEffect(.degrees(store.closedOpen ? 90 : 0))
-              .frame(width: 18)
+              .frame(width: z(18))
           }
-          .padding(.horizontal, 10).padding(.vertical, 6)
+          .padding(.horizontal, z(10)).padding(.vertical, z(6))
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -96,16 +96,16 @@ struct ClosedCard: View {
         if store.closedOpen {
           ForEach(store.closed) { ClosedRow(pr: $0, store: store) }
           if store.closed.isEmpty, !store.closedLoading {
-            Text("No closed PRs").font(.system(size: 12)).foregroundStyle(.secondary).padding(.vertical, 12)
+            Text("No closed PRs").font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary).padding(.vertical, z(12))
           }
           if store.closedCursor != nil {
             Button { Task { await store.loadClosed(more: true) } } label: {
-              Text("Show more").font(.system(size: 11, weight: .semibold))
-                .padding(.horizontal, 12).frame(height: 26)
+              Text("Show more").font(.system(size: Zoom.s * 11, weight: .semibold))
+                .padding(.horizontal, z(12)).frame(height: z(26))
                 .glass(Capsule(), plain: Color.primary.opacity(0.13))
                 .contentShape(Capsule())
             }
-            .buttonStyle(.plain).disabled(store.closedLoading).padding(.vertical, 8)
+            .buttonStyle(.plain).disabled(store.closedLoading).padding(.vertical, z(8))
           }
         }
       }
@@ -120,18 +120,18 @@ struct ClosedRow: View {
   private let purple = Color(red: 0.72, green: 0.48, blue: 0.98)
 
   var body: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: z(10)) {
       Image(systemName: pr.merged ? "arrow.triangle.merge" : "xmark")
-        .font(.system(size: 10, weight: .bold)).foregroundStyle(pr.merged ? purple : Color.secondary)
-        .frame(width: 18)
-      Text("#\(String(pr.id))").font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
-      Text(pr.title).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.tail)
-      Spacer(minLength: 8)
-      Text((pr.merged ? "Merged " : "Closed ") + agoWords(pr.at)).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
+        .font(.system(size: Zoom.s * 10, weight: .bold)).foregroundStyle(pr.merged ? purple : Color.secondary)
+        .frame(width: z(18))
+      Text("#\(String(pr.id))").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
+      Text(pr.title).font(.system(size: Zoom.s * 13, weight: .medium)).lineLimit(1).truncationMode(.tail)
+      Spacer(minLength: z(8))
+      Text((pr.merged ? "Merged " : "Closed ") + agoWords(pr.at)).font(.system(size: Zoom.s * 11)).foregroundStyle(.secondary).fixedSize()
     }
-    .padding(.horizontal, 10)
-    .frame(height: 30)
-    .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(h.v ? 0.07 : 0)))
+    .padding(.horizontal, z(10))
+    .frame(height: z(30))
+    .background(RoundedRectangle(cornerRadius: z(8)).fill(Color.primary.opacity(h.v ? 0.07 : 0)))
     .contentShape(Rectangle())
     .help(pr.title)
     // Pointing at a row starts reading it, so the click that follows finds it ready.

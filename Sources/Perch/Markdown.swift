@@ -241,12 +241,12 @@ struct MarkdownView: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 9) {
+    VStack(alignment: .leading, spacing: z(9)) {
       ForEach(parts) { part in
         Group { if let b = part.other { other(b) } else { SelectableText(blocks: part.text) } }
-          .padding(.leading, part.quoted ? 14 : 0)
+          .padding(.leading, part.quoted ? z(14) : 0)
           .overlay(alignment: .leading) {
-            if part.quoted { RoundedRectangle(cornerRadius: 1.5).fill(Color.primary.opacity(0.22)).frame(width: 3) }
+            if part.quoted { RoundedRectangle(cornerRadius: z(1.5)).fill(Color.primary.opacity(0.22)).frame(width: z(3)) }
           }
       }
     }
@@ -257,26 +257,26 @@ struct MarkdownView: View {
     switch b.kind {
     case .code(let s):
       ScrollView(.horizontal, showsIndicators: false) {
-        Text(s).font(.system(size: 11.5, design: .monospaced)).fixedSize().padding(10).textSelection(.enabled)
+        Text(s).font(.system(size: Zoom.s * 11.5, design: .monospaced)).fixedSize().padding(z(10)).textSelection(.enabled)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.black.opacity(0.22)))
+      .background(RoundedRectangle(cornerRadius: z(9), style: .continuous).fill(Color.black.opacity(0.22)))
     case .image(let url):
       RemoteImage(url: url)
     case .rule:
-      Rectangle().fill(Color.primary.opacity(0.12)).frame(height: 1).padding(.vertical, 4)
+      Rectangle().fill(Color.primary.opacity(0.12)).frame(height: 1).padding(.vertical, z(4))
     case .table(let head, let rows):
       Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 7) {
-        GridRow { ForEach(Array(head.enumerated()), id: \.offset) { Text($0.element).font(.system(size: 12, weight: .semibold)) } }
+        GridRow { ForEach(Array(head.enumerated()), id: \.offset) { Text($0.element).font(.system(size: Zoom.s * 12, weight: .semibold)) } }
         Rectangle().fill(Color.primary.opacity(0.14)).frame(height: 1)
         ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-          GridRow { ForEach(Array(row.enumerated()), id: \.offset) { Text($0.element).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true) } }
+          GridRow { ForEach(Array(row.enumerated()), id: \.offset) { Text($0.element).font(.system(size: Zoom.s * 12)).fixedSize(horizontal: false, vertical: true) } }
         }
       }
       .textSelection(.enabled)
-      .padding(10)
+      .padding(z(10))
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.black.opacity(0.16)))
+      .background(RoundedRectangle(cornerRadius: z(9), style: .continuous).fill(Color.black.opacity(0.16)))
     default: EmptyView()
     }
   }
@@ -341,23 +341,23 @@ struct SelectableText: NSViewRepresentable {
     let out = NSMutableAttributedString()
     for (i, b) in blocks.enumerated() {
       let p = NSMutableParagraphStyle()
-      p.lineSpacing = 2.5; p.paragraphSpacing = 9
-      var font = NSFont.systemFont(ofSize: 13)
+      p.lineSpacing = z(2.5); p.paragraphSpacing = z(9)
+      var font = NSFont.systemFont(ofSize: z(13))
       let color: NSColor = b.quoted ? .secondaryLabelColor : .labelColor
       var lead = ""
       var body = AttributedString()
       switch b.kind {
       case .heading(let level, let t):
-        font = rounded(level == 1 ? 18 : (level == 2 ? 16 : 14)); body = t
+        font = rounded(z(level == 1 ? 18 : (level == 2 ? 16 : 14))); body = t
         p.paragraphSpacingBefore = i == 0 ? 0 : (level <= 2 ? 8 : 4)
       case .para(let t): body = t
       case .item(let indent, let mark, let done, let t):
         body = t
         lead = (done == true ? "✓" : (done == false ? "○" : mark)) + "\t"
-        let x = CGFloat(indent) * 16 + 2
-        p.firstLineHeadIndent = x; p.headIndent = x + 20
-        p.tabStops = [NSTextTab(textAlignment: .left, location: x + 20)]
-        p.paragraphSpacing = 5
+        let x = z(CGFloat(indent) * 16 + 2)
+        p.firstLineHeadIndent = x; p.headIndent = x + z(20)
+        p.tabStops = [NSTextTab(textAlignment: .left, location: x + z(20))]
+        p.paragraphSpacing = z(5)
       default: continue
       }
       let s = NSMutableAttributedString(string: lead, attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
@@ -467,23 +467,23 @@ struct RemoteImage: View {
     if let img = store.images[url] {
       let px = CGFloat(img.representations.first?.pixelsWide ?? Int(img.size.width))
       Image(nsImage: img).resizable().aspectRatio(contentMode: .fit)
-        .frame(maxWidth: min(px / 2, 640), maxHeight: 440, alignment: .leading)
-        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+        .frame(maxWidth: min(px / 2, 640), maxHeight: z(440), alignment: .leading)
+        .clipShape(RoundedRectangle(cornerRadius: z(9), style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: z(9), style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
         .overlay {
           if store.videos[url] != nil {
-            Image(systemName: "play.fill").font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
-              .frame(width: 54, height: 54).plate(Circle())
+            Image(systemName: "play.fill").font(.system(size: Zoom.s * 20, weight: .bold)).foregroundStyle(.white)
+              .frame(width: z(54), height: z(54)).plate(Circle())
           }
         }
         .contentShape(Rectangle())
         .onTapGesture { PhotoViewer.show(set.contains(url) ? set : [url], at: set.firstIndex(of: url) ?? 0) }
         .help(store.videos[url] != nil ? "Click to play" : "Click to see it big")
     } else if store.failed.contains(url) {
-      Button { openLink(url) } label: { Label("Open the attachment", systemImage: "paperclip").font(.system(size: 12, weight: .medium)) }
+      Button { openLink(url) } label: { Label("Open the attachment", systemImage: "paperclip").font(.system(size: Zoom.s * 12, weight: .medium)) }
         .buttonStyle(.plain).foregroundStyle(.secondary)
     } else {
-      RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.06)).frame(height: 120)
+      RoundedRectangle(cornerRadius: z(9), style: .continuous).fill(Color.primary.opacity(0.06)).frame(height: z(120))
         .onAppear { store.want(url) }
     }
   }

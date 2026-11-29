@@ -152,6 +152,15 @@ struct SetupView: View {
         } footer: {
           note("Nothing to set up. Perch finds T3 Code by itself, reads which chat made which pull request, and changes nothing there.")
         }
+        if !first {
+          Section {
+            ZoomRow()
+          } header: {
+            head("Window", "macwindow", Color(red: 0.55, green: 0.55, blue: 0.62))
+          } footer: {
+            note("Command-plus and Command-minus change it from the window too. Command-zero goes back to 100%.")
+          }
+        }
         Section {
           Toggle("Open at login", isOn: $login.v)
         } footer: {
@@ -272,5 +281,39 @@ struct SetupView: View {
     Keychain.set("slack-token", clean(token.v))
     LoginItem.set(login.v)
     done()
+  }
+}
+
+/// How big the main window draws everything. It changes the window as you click, with no Save needed.
+private struct ZoomRow: View {
+  @StateObject private var v = Box(Zoom.s)
+
+  var body: some View {
+    HStack(spacing: 10) {
+      Text("Size")
+      Spacer()
+      if abs(v.v - 1) > 0.001 {
+        Button("Reset") { Zoom.reset() }.buttonStyle(.link).font(.system(size: 12))
+      }
+      HStack(spacing: 0) {
+        step("textformat.size.smaller", "Smaller (Command-minus)", enabled: Zoom.canShrink) { Zoom.shrink() }
+        Text("\(Int((v.v * 100).rounded()))%")
+          .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+          .frame(width: 48)
+          .contentTransition(.numericText())
+        step("textformat.size.larger", "Bigger (Command-plus)", enabled: Zoom.canGrow) { Zoom.grow() }
+      }
+      .padding(2)
+      .background(Capsule().fill(Color.primary.opacity(0.07)))
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .zoomChanged)) { _ in withAnimation(.snappy) { v.v = Zoom.s } }
+  }
+
+  private func step(_ icon: String, _ help: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Image(systemName: icon).font(.system(size: 11, weight: .semibold))
+        .frame(width: 28, height: 22).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain).foregroundStyle(enabled ? .primary : .tertiary).disabled(!enabled).help(help)
   }
 }

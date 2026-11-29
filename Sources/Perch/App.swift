@@ -9,15 +9,20 @@ struct RootView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      // The title bar row. The left side stays empty for the window buttons and for dragging.
+      // The title bar row. The left side stays empty for the window buttons. Anything in it that is not a
+      // button drags the window, the counts in the middle too.
       ZStack {
-        if nav.opened == nil { StatusPills(store: prs) }
+        if nav.opened == nil {
+          // Room between the window buttons and the buttons on the right, so the counts never sit under either.
+          StatusPills(store: prs).padding(.horizontal, 78 + z(70)).allowsHitTesting(false)
+        }
         HStack {
           if let o = nav.opened { DetailBar(store: prs, pages: prs.pages, opened: o) } else { Spacer(); PRHeader(store: prs) }
         }
-        .padding(.leading, 78).padding(.trailing, 12)
+        .padding(.leading, 78).padding(.trailing, z(12))
       }
       .frame(maxWidth: .infinity).frame(height: titleBarHeight)
+      .background(WindowDragArea())
       // The list stays alive under an open pull request, so going back is instant and lands where you were.
       ZStack(alignment: .top) {
         VStack(spacing: 0) {
@@ -30,7 +35,7 @@ struct RootView: View {
       }
       PRFooter(store: prs)
     }
-    .frame(minWidth: 620, maxWidth: .infinity, minHeight: 360, maxHeight: .infinity, alignment: .top)
+    .frame(minWidth: minWindow.width, maxWidth: .infinity, minHeight: minWindow.height, maxHeight: .infinity, alignment: .top)
     .background(WindowGlass())
     .ignoresSafeArea()
   }
@@ -83,8 +88,12 @@ final class MainWindow: NSWindow {
   }
 }
 
-/// The strip at the top that holds the window buttons and drags the window.
-let titleBarHeight: CGFloat = 38
+/// The strip at the top that holds the window buttons and drags the window. It grows with the zoom, but
+/// never gets shorter than the window buttons need.
+var titleBarHeight: CGFloat { max(38, z(38)) }
+
+/// The smallest the window goes. The rows fold what they show to fit, so it can be narrow.
+var minWindow: NSSize { NSSize(width: z(470), height: z(320)) }
 
 /// Confetti over the whole screen for a few seconds. Clicks pass through it.
 @MainActor
@@ -164,12 +173,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     window.isReleasedWhenClosed = false
     window.isOpaque = false
     window.backgroundColor = .clear
-    window.minSize = NSSize(width: 620, height: 360)
+    window.minSize = minWindow
     window.collectionBehavior = [.managed, .fullScreenNone]
     window.tabbingMode = .disallowed
     window.delegate = self
     window.contentView = NSHostingView(rootView: RootView(runs: runs, prs: prs, nav: prs.nav))
     if !testing { window.setFrameAutosaveName("Main") }
+    NotificationCenter.default.addObserver(forName: .zoomChanged, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.zoomChanged() }
+    }
 
     if let i = args.firstIndex(of: "--setupshot"), args.count > i + 1 {
       let v = NSHostingView(rootView: SetupView(first: args.contains("--first"), done: {}).background(Color(white: 0.16)))
@@ -431,6 +443,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     window.makeKeyAndOrderFront(nil)
   }
 
+  // MARK: Zoom
+
+  @objc func zoomIn() { Zoom.grow() }
+  @objc func zoomOut() { Zoom.shrink() }
+  @objc func zoomReset() { Zoom.reset() }
+
+  /// Every size in the window changed: draw it again at the new size, and keep the window at least as big
+  /// as the new smallest size.
+  private func zoomChanged() {
+    window.contentView = NSHostingView(rootView: RootView(runs: runs, prs: prs, nav: prs.nav))
+    window.minSize = minWindow
+    var f = window.frame
+    if f.width < minWindow.width || f.height < minWindow.height {
+      let h = max(f.height, minWindow.height)
+      f.origin.y -= h - f.height
+      f.size = NSSize(width: max(f.width, minWindow.width), height: h)
+      window.setFrame(f, display: true, animate: true)
+    }
+    prs.flash("Size \(Zoom.percent)%")
+  }
+
   // MARK: Work only while someone can see it
 
   func windowDidChangeOcclusionState(_ n: Notification) {
@@ -488,6 +521,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       mine(m, "Refresh", #selector(refreshAll), "r")
       mine(m, "Show News on the Screen", #selector(toggleNews))
       m.addItem(.separator())
+      mine(m, "Actual Size", #selector(zoomReset), "0")
+      mine(m, "Zoom In", #selector(zoomIn), "+")
+      // Command-equals is the same key as plus without Shift; it works too, with no menu line of its own.
+      let eq = NSMenuItem(title: "Zoom In", action: #selector(zoomIn), keyEquivalent: "=")
+      eq.target = self; eq.isHidden = true; eq.allowsKeyEquivalentWhenHidden = true
+      m.addItem(eq)
+      mine(m, "Zoom Out", #selector(zoomOut), "-")
+      m.addItem(.separator())
       mine(m, "Open the Logs Folder", #selector(openLogs))
     }
     menu("Window") { m in
@@ -495,7 +536,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       m.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
       m.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
       m.addItem(.separator())
-      mine(m, "Perch", #selector(showWindow), "0")
+      mine(m, "Perch", #selector(showWindow), "1")
       NSApp.windowsMenu = m
     }
     return main
@@ -503,6 +544,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     if item.action == #selector(toggleNews) { item.state = Herald.isOn ? .on : .off }
+    if item.action == #selector(zoomIn) { return Zoom.canGrow }
+    if item.action == #selector(zoomOut) { return Zoom.canShrink }
+    if item.action == #selector(zoomReset) { return abs(Zoom.s - 1) > 0.001 }
     return true
   }
 

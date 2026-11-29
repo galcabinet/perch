@@ -12,12 +12,13 @@ struct PRRow: View, Equatable {
   let sent: Bool
   let fresh: Bool
   let chats: [Chat]
+  var narrow = false
   let minute: Int  // changes once a minute, so "5m ago" stays true
   let store: PRStore
 
   static func == (a: PRRow, b: PRRow) -> Bool {
     a.pr == b.pr && a.first == b.first && a.last == b.last && a.thumb === b.thumb && a.merging == b.merging
-      && a.sent == b.sent && a.fresh == b.fresh && a.chats == b.chats && a.minute == b.minute
+      && a.sent == b.sent && a.fresh == b.fresh && a.chats == b.chats && a.narrow == b.narrow && a.minute == b.minute
   }
   @StateObject private var hoverBox = Box(false)
   private var hover: Bool { hoverBox.v }
@@ -36,53 +37,53 @@ struct PRRow: View, Equatable {
   }
 
   var body: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: z(12)) {
       ZStack {
         // The line that ties a stack together.
-        VStack(spacing: 0) {
-          Rectangle().fill(pr.hasParent && !first ? pr.tint.opacity(0.45) : .clear).frame(width: 2)
-          Rectangle().fill(pr.hasChild && !last ? pr.tint.opacity(0.45) : .clear).frame(width: 2)
+        VStack(spacing: z(0)) {
+          Rectangle().fill(pr.hasParent && !first ? pr.tint.opacity(0.45) : .clear).frame(width: z(2))
+          Rectangle().fill(pr.hasChild && !last ? pr.tint.opacity(0.45) : .clear).frame(width: z(2))
         }
         if pr.kind == .stack {
           // The number is the PR's place in the stack: 1 lands first.
-          Circle().fill(pr.status.color).frame(width: 17, height: 17)
-            .overlay(Text("\(pr.order)").font(.system(size: 10, weight: .bold).monospacedDigit()).foregroundStyle(.white))
+          Circle().fill(pr.status.color).frame(width: z(17), height: z(17))
+            .overlay(Text("\(pr.order)").font(.system(size: Zoom.s * 10, weight: .bold).monospacedDigit()).foregroundStyle(.white))
             .opacity(pr.status == .checking ? 0.45 : 1)
         } else {
-          Circle().fill(pr.status.color).frame(width: 10, height: 10)
+          Circle().fill(pr.status.color).frame(width: z(10), height: z(10))
             .opacity(pr.status == .checking ? 0.45 : 1)
         }
       }
-      .frame(width: 18)
-      .padding(.leading, CGFloat(pr.indent) * 16)
+      .frame(width: z(18))
+      .padding(.leading, z(CGFloat(pr.indent) * 16))
 
-      VStack(alignment: .leading, spacing: 3) {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-          Text("#\(String(pr.id))").font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
-          Text(pr.short.isEmpty ? pr.title : pr.short).font(.system(size: 13.5, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+      VStack(alignment: .leading, spacing: z(3)) {
+        HStack(alignment: .firstTextBaseline, spacing: z(6)) {
+          Text("#\(String(pr.id))").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
+          Text(pr.short.isEmpty ? pr.title : pr.short).font(.system(size: Zoom.s * 13.5, weight: .semibold)).lineLimit(1).truncationMode(.tail)
         }
-        if !line.isEmpty { Text(line).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
+        if !line.isEmpty { Text(line).font(.system(size: Zoom.s * 11)).foregroundStyle(.secondary).lineLimit(1) }
       }
-      Spacer(minLength: 6)
+      Spacer(minLength: z(6))
 
       if !chats.isEmpty { ChatButton(chats: chats) }
       // The reviews are the story of the pull request, so they are the biggest thing on the row.
-      RoundsStrip(pr: pr, store: store)
+      RoundsStrip(pr: pr, store: store, few: narrow)
 
-      if let img = thumb {
+      if let img = thumb, !narrow {
         Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
-          .frame(width: 66, height: 42, alignment: .top).clipped()
-          .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-          .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(Color.primary.opacity(0.15), lineWidth: 0.5))
+          .frame(width: z(66), height: z(42), alignment: .top).clipped()
+          .clipShape(RoundedRectangle(cornerRadius: z(7), style: .continuous))
+          .overlay(RoundedRectangle(cornerRadius: z(7), style: .continuous).stroke(Color.primary.opacity(0.15), lineWidth: 0.5))
           .overlay(alignment: .bottomTrailing) {
             // A film or more than one picture in this pull request.
             if pr.media.count > 1 || !pr.videos.isEmpty {
-              HStack(spacing: 2) {
-                Image(systemName: pr.videos.isEmpty ? "square.on.square" : "play.fill").font(.system(size: 7, weight: .bold))
-                if pr.media.count > 1 { Text("\(pr.media.count)").font(.system(size: 8.5, weight: .bold, design: .rounded).monospacedDigit()) }
+              HStack(spacing: z(2)) {
+                Image(systemName: pr.videos.isEmpty ? "square.on.square" : "play.fill").font(.system(size: Zoom.s * 7, weight: .bold))
+                if pr.media.count > 1 { Text("\(pr.media.count)").font(.system(size: Zoom.s * 8.5, weight: .bold, design: .rounded).monospacedDigit()) }
               }
-              .foregroundStyle(.white).padding(.horizontal, 4).frame(height: 13)
-              .background(Capsule().fill(Color.black.opacity(0.62))).padding(3)
+              .foregroundStyle(.white).padding(.horizontal, z(4)).frame(height: z(13))
+              .background(Capsule().fill(Color.black.opacity(0.62))).padding(z(3))
             }
           }
           .contentShape(Rectangle())
@@ -98,9 +99,9 @@ struct PRRow: View, Equatable {
         pill(sent ? "checkmark" : "paperplane.fill", "Send", nil, help: "Send the link to Slack for review") { store.sendToSlack(pr) }
       }
     }
-    .padding(.horizontal, 10)
-    .frame(height: 54)
-    .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(hover ? 0.07 : 0)))
+    .padding(.horizontal, z(10))
+    .frame(height: z(54))
+    .background(RoundedRectangle(cornerRadius: z(8)).fill(Color.primary.opacity(hover ? 0.07 : 0)))
     .background { if fresh { FreshGlow(color: pr.status.color) } }
     .contentShape(Rectangle())
     .help(pr.title)
@@ -126,11 +127,11 @@ struct PRRow: View, Equatable {
 
   private func pill(_ icon: String?, _ title: String, _ color: Color?, help: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      HStack(spacing: 5) {
-        if let icon { Image(systemName: icon).font(.system(size: 10, weight: .bold)) } else { ProgressView().controlSize(.mini) }
-        Text(title).font(.system(size: 11.5, weight: .semibold))
+      HStack(spacing: z(5)) {
+        if let icon { Image(systemName: icon).font(.system(size: Zoom.s * 10, weight: .bold)) } else { ProgressView().controlSize(.mini) }
+        Text(title).font(.system(size: Zoom.s * 11.5, weight: .semibold))
       }
-      .padding(.horizontal, 12).frame(height: 28).foregroundStyle(.white)
+      .padding(.horizontal, z(12)).frame(height: z(28)).foregroundStyle(.white)
       .glass(Capsule(), tint: color, plain: (color ?? Color.primary).opacity(0.2))
       .contentShape(Capsule())
     }
@@ -144,22 +145,23 @@ struct RoundsStrip: View {
   let pr: PR
   let store: PRStore
   var all = false  // the page of the pull request shows every review, and bigger
+  var few = false  // a narrow window: only the latest reviews
 
   var body: some View {
-    let shown = all ? pr.rounds.suffix(16) : pr.rounds.suffix(pr.pendingSince == nil ? 4 : 3)
+    let shown = all ? pr.rounds.suffix(16) : pr.rounds.suffix((pr.pendingSince == nil ? 4 : 3) - (few ? 2 : 0))
     let k: CGFloat = all ? 1.35 : 1
-    HStack(alignment: .center, spacing: all ? 8 : 4) {
+    HStack(alignment: .center, spacing: z(all ? 8 : 4)) {
       if pr.rounds.count > shown.count {
-        Text("+\(pr.rounds.count - shown.count)").font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
-          .padding(.trailing, 2)
+        Text("+\(pr.rounds.count - shown.count)").font(.system(size: Zoom.s * 10, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+          .padding(.trailing, z(2))
       }
       ForEach(Array(shown.enumerated()), id: \.element.key) { i, r in
         let last = pr.pendingSince == nil && i == shown.count - 1
         RoundDot(time: r.at, big: last, scale: k, help: "Review \(pr.rounds.count - shown.count + i + 1), \(agoWords(r.at)): \(r.note.isEmpty ? r.status.label : r.note). Click to read it") {
           store.open(pr.id, focus: r.key)
         } mark: {
-          Circle().fill(r.status.color).frame(width: (last ? 19 : (all ? 16 : 13)) * k, height: (last ? 19 : (all ? 16 : 13)) * k)
-            .overlay { if last || all { Image(systemName: r.status.icon).font(.system(size: (last ? 9 : 7.5) * k, weight: .heavy)).foregroundStyle(r.status == .waiting ? Color.black.opacity(0.75) : .white) } }
+          Circle().fill(r.status.color).frame(width: z((last ? 19 : (all ? 16 : 13)) * k), height: z((last ? 19 : (all ? 16 : 13)) * k))
+            .overlay { if last || all { Image(systemName: r.status.icon).font(.system(size: Zoom.s * (last ? 9 : 7.5) * k, weight: .heavy)).foregroundStyle(r.status == .waiting ? Color.black.opacity(0.75) : .white) } }
             .opacity(last ? 1 : 0.8)
         }
       }
@@ -168,9 +170,9 @@ struct RoundsStrip: View {
           store.open(pr.id)
         } mark: {
           if pr.sentAt != nil {
-            Image(systemName: "clock.fill").font(.system(size: 18 * k)).foregroundStyle(.secondary)
+            Image(systemName: "clock.fill").font(.system(size: Zoom.s * 18 * k)).foregroundStyle(.secondary)
           } else {
-            Circle().strokeBorder(Color.secondary, lineWidth: 2).frame(width: 19 * k, height: 19 * k)
+            Circle().strokeBorder(Color.secondary, lineWidth: 2).frame(width: z(19) * k, height: z(19) * k)
           }
         }
       }
@@ -189,13 +191,13 @@ struct RoundDot<Mark: View>: View {
   @StateObject private var h = Box(false)
 
   var body: some View {
-    VStack(spacing: 3) {
-      mark.frame(width: 20 * scale, height: 20 * scale).scaleEffect(h.v ? 1.22 : 1)
-      Text(ago(time)).font(.system(size: 9.5 * min(scale, 1.2), weight: big ? .bold : .medium, design: .rounded).monospacedDigit())
+    VStack(spacing: z(3)) {
+      mark.frame(width: z(20) * scale, height: z(20) * scale).scaleEffect(h.v ? 1.22 : 1)
+      Text(ago(time)).font(.system(size: Zoom.s * 9.5 * min(scale, 1.2), weight: big ? .bold : .medium, design: .rounded).monospacedDigit())
         .foregroundStyle(big ? Color.primary.opacity(0.85) : Color.secondary)
     }
-    .frame(width: 28 * scale, height: 40 * scale)
-    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(h.v ? 0.1 : 0)))
+    .frame(width: z(28) * scale, height: z(40) * scale)
+    .background(RoundedRectangle(cornerRadius: z(7), style: .continuous).fill(Color.primary.opacity(h.v ? 0.1 : 0)))
     .contentShape(Rectangle())
     .onHover { h.v = $0 }
     .onTapGesture(perform: action)
@@ -209,18 +211,25 @@ struct StatusPills: View {
   @ObservedObject var store: PRStore
 
   var body: some View {
-    HStack(spacing: 6) {
+    // The words go first when the window gets narrow, then the counts are all that is left.
+    ViewThatFits(in: .horizontal) {
+      pills(words: true)
+      pills(words: false)
+    }
+  }
+
+  private func pills(words: Bool) -> some View {
+    HStack(spacing: z(6)) {
       ForEach([(Status.approved, "Approved"), (.waiting, "Need the yes"), (.blocked, "Not ready"), (.unreviewed, "No review")], id: \.1) { s, label in
         let n = store.prs.filter { $0.status == s }.count
         if n > 0 {
-          HStack(spacing: 5) {
-            Image(systemName: s.icon).font(.system(size: 8, weight: .heavy)).foregroundStyle(s.color)
-            Text("\(n)").font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
-            Text(label).font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
+          HStack(spacing: z(5)) {
+            Image(systemName: s.icon).font(.system(size: Zoom.s * 8, weight: .heavy)).foregroundStyle(s.color)
+            Text("\(n)").font(.system(size: Zoom.s * 12, weight: .bold, design: .rounded).monospacedDigit())
+            if words { Text(label).font(.system(size: Zoom.s * 11.5, weight: .medium)).foregroundStyle(.secondary) }
           }
-          .padding(.horizontal, 9).frame(height: 22)
+          .padding(.horizontal, z(9)).frame(height: z(22))
           .background(Capsule().fill(s.color.opacity(0.18)))
-          .help(s.label)
         }
       }
     }
@@ -233,16 +242,16 @@ struct Skeleton: View {
   @StateObject private var on = Box(false)
 
   var body: some View {
-    VStack(spacing: 8) {
+    VStack(spacing: z(8)) {
       ForEach(0..<3, id: \.self) { i in
         Card {
-          VStack(alignment: .leading, spacing: 14) {
+          VStack(alignment: .leading, spacing: z(14)) {
             bar(150, 16)
             ForEach(0..<(3 - i), id: \.self) { j in
-              HStack(spacing: 10) { Circle().fill(Color.primary.opacity(0.1)).frame(width: 12, height: 12); bar(CGFloat(300 - j * 50), 11); Spacer() }
+              HStack(spacing: z(10)) { Circle().fill(Color.primary.opacity(0.1)).frame(width: z(12), height: z(12)); bar(CGFloat(300 - j * 50), 11); Spacer() }
             }
           }
-          .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+          .padding(z(12)).frame(maxWidth: .infinity, alignment: .leading)
         }
       }
     }
@@ -251,7 +260,7 @@ struct Skeleton: View {
     .onAppear { on.v = true }
   }
   private func bar(_ w: CGFloat, _ h: CGFloat) -> some View {
-    RoundedRectangle(cornerRadius: h / 2).fill(Color.primary.opacity(0.1)).frame(width: w, height: h)
+    RoundedRectangle(cornerRadius: z(h / 2)).fill(Color.primary.opacity(0.1)).frame(width: z(w), height: z(h))
   }
 }
 
@@ -262,16 +271,16 @@ struct PRHeader: View {
   func count(_ s: Status) -> Int { store.prs.filter { $0.status == s }.count }
 
   var body: some View {
-    HStack(spacing: 8) {
+    HStack(spacing: z(8)) {
       Button { Task { await store.refresh() } } label: {
-        Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold))
+        Image(systemName: "arrow.clockwise").font(.system(size: Zoom.s * 11, weight: .semibold))
           .rotationEffect(.degrees(store.loading ? 360 : 0))
           .animation(store.loading ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default, value: store.loading)
-          .frame(width: 26, height: 26).glass(Circle(), plain: Color.primary.opacity(0.08)).contentShape(Circle())
+          .frame(width: z(26), height: z(26)).glass(Circle(), plain: Color.primary.opacity(0.08)).contentShape(Circle())
       }
       .buttonStyle(.plain).foregroundStyle(.secondary).help("Refresh")
       Button { NotificationCenter.default.post(name: .openSettings, object: nil) } label: {
-        Image(systemName: "gearshape.fill").font(.system(size: 11)).frame(width: 26, height: 26).glass(Circle(), plain: Color.primary.opacity(0.08)).contentShape(Circle())
+        Image(systemName: "gearshape.fill").font(.system(size: Zoom.s * 11)).frame(width: z(26), height: z(26)).glass(Circle(), plain: Color.primary.opacity(0.08)).contentShape(Circle())
       }
       .buttonStyle(.plain).foregroundStyle(.secondary).help("Settings")
     }
@@ -291,51 +300,57 @@ struct PRList: View {
   }
 
   var body: some View {
+    GeometryReader { geo in list(narrow: geo.size.width < z(600)) }
+  }
+
+  /// Narrow: each row drops its picture and keeps fewer reviews, so the title keeps room to read.
+  private func list(narrow: Bool) -> some View {
     ScrollView(showsIndicators: true) {
-      VStack(alignment: .leading, spacing: 8) {
+      VStack(alignment: .leading, spacing: z(8)) {
         ForEach(groups, id: \.[0].id) { g in
           let shared = store.sharedChats(g)
           Card(tint: g[0].tint) {
-            HStack(spacing: 8) {
+            HStack(spacing: z(8)) {
               ColorTile(pr: g[0], store: store)
-              Text(g[0].groupName).font(.system(size: 16, weight: .bold, design: .rounded))
+              Text(g[0].groupName).font(.system(size: Zoom.s * 16, weight: .bold, design: .rounded)).lineLimit(1)
               if g[0].kind == .stack, let num = g[0].stackNumber {
                 Button { openLink("https://github.com/\(Config.repo)/stack/\(num)") } label: {
-                  Text("#\(String(num))").font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
+                  Text("#\(String(num))").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain).help("Open the stack on GitHub")
               }
               Spacer()
               // The chat that made the whole stack or group. It shows here once, not again on every row.
               if !shared.isEmpty { ChatButton(chats: shared) }
-              HStack(spacing: 4) {
+              HStack(spacing: z(4)) {
                 Image(systemName: g[0].kind == .stack ? "arrow.down" : (g[0].kind == .group ? "circle.grid.2x2.fill" : "circle.dotted"))
-                  .font(.system(size: 9, weight: .bold))
-                Text(g[0].kind == .stack ? "Stack of \(g.count), in order" : (g[0].kind == .group ? "Group of \(g.count), no order" : "\(g.count) not linked"))
-                  .font(.system(size: 11, weight: .medium))
+                  .font(.system(size: Zoom.s * 9, weight: .bold))
+                Text(g[0].kind == .stack ? (narrow ? "Stack of \(g.count)" : "Stack of \(g.count), in order") : (g[0].kind == .group ? (narrow ? "Group of \(g.count)" : "Group of \(g.count), no order") : "\(g.count) not linked"))
+                  .font(.system(size: Zoom.s * 11, weight: .medium))
               }
               .foregroundStyle(Color.primary.opacity(0.8))
-              .padding(.horizontal, 8).padding(.vertical, 3)
+              .padding(.horizontal, z(8)).padding(.vertical, z(3))
               .background(Capsule().fill(g[0].tint.opacity(0.22)))
+              .fixedSize()
             }
-            .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
+            .padding(.horizontal, z(10)).padding(.top, z(8)).padding(.bottom, z(4))
             ForEach(Array(g.enumerated()), id: \.element.id) { i, p in
               PRRow(pr: p, first: i == 0, last: i == g.count - 1, thumb: store.thumbs[p.id], merging: store.merging[p.id],
                     sent: store.sent.contains(p.id), fresh: store.fresh.contains(p.id), chats: (store.chats[p.id] ?? []).filter { c in !shared.contains { $0.id == c.id } },
-                    minute: Int(Date().timeIntervalSince1970 / 60), store: store).equatable()
+                    narrow: narrow, minute: Int(Date().timeIntervalSince1970 / 60), store: store).equatable()
             }
           }
         }
         if store.prs.isEmpty {
           if store.error == nil, store.updated == nil, Settings.isSetUp { Skeleton() } else {
             Text(store.error ?? "No open PRs")
-              .font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 40)
+              .font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, z(40))
           }
         }
         // Not before the list was read once: a lone "Closed" card on an empty window says nothing.
         if store.updated != nil || !store.prs.isEmpty { ClosedCard(store: store) }
       }
-      .padding(.horizontal, 10).padding(.bottom, 4)
+      .padding(.horizontal, z(10)).padding(.bottom, z(4))
       .background(QuietScroller())
     }
   }
@@ -350,20 +365,20 @@ struct ColorTile: View {
 
   var body: some View {
     Button { open.v.toggle() } label: {
-      Image(systemName: pr.groupIcon).font(.system(size: 11, weight: .bold)).foregroundStyle(Color.primary.opacity(0.9))
-        .frame(width: 24, height: 24)
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(pr.tint.opacity(h.v ? 0.5 : 0.35)))
+      Image(systemName: pr.groupIcon).font(.system(size: Zoom.s * 11, weight: .bold)).foregroundStyle(Color.primary.opacity(0.9))
+        .frame(width: z(24), height: z(24))
+        .background(RoundedRectangle(cornerRadius: z(7), style: .continuous).fill(pr.tint.opacity(h.v ? 0.5 : 0.35)))
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain).help("Change the color").onHover { h.v = $0 }
     .popover(isPresented: $open.v, arrowEdge: .bottom) {
-      VStack(alignment: .leading, spacing: 10) {
-        HStack(spacing: 8) {
+      VStack(alignment: .leading, spacing: z(10)) {
+        HStack(spacing: z(8)) {
           ForEach(Array(Palette.colors.enumerated()), id: \.offset) { i, c in
             Button { store.setColor(pr.groupKey, i); open.v = false } label: {
-              Circle().fill(c.color.gradient).frame(width: 22, height: 22)
-                .overlay(Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy)).foregroundStyle(.white).opacity(pr.hue == i ? 1 : 0))
-                .padding(3)
+              Circle().fill(c.color.gradient).frame(width: z(22), height: z(22))
+                .overlay(Image(systemName: "checkmark").font(.system(size: Zoom.s * 9, weight: .heavy)).foregroundStyle(.white).opacity(pr.hue == i ? 1 : 0))
+                .padding(z(3))
                 .overlay(Circle().strokeBorder(c.color.opacity(pr.hue == i ? 0.9 : 0), lineWidth: 1.5))
             }
             .buttonStyle(.plain).help(c.name)
@@ -371,12 +386,12 @@ struct ColorTile: View {
         }
         if store.chose(pr.groupKey) {
           Button { store.setColor(pr.groupKey, nil); open.v = false } label: {
-            Label("Let Perch choose", systemImage: "wand.and.stars").font(.system(size: 12, weight: .medium))
+            Label("Let Perch choose", systemImage: "wand.and.stars").font(.system(size: Zoom.s * 12, weight: .medium))
           }
           .buttonStyle(.plain).foregroundStyle(.secondary)
         }
       }
-      .padding(14)
+      .padding(z(14))
     }
   }
 }
@@ -391,7 +406,7 @@ struct PRFooter: View {
       Spacer()
       Text("\(store.prs.count) open")
     }
-    .font(.system(size: 10.5)).foregroundStyle(.tertiary)
-    .padding(.horizontal, 16).padding(.vertical, 7)
+    .font(.system(size: Zoom.s * 10.5)).foregroundStyle(.tertiary)
+    .padding(.horizontal, z(16)).padding(.vertical, z(7))
   }
 }
