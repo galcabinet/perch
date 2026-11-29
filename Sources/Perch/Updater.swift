@@ -48,7 +48,7 @@ enum Updater {
   }
 
   // "latest" answers with a redirect to /releases/tag/v1.2.3. The last part is the version.
-  private static func latestVersion() async -> String? {
+  static func latestVersion() async -> String? {
     var req = URLRequest(url: URL(string: releases)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
     req.httpMethod = "HEAD"
     guard let (_, resp) = try? await URLSession.shared.data(for: req), let tag = resp.url?.lastPathComponent, tag.hasPrefix("v") else { return nil }

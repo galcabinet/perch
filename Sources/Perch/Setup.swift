@@ -46,6 +46,8 @@ struct SetupView: View {
   @StateObject private var channel = Box(UserDefaults.standard.string(forKey: "slackChannel") ?? "")
   @StateObject private var token = Box(Keychain.get("slack-token") ?? "")
   @StateObject private var login = Box(LoginItem.isOn || !Settings.isSetUp)
+  @StateObject private var newest = Box<String?>(nil)  // the latest released version, once asked
+  @StateObject private var updating = Box("")
   @StateObject private var gh = Box("")  // what the GitHub CLI said: a login, or why not
 
   private var ready: Bool { repo.v.contains("/") && !author.v.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -63,6 +65,23 @@ struct SetupView: View {
               }
             }
             .padding(.vertical, 6)
+          }
+        }
+        if !first {
+          Section {
+            HStack(spacing: 10) {
+              VStack(alignment: .leading, spacing: 2) {
+                Text("Perch \(Updater.current)").font(.system(size: 13, weight: .semibold))
+                Text(updateWords).font(.system(size: 11.5)).foregroundStyle(.secondary)
+              }
+              Spacer()
+              if !updating.v.isEmpty { ProgressView().controlSize(.small) }
+              Button(hasUpdate ? "Update now" : "Check now", action: checkUpdate).disabled(!updating.v.isEmpty)
+            }
+          } header: {
+            head("Updates", "arrow.down.circle.fill", Color(red: 0.37, green: 0.75, blue: 0.47))
+          } footer: {
+            note("Perch updates itself. It looks for a new version every few hours and installs it while its window is out of sight.")
           }
         }
         Section {
@@ -132,10 +151,11 @@ struct SetupView: View {
       .padding(.horizontal, 20).padding(.bottom, 16).padding(.top, 6)
     }
     .padding(.top, 22)
-    .frame(width: 520, height: min((NSScreen.main?.visibleFrame.height ?? 800) - 40, first ? 860 : 860))
+    .frame(width: 520, height: min((NSScreen.main?.visibleFrame.height ?? 800) - 40, first ? 860 : 900))
     .background(WindowGlass())
     .ignoresSafeArea()
     .onAppear(perform: detect)
+    .task { if !first { newest.v = await Updater.latestVersion() ?? "" } }
   }
 
   @ViewBuilder private var saveButton: some View {
@@ -144,6 +164,27 @@ struct SetupView: View {
     }
     .keyboardShortcut(.defaultAction).disabled(!ready).controlSize(.large)
     if #available(macOS 26.0, *) { button.buttonStyle(.glassProminent) } else { button.buttonStyle(.borderedProminent) }
+  }
+
+  private var hasUpdate: Bool { newest.v.map { Updater.newer($0, than: Updater.current) } ?? false }
+  private var updateWords: String {
+    if !updating.v.isEmpty { return updating.v }
+    guard let n = newest.v else { return "Looking for the latest version" }
+    if n.isEmpty { return "Could not reach the download page" }
+    return hasUpdate ? "Version \(n) is ready to install" : "You have the latest version"
+  }
+  /// Asks which version is the latest. With a newer one out, the same button installs it and starts Perch again.
+  private func checkUpdate() {
+    let install = hasUpdate
+    updating.v = install ? "Downloading version \(newest.v ?? "")" : "Looking for the latest version"
+    Task { @MainActor in
+      if install {
+        if case .failed(let why) = await Updater.check(now: true) { updating.v = why; try? await Task.sleep(nanoseconds: 3_000_000_000) }
+      } else {
+        newest.v = await Updater.latestVersion() ?? ""
+      }
+      updating.v = ""
+    }
   }
 
   /// A section's name with a small colored tile, the way System Settings does it.
