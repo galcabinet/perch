@@ -17,7 +17,7 @@
 @font-face{font-family:"Open Runde";src:url(fonts/OpenRunde-Medium.woff2) format("woff2");font-weight:500;font-display:swap}
 @font-face{font-family:"Open Runde";src:url(fonts/OpenRunde-Semibold.woff2) format("woff2");font-weight:600;font-display:swap}
 @font-face{font-family:"Open Runde";src:url(fonts/OpenRunde-Bold.woff2) format("woff2");font-weight:700;font-display:swap}
-:root{--bg:#070709;--card:#121215;--chip:#1e1e23;--line:#2a2a31;--soft:#a0a0ac;--ink:#1f2025;--mute:#5d6370;
+:root{--bg:#1c1c1f;--card:#27272b;--chip:#38383e;--line:#3e3e45;--soft:#b3b3bd;--ink:#1f2025;--mute:#5d6370;
   --green:#5fbf77;--amber:#f0b93c;--red:#ea5f57;--blue:#4c8dff}
 *{box-sizing:border-box;margin:0}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
@@ -59,7 +59,7 @@ h1 .e{display:inline-block;letter-spacing:0;transform:rotate(-8deg);margin-left:
 
 /* A picture of the app, framed as a window. */
 .win{position:relative;border-radius:1.125rem;overflow:hidden;background:#27272a;box-shadow:0 2.5rem 5rem -1.5rem rgba(10,14,30,.55),0 0 0 1px rgba(255,255,255,.08)}
-.win.lights::before{content:"";position:absolute;left:2.1%;top:1.05rem;width:.75rem;height:.75rem;border-radius:50%;background:#ed6a5e;box-shadow:1.25rem 0 0 #f4bf4f,2.5rem 0 0 #61c554}
+.win.lights::before{content:"";position:absolute;left:calc(2.35% - .375rem);top:.5rem;width:.75rem;height:.75rem;border-radius:50%;background:#ed6a5e;box-shadow:1.25rem 0 0 #f4bf4f,2.5rem 0 0 #61c554}
 .hero .win{max-width:42.5rem;margin:3.5rem auto 0;border-bottom-left-radius:0;border-bottom-right-radius:0;max-height:34rem}
 
 section{padding:6.5rem 0 0}
@@ -87,34 +87,38 @@ h2{font-size:2.75rem;line-height:1.05;letter-spacing:-.035em;font-weight:600;tex
 .card>.split{flex:1}
 .split{display:grid;grid-template-columns:1fr 1.25fr;gap:3rem;align-items:center}
 .split .shot{margin:0 -2.5rem -2.5rem 0;align-self:end}
+.split p+p{margin-top:.75rem}
 ul.ticks{list-style:none;padding:0;margin-top:1.25rem;display:grid;gap:.5rem;color:var(--soft)}
 ul.ticks li{padding-left:1.625rem;position:relative}
 ul.ticks li::before{content:"";position:absolute;left:0;top:.5em;width:.625rem;height:.625rem;border-radius:50%;background:var(--green)}
 
 /* The three dots, as big as the idea. */
-.dot{width:3.5rem;height:3.5rem;border-radius:50%;margin-bottom:1.5rem;display:grid;place-items:center;font-size:1.5rem;font-weight:700;color:#fff}
+.dot{width:3.5rem;height:3.5rem;border-radius:50%;margin-bottom:1.5rem;display:grid;place-items:center;color:#fff}
+.dot svg{width:1.625rem;height:1.625rem;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .dot.g{background:radial-gradient(circle at 35% 30%,#8fdca2,var(--green));box-shadow:0 .75rem 2rem -.5rem rgba(95,191,119,.7)}
 .dot.a{background:radial-gradient(circle at 35% 30%,#ffd879,var(--amber));box-shadow:0 .75rem 2rem -.5rem rgba(240,185,60,.7);color:#3a2a00}
 .dot.r{background:radial-gradient(circle at 35% 30%,#ff9189,var(--red));box-shadow:0 .75rem 2rem -.5rem rgba(234,95,87,.7)}
-.tint-g{background:linear-gradient(160deg,#13241a,var(--card) 62%)}
-.tint-a{background:linear-gradient(160deg,#2a2210,var(--card) 62%)}
-.tint-r{background:linear-gradient(160deg,#2b1614,var(--card) 62%)}
+.tint-g{background:linear-gradient(160deg,#243a2b,var(--card) 62%)}
+.tint-a{background:linear-gradient(160deg,#40351c,var(--card) 62%)}
+.tint-r{background:linear-gradient(160deg,#432523,var(--card) 62%)}
 
-.news{background:linear-gradient(180deg,#16271c,#0f1512);text-align:center;padding-bottom:0}
+.news{background:linear-gradient(180deg,#27402f,#25302a);text-align:center;padding-bottom:0}
 .news img{margin:1rem auto -1.5rem;width:30rem}
 .sm{border-radius:2rem;padding:2rem}
 .sm h3{font-size:1.25rem}
 .num{font-size:2.75rem;letter-spacing:-.04em;font-weight:600;line-height:1}
 
-.steps{counter-reset:s;display:grid;gap:1.25rem;margin-top:1.5rem;padding:0;list-style:none}
-.steps li{counter-increment:s;padding-left:3rem;position:relative}
-.steps li::before{content:counter(s);position:absolute;left:0;top:.05rem;width:2rem;height:2rem;border-radius:50%;background:var(--chip);display:grid;place-items:center;font-weight:600;font-size:.9375rem}
-.steps b{display:block;font-weight:600}
-.steps span{color:var(--soft)}
-.cmd{display:flex;align-items:center;gap:.75rem;background:#000;border:1px solid var(--line);border-radius:1rem;padding:.75rem .75rem .75rem 1rem;margin-top:1.75rem}
-.cmd code{font:500 .8125rem/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#d6d6de;overflow-x:auto;white-space:nowrap;flex:1}
-.cmd button{font:600 .8125rem "Open Runde",system-ui;background:var(--chip);color:#fff;border:0;border-radius:999px;padding:.5rem .875rem;cursor:pointer;flex:none}
-
+.setup{align-items:center;text-align:center;padding:3rem 2.5rem}
+.steps{counter-reset:s;display:grid;grid-template-columns:repeat(3,1fr);gap:2rem;padding:0;list-style:none;width:100%}
+.steps li{counter-increment:s}
+.steps li::before{content:counter(s);width:2.5rem;height:2.5rem;border-radius:50%;background:var(--chip);display:grid;place-items:center;font-weight:600;margin:0 auto 1rem}
+.steps b{display:block;font-weight:600;font-size:1.1875rem;letter-spacing:-.01em}
+.steps span{color:var(--soft);display:block;margin-top:.375rem;text-wrap:pretty}
+.get{display:flex;gap:.75rem;justify-content:center;flex-wrap:wrap;margin-top:2.75rem}
+.btn svg{width:1.125rem;height:1.125rem;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.btn.ghost{background:var(--chip);border:0;cursor:pointer;font-family:inherit}
+@media (hover:hover){.btn.ghost:hover{background:#45454c}}
+#cmd{display:block;margin-top:1.25rem;font:500 .8125rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--soft);overflow-wrap:anywhere}
 .faq{max-width:46rem;margin:0 auto}
 details{border-bottom:1px solid var(--line)}
 summary{list-style:none;cursor:pointer;padding:1.375rem 2.5rem 1.375rem 0;font-size:1.1875rem;font-weight:600;letter-spacing:-.01em;position:relative}
@@ -139,10 +143,10 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
 
 @media (max-width:60rem){
   h1{font-size:3.25rem;margin-top:3rem}.end h2{font-size:2.75rem}h2{font-size:2.125rem}
-  .g3,.g2,.split{grid-template-columns:1fr}
+  .g3,.g2,.split,.steps{grid-template-columns:1fr}
   .split{gap:2rem}
   nav .links{display:none}
-  .win.lights::before{top:.5rem;width:.4rem;height:.4rem;box-shadow:.65rem 0 0 #f4bf4f,1.3rem 0 0 #61c554}
+  .win.lights::before{left:calc(2.35% - .22rem);top:.3rem;width:.45rem;height:.45rem;box-shadow:.75rem 0 0 #f4bf4f,1.5rem 0 0 #61c554}
   .card{padding:1.75rem;border-radius:2rem}
   .card .shot,.split .shot{margin-right:-1.75rem;margin-bottom:-1.75rem}
   .news img{width:100%}
@@ -169,7 +173,7 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
     <a class="btn big" href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip">Download for Mac</a>
     <span class="fine">Free and open source. macOS 14 or later. <a href="#start">Or install from Terminal</a></span>
   </div>
-  <div class="win lights"><img src="img/app.webp" width="1360" height="2230" alt="The Perch window: local dev servers on top, then pull requests in colored groups, each with its review dots"></div>
+  <div class="win lights"><img src="img/app.webp" width="1360" height="1890" alt="The Perch window: local dev servers on top, then pull requests in colored groups, each with its review dots"></div>
 </header>
 
 <main>
@@ -181,13 +185,18 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
       <p>You should not have to open six tabs to learn where your work stands. Three colors answer it.</p>
     </div>
     <div class="grid g3">
-      <div class="card tint-g"><div class="dot g">✓</div><h3>Green: approved</h3><p>Reviewed and ready. One click on Merge and it is in.</p></div>
-      <div class="card tint-a"><div class="dot a">⧗</div><h3>Amber: needs only the yes</h3><p>The work is done. The reviewer just has to say so, and Perch tells you what they are waiting on.</p></div>
-      <div class="card tint-r"><div class="dot r">!</div><h3>Red: not ready</h3><p>The reviewer asked for something. Perch says what, in a few words, right on the row.</p></div>
+      <div class="card tint-g"><div class="dot g"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h3>Green: approved</h3><p>Reviewed and ready. One click on Merge and it is in.</p></div>
+      <div class="card tint-a"><div class="dot a"><svg viewBox="0 0 24 24" style="stroke-width:2.2"><path d="M7 4h10M7 20h10M8 4c0 4.5 4 5 4 8s-4 3.500-4 8M16 4c0 4.500-4 5-4 8s4 3.500 4 8"/></svg></div><h3>Amber: needs only the yes</h3><p>The work is done. The reviewer just has to say so, and Perch tells you what they are waiting on.</p></div>
+      <div class="card tint-r"><div class="dot r"><svg viewBox="0 0 24 24"><path d="M5 19.500l8.500-8.500"/><path d="M12 6l6.500 6.500" style="stroke-width:5.200;stroke-linecap:butt;stroke-linejoin:miter"/></svg></div><h3>Red: not ready</h3><p>The reviewer asked for something. Perch says what, in a few words, right on the row.</p></div>
       <div class="card wide">
-        <h3>Stacks in order. Groups by topic.</h3>
-        <p>Stacked PRs show in the order they land. Loose PRs that belong together get a name and a color of their own. <b>Every review is a dot on the row, oldest first,</b> so you see the whole back and forth without reading a thread.</p>
-        <div class="shot full"><img loading="lazy" src="img/stack.webp" width="1321" height="520" alt="A stack of four pull requests in order, each with its review dots and a Merge button on the approved one"></div>
+        <div class="split">
+          <div>
+            <h3>Stacks in order. Groups by topic.</h3>
+            <p>Stacked PRs show in the order they land. Loose PRs that belong together get a name and a color of their own.</p>
+            <p><b>Every review is a dot on the row, oldest first,</b> so you see the whole back and forth without reading a thread.</p>
+          </div>
+          <div class="shot"><img loading="lazy" src="img/stack.webp" width="1321" height="522" alt="A stack of four pull requests in order, each with its review dots and a Merge button on the approved one"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -219,12 +228,12 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
       <div class="card">
         <h3>Reviews keep their color</h3>
         <p>Each review card is green, amber or red, with a short verdict. Click a dot on any row to land on that exact review.</p>
-        <div class="shot"><img loading="lazy" src="img/review.webp" width="1321" height="546" alt="A review marked Not ready, with the code it comments on"></div>
+        <div class="shot"><img loading="lazy" src="img/review.webp" width="1321" height="359" alt="A review marked Not ready, with the code it comments on"></div>
       </div>
       <div class="card">
         <h3>The diff, and your editor one click away</h3>
         <p>Read the change with line numbers. Open any file in VS Code, Cursor, Zed or Xcode at the first changed line.</p>
-        <div class="shot"><img loading="lazy" src="img/files.webp" width="1321" height="940" alt="The Files tab showing a diff with added and removed lines"></div>
+        <div class="shot"><img loading="lazy" src="img/files.webp" width="1321" height="942" alt="The Files tab showing a diff with added and removed lines"></div>
       </div>
     </div>
   </div>
@@ -283,17 +292,17 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
       <h2>Set up in about a minute</h2>
       <p>The first start walks you through it. When it ends, everything works.</p>
     </div>
-    <div class="grid g2">
-      <div class="card mid">
-        <h3>Three steps</h3>
-        <ol class="steps">
-          <li><b>Download Perch</b><span>Unzip it and move it to Applications. Or use the one line below.</span></li>
-          <li><b>Connect GitHub</b><span>Perch finds the GitHub tool, or helps you install it, and signs you in with a code in the browser.</span></li>
-          <li><b>Pick your repository</b><span>Perch lists the ones where you have open PRs. Choose one and you are in.</span></li>
-        </ol>
-        <div class="cmd"><code id="cmd">curl -fsSL https://galshichrur.github.io/perch/install.sh | sh</code><button id="copy" type="button">Copy</button></div>
+    <div class="card setup">
+      <ol class="steps">
+        <li><b>Download Perch</b><span>Unzip it and move it to Applications. Or let Terminal do it.</span></li>
+        <li><b>Connect GitHub</b><span>Perch finds the GitHub tool, or helps you install it, and signs you in with a code in the browser.</span></li>
+        <li><b>Pick your repository</b><span>Perch lists the ones where you have open PRs. Choose one and you are in.</span></li>
+      </ol>
+      <div class="get">
+        <a class="btn big light" href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Download for Mac</a>
+        <button class="btn big ghost" id="copy" type="button"><svg viewBox="0 0 24 24"><path d="M5 8l4 4-4 4M12 17h7"/></svg><span>Copy the Terminal command</span></button>
       </div>
-      <div class="card" style="padding-bottom:0"><div class="shot" style="margin:0 -2.5rem 0 0;border-radius:1rem 0 0 0"><img loading="lazy" src="img/welcome.webp" width="1160" height="1360" alt="The welcome screen: three dots, Welcome to Perch, and what green, amber and red mean"></div></div>
+      <code id="cmd">curl -fsSL https://galshichrur.github.io/perch/install.sh | sh</code>
     </div>
   </div>
 </section>
@@ -339,12 +348,13 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
   var lines=[["Keep your PRs for the gym.","🏋️"],["Keep the PRs for your next sprint.","🏃"],["Save the PRs for leg day.","🦵"],["Set your PRs on the bench press.","💪"],["Chase your PRs on the track.","👟"]];
   var last=-1;try{var v=sessionStorage.getItem("perch-line");if(v!==null)last=+v}catch(e){}
   var i;do{i=Math.floor(Math.random()*lines.length)}while(i===last);
+  if(location.search==="?gym")i=0;
   try{sessionStorage.setItem("perch-line",i)}catch(e){}
   var h=document.getElementById("line");h.textContent=lines[i][0];
   var s=document.createElement("span");s.className="e";s.textContent=lines[i][1];h.appendChild(s);
 })();
 document.getElementById("copy").addEventListener("click",function(){
-  var b=this;navigator.clipboard.writeText(document.getElementById("cmd").textContent).then(function(){b.textContent="Copied";setTimeout(function(){b.textContent="Copy"},1500)})});
+  var t=this.querySelector("span");navigator.clipboard.writeText(document.getElementById("cmd").textContent).then(function(){t.textContent="Copied. Paste it in Terminal";setTimeout(function(){t.textContent="Copy the Terminal command"},2200)})});
 </script>
 </body>
 </html>
