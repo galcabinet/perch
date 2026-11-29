@@ -1,0 +1,675 @@
+import AppKit
+import SwiftUI
+
+/// The one window: local runs on top, pull requests under them.
+struct RootView: View {
+  let runs: RunStore
+  let prs: PRStore
+  @ObservedObject var nav: Nav
+
+  var body: some View {
+    VStack(spacing: 0) {
+      // The title bar row. The left side stays empty for the window buttons and for dragging.
+      ZStack {
+        if nav.opened == nil { StatusPills(store: prs) }
+        HStack {
+          if let o = nav.opened { DetailBar(store: prs, pages: prs.pages, opened: o) } else { Spacer(); PRHeader(store: prs) }
+        }
+        .padding(.leading, 78).padding(.trailing, 12)
+      }
+      .frame(maxWidth: .infinity).frame(height: titleBarHeight)
+      // The list stays alive under an open pull request, so going back is instant and lands where you were.
+      ZStack(alignment: .top) {
+        VStack(spacing: 0) {
+          RunPanel(store: runs)
+          PRList(store: prs)
+        }
+        .opacity(nav.opened == nil ? 1 : 0)
+        .allowsHitTesting(nav.opened == nil)
+        if let o = nav.opened { DetailView(store: prs, opened: o).id(o.id) }
+      }
+      PRFooter(store: prs)
+    }
+    .frame(minWidth: 620, maxWidth: .infinity, minHeight: 360, maxHeight: .infinity, alignment: .top)
+    .background(WindowGlass())
+    .ignoresSafeArea()
+  }
+}
+
+final class MainWindow: NSWindow {
+  /// macOS uses a click on a window that is not in front only to bring it forward, and throws the click
+  /// away. This app is clicked from other apps all day, so that click is held, the window takes focus,
+  /// and the click is then played back: the first click counts.
+  private var held: [NSEvent] = []
+
+  override func sendEvent(_ event: NSEvent) {
+    switch event.type {
+    case .leftMouseDown where !isKeyWindow && event.locationInWindow.y < frame.height - titleBarHeight:
+      held = [event]
+      NSApp.activate(ignoringOtherApps: true)
+      makeKeyAndOrderFront(nil)
+    case .leftMouseUp where !held.isEmpty, .leftMouseDragged where !held.isEmpty:
+      held.append(event)
+      guard event.type == .leftMouseUp else { break }
+      // Focus normally arrives before the button is up. If it has not, give it a moment, then play
+      // the click anyway so it is never lost.
+      if isKeyWindow { replay() } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in self?.replay() } }
+    default:
+      super.sendEvent(event)
+    }
+  }
+
+  override func becomeKey() {
+    super.becomeKey()
+    // Play the click back only once the button is up, so the down and the up arrive in order.
+    if held.contains(where: { $0.type == .leftMouseUp }) { replay() }
+  }
+
+  private func replay() {
+    let events = held
+    held = []
+    guard let down = events.first else { return }
+    if isKeyWindow { for e in events { super.sendEvent(e) }; return }
+    // Focus did not come (macOS may refuse it). Hand the click straight to the view under it,
+    // because the window would still throw it away.
+    guard let view = contentView?.hitTest(down.locationInWindow) else { return }
+    for e in events {
+      switch e.type {
+      case .leftMouseDown: view.mouseDown(with: e)
+      case .leftMouseDragged: view.mouseDragged(with: e)
+      default: view.mouseUp(with: e)
+      }
+    }
+  }
+}
+
+/// The strip at the top that holds the window buttons and drags the window.
+let titleBarHeight: CGFloat = 38
+
+/// Confetti over the whole screen for a few seconds. Clicks pass through it.
+@MainActor
+enum Confetti {
+  static var window: NSWindow?
+  static func fire() {
+    guard let screen = NSScreen.main else { return }
+    window?.close()
+    let w = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = false
+    w.ignoresMouseEvents = true; w.level = .statusBar; w.isReleasedWhenClosed = false
+    w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+    let view = NSView(frame: screen.frame); view.wantsLayer = true
+    w.contentView = view
+    let e = CAEmitterLayer()
+    e.emitterPosition = CGPoint(x: screen.frame.width / 2, y: screen.frame.height + 20)
+    e.emitterSize = CGSize(width: screen.frame.width, height: 1)
+    e.emitterShape = .line
+    e.beginTime = CACurrentMediaTime()
+    let colors: [NSColor] = [.systemGreen, .systemYellow, .systemPink, .systemBlue, .systemOrange, .systemPurple, .systemTeal]
+    e.emitterCells = colors.enumerated().map { i, c in
+      let cell = CAEmitterCell()
+      let size = i % 2 == 0 ? CGSize(width: 12, height: 7) : CGSize(width: 8, height: 8)
+      let img = NSImage(size: size, flipped: false) { r in
+        c.setFill()
+        (i % 2 == 0 ? NSBezierPath(roundedRect: r, xRadius: 1.5, yRadius: 1.5) : NSBezierPath(ovalIn: r)).fill()
+        return true
+      }
+      cell.contents = img.cgImage(forProposedRect: nil, context: nil, hints: nil)
+      cell.birthRate = 26
+      cell.lifetime = 7
+      cell.velocity = 260; cell.velocityRange = 140
+      cell.emissionLongitude = -.pi / 2; cell.emissionRange = .pi / 5
+      cell.yAcceleration = -220
+      cell.xAcceleration = CGFloat(i % 3 - 1) * 18
+      cell.spin = 3; cell.spinRange = 6
+      cell.scale = 1; cell.scaleRange = 0.5
+      cell.alphaSpeed = -0.12
+      return cell
+    }
+    view.layer?.addSublayer(e)
+    w.orderFrontRegardless()
+    window = w
+    // Stop new pieces after a short burst, then let the last ones fall off the screen.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { e.birthRate = 0 }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 7) { if window === w { w.close(); window = nil } }
+  }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
+  var window: MainWindow!
+  var settings: NSWindow?
+  let prs = PRStore()
+  let runs = RunStore()
+  private var visible: Bool?
+
+
+  func applicationDidFinishLaunching(_ n: Notification) {
+    NSApp.mainMenu = buildMenu()
+    if demo { runs.loadDemo() }
+    let args = CommandLine.arguments
+    let testing = args.count > 1
+
+    let screen = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+    var size = NSSize(width: 680, height: args.contains("--snapshot") ? 1500 : min(screen.height - 24, 980))
+    if let i = args.firstIndex(of: "--size"), args.count > i + 2, let w = Double(args[i + 1]), let h = Double(args[i + 2]) { size = NSSize(width: w, height: h) }
+    window = MainWindow(contentRect: NSRect(origin: NSPoint(x: screen.minX + 12, y: screen.maxY - size.height - 12), size: size),
+                        styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                        backing: .buffered, defer: false)
+    window.title = "Perch"
+    window.titleVisibility = .hidden
+    window.titlebarAppearsTransparent = true
+    window.isReleasedWhenClosed = false
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    window.minSize = NSSize(width: 620, height: 360)
+    window.collectionBehavior = [.managed, .fullScreenNone]
+    window.tabbingMode = .disallowed
+    window.delegate = self
+    window.contentView = NSHostingView(rootView: RootView(runs: runs, prs: prs, nav: prs.nav))
+    if !testing { window.setFrameAutosaveName("Main") }
+
+    if let i = args.firstIndex(of: "--setupshot"), args.count > i + 1 {
+      let v = NSHostingView(rootView: SetupView(first: args.contains("--first"), done: {}).background(Color(white: 0.16)))
+      v.frame = NSRect(origin: .zero, size: v.fittingSize)
+      let w = NSWindow(contentRect: v.frame, styleMask: [.titled], backing: .buffered, defer: false)
+      w.contentView = v
+      DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+        let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
+        v.cacheDisplay(in: v.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[i + 1]))
+        exit(0)
+      }
+      return
+    }
+    if let i = args.firstIndex(of: "--snapshot"), args.count > i + 1 { return snapshot(to: args[i + 1]) }
+    if args.contains("--selftest") { return selfTest() }
+    if let i = args.firstIndex(of: "--runtest"), args.count > i + 2 { return runTest(args[i + 1], args[i + 2]) }
+    if let i = args.firstIndex(of: "--slacktest"), args.count > i + 1 {
+      let file = args[i + 1]
+      Task { @MainActor in
+        let r = args.contains("--probe") ? await prs.slackProbe() : await prs.slackDryRun()
+        try? r.write(toFile: file, atomically: true, encoding: .utf8)
+        exit(0)
+      }
+      return
+    }
+    if let i = args.firstIndex(of: "--windowtest"), args.count > i + 1 { return windowTest(args[i + 1]) }
+    if let i = args.firstIndex(of: "--detailtest"), args.count > i + 1 { return detailTest(args[i + 1]) }
+    if let i = args.firstIndex(of: "--heraldtest"), args.count > i + 1 {
+      // Shows the on-screen news for a demo pull request and saves a picture of it.
+      prs.loadDemo()
+      let status = Status(rawValue: args.count > i + 2 ? args[i + 2] : "approved") ?? .approved
+      Herald.post(.init(id: 412, status: status, image: prs.thumbs[412]))
+      Task { @MainActor in
+        try? await Task.sleep(nanoseconds: 900_000_000)
+        typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        if let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"), let w = Herald.panel,
+           let shot = unsafeBitCast(sym, to: Fn.self)(.null, 1 << 3, UInt32(w.windowNumber), 1 << 0)?.takeRetainedValue(),
+           let png = NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:]) {
+          try? png.write(to: URL(fileURLWithPath: args[i + 1]))
+        }
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        exit(0)
+      }
+      return
+    }
+    if let i = args.firstIndex(of: "--onboardshot"), args.count > i + 1 {
+      // A picture of each step of the welcome, drawn off screen. Nothing is saved and nothing sounds.
+      Task { @MainActor in
+        for step in 0..<Onboard.titles.count {
+          let m = Onboard(step: step, still: true)
+          let v = NSHostingView(rootView: OnboardView(m: m, done: {}))
+          let w = NSWindow(contentRect: NSRect(x: 30, y: 60, width: 580, height: 680), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+          w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true
+          w.isOpaque = false; w.backgroundColor = .clear; w.isReleasedWhenClosed = false
+          w.ignoresMouseEvents = true
+          w.contentView = v
+          w.orderFrontRegardless()
+          if step >= 1 { await m.check(); m.loadRepos() }
+          try? await Task.sleep(nanoseconds: step >= 2 ? 6_000_000_000 : 1_500_000_000)
+          typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+          if let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
+             let shot = unsafeBitCast(sym, to: Fn.self)(.null, 1 << 3, UInt32(w.windowNumber), 1 << 0)?.takeRetainedValue(),
+             let png = NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: args[i + 1] + "/step\(step).png"))
+          }
+          w.close()
+        }
+        exit(0)
+      }
+      return
+    }
+    if args.contains("--switchtest") {
+      // How long the window takes to come back when the app is switched to: from the ask to the drawn frame.
+      window.makeKeyAndOrderFront(nil)
+      NSApp.activate(ignoringOtherApps: true)
+      updateVisibility()
+      Task { @MainActor in
+        await prs.refresh()
+        try? await Task.sleep(nanoseconds: 4_000_000_000)
+        var out: [String] = []
+        for _ in 0..<5 {
+          NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
+          try? await Task.sleep(nanoseconds: 1_200_000_000)
+          let t = ProcessInfo.processInfo.systemUptime
+          NSApp.activate(ignoringOtherApps: true)
+          window.makeKeyAndOrderFront(nil)
+          window.contentView?.layoutSubtreeIfNeeded(); window.displayIfNeeded(); CATransaction.flush()
+          out.append(String(format: "%.1f", (ProcessInfo.processInfo.systemUptime - t) * 1000))
+          try? await Task.sleep(nanoseconds: 800_000_000)
+        }
+        print("switch to the app, ms: " + out.joined(separator: ", "))
+        exit(0)
+      }
+      return
+    }
+    if let i = args.firstIndex(of: "--viewertest"), args.count > i + 1 {
+      // What the list holds before GitHub was asked anything, then a picture of the photo viewer.
+      let atStart = prs.prs.count
+      Task { @MainActor in
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        var report = "list at start, before any request: \(atStart) PRs, \(prs.thumbs.count) pictures, pages ready \(prs.details.count)\n"
+        await prs.refresh()
+        for _ in 0..<60 where prs.updated == nil || prs.loading { try? await Task.sleep(nanoseconds: 250_000_000) }
+        report += "with a film: \(prs.prs.filter { !$0.videos.isEmpty }.map { "#\($0.id) (\($0.videos.count))" })\n"
+        if let p = prs.prs.first(where: { !$0.videos.isEmpty }) ?? prs.prs.first(where: { $0.images.count > 1 }) ?? prs.prs.first(where: { !$0.images.isEmpty }) {
+          PhotoViewer.show(p.media, at: 0, test: true)
+          for _ in 0..<80 where Pictures.shared.images[p.media[0]] == nil && !Pictures.shared.failed.contains(p.media[0]) { try? await Task.sleep(nanoseconds: 250_000_000) }
+          try? await Task.sleep(nanoseconds: 2_500_000_000)
+          report += "first is a film: \(Pictures.shared.videos[p.media[0]] != nil), failed: \(Pictures.shared.failed.contains(p.media[0]))\n"
+          report += "viewer: #\(p.id), \(p.media.count) pictures and films, showing \(PhotoViewer.model.index + 1), zoom \(PhotoViewer.model.scale)\n"
+          typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+          if let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"), let w = PhotoViewer.window,
+             let shot = unsafeBitCast(sym, to: Fn.self)(.null, 1 << 3, UInt32(w.windowNumber), 1 << 0)?.takeRetainedValue(),
+             let png = NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: args[i + 1]))
+          }
+        }
+        try? report.write(toFile: args[i + 1] + ".txt", atomically: true, encoding: .utf8)
+        exit(0)
+      }
+      return
+    }
+
+    Herald.onOpen = { [weak self] id in self?.showWindow(); self?.prs.open(id) }
+    // Esc goes back from an open pull request, unless a text box has the keys.
+    NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+      guard let self, e.keyCode == 53, e.window === self.window, self.prs.opened != nil, !(self.window.firstResponder is NSTextView) else { return e }
+      self.prs.opened = nil
+      return nil
+    }
+    NotificationCenter.default.addObserver(forName: .merged, object: nil, queue: .main) { _ in
+      Task { @MainActor in Confetti.fire() }
+    }
+    NotificationCenter.default.addObserver(forName: .openSettings, object: nil, queue: .main) { [weak self] _ in
+      Task { @MainActor in self?.openSettings() }
+    }
+    // Read everything again when the Mac wakes, instead of showing old data until the next tick.
+    NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+      Task { @MainActor in
+        guard let self else { return }
+        await self.prs.refresh()
+        if self.visible == true { self.runs.refresh() }
+      }
+    }
+    // After a quiet update the app comes back the way it was: out of sight.
+    if ProcessInfo.processInfo.environment["PERCH_START"] != "hidden" { window.makeKeyAndOrderFront(nil) }
+    updateVisibility()
+    LoginItem.refresh()
+    if !demo { Updater.start { [weak self] in self?.visible == true } }
+    // First start: ask the few things the app cannot guess.
+    if !Settings.isSetUp { openWelcome() }
+  }
+
+  // MARK: Staying open
+
+  /// Switching to the app with Command-Tab shows its window, the way it does for any app, even after the
+  /// window was closed.
+  func applicationDidBecomeActive(_ n: Notification) {
+    guard window != nil, !window.isVisible, !window.isMiniaturized, CommandLine.arguments.count == 1 else { return }
+    window.makeKeyAndOrderFront(nil)
+  }
+
+  // Closing the window keeps the app running. The Dock icon brings the window back.
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    showWindow()
+    return false
+  }
+
+  @objc func showWindow() {
+    if window.isMiniaturized { window.deminiaturize(nil) }
+    NSApp.activate(ignoringOtherApps: true)
+    window.makeKeyAndOrderFront(nil)
+  }
+
+  // MARK: Work only while someone can see it
+
+  func windowDidChangeOcclusionState(_ n: Notification) {
+    guard (n.object as? NSWindow) === window else { return }
+    updateVisibility()
+  }
+
+  private func updateVisibility() {
+    let now = window.isVisible && window.occlusionState.contains(.visible)
+    guard now != visible else { return }
+    visible = now
+    runs.setVisible(now)
+    prs.setVisible(now)
+    Updater.visibilityChanged()
+  }
+
+  // MARK: Menu
+
+  private func buildMenu() -> NSMenu {
+    let main = NSMenu()
+    func menu(_ title: String, _ build: (NSMenu) -> Void) {
+      let item = NSMenuItem(), sub = NSMenu(title: title)
+      build(sub)
+      item.submenu = sub
+      main.addItem(item)
+    }
+    func mine(_ m: NSMenu, _ title: String, _ sel: Selector, _ key: String = "") {
+      m.addItem(withTitle: title, action: sel, keyEquivalent: key).target = self
+    }
+    menu("Perch") { m in
+      m.addItem(withTitle: "About Perch", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+      m.addItem(.separator())
+      mine(m, "Check for Updates…", #selector(checkForUpdates))
+      mine(m, "Settings…", #selector(openSettings), ",")
+      mine(m, "Show the Welcome Again", #selector(openWelcome))
+      m.addItem(.separator())
+      m.addItem(withTitle: "Hide Perch", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+      let others = m.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+      others.keyEquivalentModifierMask = [.command, .option]
+      m.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+      m.addItem(.separator())
+      m.addItem(withTitle: "Quit Perch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    }
+    // Without an Edit menu, Cmd+V, Cmd+C and Cmd+A do nothing in text fields.
+    menu("Edit") { m in
+      m.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+      m.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+      m.addItem(.separator())
+      m.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+      m.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+      m.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+      m.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    }
+    menu("View") { m in
+      mine(m, "Refresh", #selector(refreshAll), "r")
+      mine(m, "Show News on the Screen", #selector(toggleNews))
+      m.addItem(.separator())
+      mine(m, "Open the Logs Folder", #selector(openLogs))
+    }
+    menu("Window") { m in
+      m.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+      m.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+      m.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+      m.addItem(.separator())
+      mine(m, "Perch", #selector(showWindow), "0")
+      NSApp.windowsMenu = m
+    }
+    return main
+  }
+
+  func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    if item.action == #selector(toggleNews) { item.state = Herald.isOn ? .on : .off }
+    return true
+  }
+
+  @objc func checkForUpdates() {
+    prs.flash("Checking for updates")
+    Task {
+      switch await Updater.check(now: true) {
+      case .current: prs.flash("Perch \(Updater.current) is the latest")
+      case .ready: break
+      case .failed(let why): prs.flash(why)
+      }
+    }
+  }
+
+  @objc func refreshAll() {
+    runs.refresh()
+    Task { await prs.refresh() }
+  }
+
+  @objc func toggleNews() { Herald.isOn.toggle() }
+  @objc func openLogs() { NSWorkspace.shared.open(Shell.logs) }
+
+  /// The first minute: what the dots mean, GitHub, the repository, the extras. It ends with everything working.
+  @objc func openWelcome() {
+    settings?.close()
+    let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+    w.title = "Welcome to Perch"
+    w.titleVisibility = .hidden
+    w.titlebarAppearsTransparent = true
+    w.isMovableByWindowBackground = true
+    w.isOpaque = false
+    w.backgroundColor = .clear
+    w.isReleasedWhenClosed = false
+    w.contentView = NSHostingView(rootView: OnboardView(m: Onboard(), done: { [weak self, weak w] in
+      w?.close()
+      self?.runs.settingsChanged()
+      self?.prs.settingsChanged()
+      self?.showWindow()
+      Confetti.fire()
+    }))
+    w.center()
+    settings = w
+    NSApp.activate(ignoringOtherApps: true)
+    w.makeKeyAndOrderFront(nil)
+  }
+
+  @objc func openSettings() {
+    settings?.close()
+    let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+    w.title = Settings.isSetUp ? "Settings" : "Perch"
+    w.titleVisibility = .hidden
+    w.titlebarAppearsTransparent = true
+    w.isMovableByWindowBackground = true
+    w.isOpaque = false
+    w.backgroundColor = .clear
+    w.isReleasedWhenClosed = false
+    w.contentView = NSHostingView(rootView: SetupView(first: !Settings.isSetUp, done: { [weak self, weak w] in
+      w?.close()
+      self?.runs.settingsChanged()
+      self?.prs.settingsChanged()
+    }))
+    w.center()
+    settings = w
+    NSApp.activate(ignoringOtherApps: true)
+    w.makeKeyAndOrderFront(nil)
+  }
+
+  // MARK: Checks without a screen
+
+  /// `--snapshot <file>` draws the window into a PNG and quits.
+  private func snapshot(to file: String) {
+    Task { @MainActor in
+      await runs.read()
+      await prs.refresh()
+      try? await Task.sleep(nanoseconds: demo ? 1_000_000_000 : 14_000_000_000)
+      let v = window.contentView!
+      let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
+      v.cacheDisplay(in: v.bounds, to: rep)
+      try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
+      exit(0)
+    }
+  }
+
+  /// `--runtest <folder> <command>` starts a real project, checks it is seen and answers, and stops it.
+  private func runTest(_ folder: String, _ command: String) {
+    let p = Project(id: "test", name: "run-test", folder: folder, command: command)
+    runs.projects = [p]
+    Task { @MainActor in
+      await runs.read()
+      guard runs.own(p) == nil else { print("SKIP: something already runs there"); exit(3) }
+      runs.run(p)
+      var up: Server?
+      for _ in 0..<120 {
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        await runs.read()
+        if let s = runs.own(p) { up = s; break }
+      }
+      guard let up, let port = up.port else { print("FAIL: nothing started. Log: \(runs.log(p).path)"); exit(1) }
+      var req = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/")!); req.timeoutInterval = 5
+      let answered = ((try? await URLSession.shared.data(for: req).1) as? HTTPURLResponse) != nil
+      print("run: seen on :\(port), branch \(up.branch.debugDescription), pids \(up.pids), answers=\(answered)")
+      runs.stop(up, of: p)
+      var down = false
+      for _ in 0..<20 {
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        await runs.read()
+        if runs.own(p) == nil { down = true; break }
+      }
+      print("stop: stopped=\(down)")
+      print(answered && down ? "PASS" : "FAIL")
+      exit(answered && down ? 0 : 1)
+    }
+  }
+
+  /// `--windowtest <file>` shows the real window, saves a picture of it as the screen shows it, and,
+  /// when macOS lets this app send clicks, clicks a row with a real mouse click from behind another app.
+  private func windowTest(_ file: String) {
+    selfTestLog = []
+    window.level = .floating
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+    updateVisibility()
+    Task { @MainActor in
+      try? await Task.sleep(nanoseconds: 9_000_000_000)
+      var report = ["visible=\(window.occlusionState.contains(.visible)) key=\(window.isKeyWindow) frame=\(window.frame)"]
+      typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+      if let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") {
+        let shot = unsafeBitCast(sym, to: Fn.self)(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0)?.takeRetainedValue()
+        if let shot, let png = NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:]) {
+          try? png.write(to: URL(fileURLWithPath: file))
+          report.append("picture=\(shot.width)x\(shot.height)")
+        } else { report.append("picture=none") }
+      }
+      let trusted = AXIsProcessTrusted()
+      report.append("accessibility=\(trusted)")
+      if trusted {
+        // A real click, through the window server, while Finder is the app in front.
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        let screenH = NSScreen.screens[0].frame.height
+        let at = CGPoint(x: window.frame.minX + 220, y: screenH - (window.frame.maxY - 240))
+        let wasKey = window.isKeyWindow, t = ProcessInfo.processInfo.systemUptime
+        for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+          CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap)
+          try? await Task.sleep(nanoseconds: 60_000_000)
+        }
+        var ms = -1
+        for _ in 0..<100 {
+          if !selfTestLog!.isEmpty { ms = Int((ProcessInfo.processInfo.systemUptime - t) * 1000); break }
+          try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        report.append("realClick keyBefore=\(wasKey) opened=\(selfTestLog!) after=\(ms)ms")
+      }
+      try? report.joined(separator: "\n").write(toFile: file + ".txt", atomically: true, encoding: .utf8)
+      exit(0)
+    }
+  }
+
+  /// `--detailtest <folder>` waits until every pull request is read ahead, then opens each one in the real
+  /// window and times it: from the click's state change to the frame being drawn. It also saves a picture of
+  /// each tab of one pull request (`--pr <number>`, or the first).
+  private func detailTest(_ dir: String) {
+    window.level = .floating
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+    updateVisibility()
+    Task { @MainActor in
+      await prs.refresh()
+      for _ in 0..<120 where prs.updated == nil || prs.loading { try? await Task.sleep(nanoseconds: 250_000_000) }
+      let t0 = Date()
+      for _ in 0..<480 {
+        if demo || (prs.prs.allSatisfy { prs.details[$0.id] != nil } && prs.detailBusy.isEmpty) { break }
+        try? await Task.sleep(nanoseconds: 250_000_000)
+      }
+      var report = ["read ahead: \(prs.details.count) of \(prs.prs.count) in \(String(format: "%.1f", Date().timeIntervalSince(t0)))s"]
+      @MainActor func draw() { window.contentView?.layoutSubtreeIfNeeded(); window.displayIfNeeded(); CATransaction.flush() }
+      @MainActor func timed(_ o: Opened) -> Double {
+        let t = ProcessInfo.processInfo.systemUptime
+        // The same path a click takes, with everything it sets off.
+        prs.open(o.id, focus: o.focus, tab: o.tab)
+        draw()
+        return (ProcessInfo.processInfo.systemUptime - t) * 1000
+      }
+      for p in prs.prs {
+        let a = timed(Opened(id: p.id))
+        try? await Task.sleep(nanoseconds: 120_000_000)
+        prs.opened = nil; draw()
+        let b = timed(Opened(id: p.id, tab: .files))
+        try? await Task.sleep(nanoseconds: 120_000_000)
+        prs.opened = nil; draw()
+        let c = timed(Opened(id: p.id, tab: .commits))
+        try? await Task.sleep(nanoseconds: 120_000_000)
+        prs.opened = nil; draw()
+        let c2 = timed(Opened(id: p.id, tab: .commits))
+        try? await Task.sleep(nanoseconds: 120_000_000)
+        let t = ProcessInfo.processInfo.systemUptime
+        prs.opened = nil; draw()
+        let back = (ProcessInfo.processInfo.systemUptime - t) * 1000
+        report.append(String(format: "   commits tab %.1f / again %.1f ms, back %.1f ms", c, c2, back))
+        let d = prs.details[p.id]
+        report.append(String(format: "#%d open %.1f ms, files tab %.1f ms (%d comments and reviews, %d files, %d diff lines)", p.id, a, b,
+                             d?.events.count ?? 0, prs.parsed[p.id]?.files.count ?? 0, prs.parsed[p.id]?.files.reduce(0) { $0 + $1.lines.count } ?? 0))
+      }
+      typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+      let grab = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage").map { unsafeBitCast($0, to: Fn.self) }
+      let args = CommandLine.arguments
+      let target = args.firstIndex(of: "--pr").flatMap { args.count > $0 + 1 ? Int(args[$0 + 1]) : nil } ?? prs.prs.first?.id
+      if let target {
+        for tab in DetailTab.allCases {
+          prs.opened = nil; draw()
+          prs.opened = Opened(id: target, tab: tab)
+          try? await Task.sleep(nanoseconds: 1_500_000_000)
+          if let shot = grab?(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0)?.takeRetainedValue(),
+             let png = NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: dir + "/\(tab.rawValue).png"))
+          }
+        }
+      }
+      try? report.joined(separator: "\n").write(toFile: dir + "/report.txt", atomically: true, encoding: .utf8)
+      exit(0)
+    }
+  }
+
+  /// `--selftest` clicks PR rows while another app is in front and prints whether each first click opened a link.
+  private func selfTest() {
+    selfTestLog = []
+    window.orderFrontRegardless()
+    Task { @MainActor in
+      await runs.read()
+      await prs.refresh()
+      try? await Task.sleep(nanoseconds: 3_000_000_000)
+      @MainActor func click(_ pt: NSPoint) async {
+        for (i, t) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
+          let e = NSEvent.mouseEvent(with: t, location: pt, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: i == 0 ? 1 : 0)!
+          NSApp.postEvent(e, atStart: false)
+          try? await Task.sleep(nanoseconds: 80_000_000)
+        }
+      }
+      var failed = 0
+      let h = window.frame.height
+      for y in stride(from: CGFloat(240), to: min(h - 60, 640), by: 80) {
+        if CommandLine.arguments.contains("--front") { NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil) }
+        else { NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate() }
+        try? await Task.sleep(nanoseconds: 900_000_000)
+        let before = selfTestLog!.count, wasKey = window.isKeyWindow
+        await click(NSPoint(x: 220, y: h - y))
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        let opened = selfTestLog!.count > before
+        if !opened { failed += 1 }
+        print("click y=\(Int(y)) keyBefore=\(wasKey) active=\(NSApp.isActive) hit=\(window.contentView!.hitTest(NSPoint(x: 220, y: h - y)).map { String(describing: type(of: $0)) } ?? "nil") ->", opened ? selfTestLog!.last! : "NOTHING")
+      }
+      print(failed == 0 ? "PASS" : "FAIL \(failed)")
+      exit(failed == 0 ? 0 : 1)
+    }
+  }
+}

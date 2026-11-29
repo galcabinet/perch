@@ -1,12 +1,83 @@
-<p align="center"><img src="img/icon.png" width="120" alt="Perch"></p>
+<p align="center"><img src="docs/img/icon-128.png" width="96" alt="Perch"></p>
 <h1 align="center">Perch</h1>
-<p align="center">One quiet Mac window for your pull requests and local runs.<br>
+<p align="center">Your pull requests and local dev servers in one quiet Mac window.<br>
 <a href="https://galshichrur.github.io/perch">Website</a> · <a href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip">Download for Mac</a></p>
+
+<p align="center"><img src="docs/img/app.webp" width="560" alt="The Perch window"></p>
+
+## Install
 
 ```sh
 curl -fsSL https://galshichrur.github.io/perch/install.sh | sh
 ```
 
-Free. macOS 14 or later, Apple silicon and Intel. Needs the [GitHub CLI](https://cli.github.com).
+Or download [Perch.zip](https://github.com/galshichrur/perch/releases/latest/download/Perch.zip), unzip it and move Perch to Applications.
 
-This repository holds the website and the downloads. The app is not open source.
+Free and open source. macOS 14 or later, Apple silicon and Intel. The first start walks you through the setup in about a minute.
+
+## What it does
+
+- **Every pull request is a dot.** Green is approved, amber needs only the reviewer's yes, red is not ready. Stacks are shown in order and related PRs in named groups.
+- **Read a PR without opening GitHub.** A click opens it in the window: description, comments, reviews, checks, commits and the diff. Pages are read ahead, so they open at once.
+- **One click.** Merge, send a PR to Slack for review, or open a file in your editor.
+- **News on your screen.** When a reviewer approves or asks for changes, a small pill tells you, whatever app you are in.
+- **Local runs.** Start a project in several ways, pick a branch, and see every dev server that runs on your Mac, whoever started it.
+- **Light.** A native app. It uses no CPU while idle and stops polling when its window is hidden.
+
+## What it needs
+
+- [GitHub CLI](https://cli.github.com), signed in. The welcome screen helps with both.
+- Optional: [Claude Code](https://claude.com/claude-code). With it, Perch reads each review to decide between amber and red, and gives stacks and PRs short names. Without it, Perch uses GitHub's own review state.
+- Optional: the Slack app, to send links as you.
+
+## Your data
+
+Everything stays on your Mac. Perch talks to GitHub with your own sign-in and to nothing else.
+
+| What | Where |
+|---|---|
+| Settings | The app's preferences (`dev.perch.Perch`) |
+| Saved pages, pictures and run logs | `~/Library/Application Support/Perch` |
+| Open at login | `~/Library/LaunchAgents/dev.perch.Perch.plist` |
+
+## Build it yourself
+
+You need the Xcode Command Line Tools (`xcode-select --install`). Xcode itself is not needed.
+
+```sh
+git clone https://github.com/galshichrur/perch.git
+cd perch
+./build.sh            # makes dist/Perch.app and dist/Perch.zip
+./build.sh install    # also puts it in ~/Applications and starts it
+```
+
+To try it with made-up data and nothing connected:
+
+```sh
+dist/Perch.app/Contents/MacOS/Perch --demo
+```
+
+## How the code is laid out
+
+Perch is written in Swift with SwiftUI and AppKit, as one Swift package with no dependencies.
+
+| File | What is in it |
+|---|---|
+| `Sources/Perch/PRModel.swift` | Reading pull requests, their state, grouping, merging, Slack |
+| `Sources/Perch/PRViews.swift` | The list: rows, review dots, group cards |
+| `Sources/Perch/GitHub.swift` | Reading whole PR pages ahead of time and keeping them |
+| `Sources/Perch/Detail.swift` | The PR page: conversation, commits, checks, files |
+| `Sources/Perch/Markdown.swift` | Drawing GitHub's Markdown without a web view |
+| `Sources/Perch/RunModel.swift`, `RunViews.swift`, `Scan.swift` | Local runs and finding dev servers |
+| `Sources/Perch/Onboarding.swift`, `Setup.swift` | The welcome and Settings |
+| `Sources/Perch/Herald.swift`, `Viewer.swift` | News on the screen, and the picture and video viewer |
+| `Sources/Perch/Updater.swift` | Updating itself from the latest release |
+| `docs/` | The website |
+
+## Contributing
+
+Issues and pull requests are welcome. Keep changes small, and say in the PR what you checked and how.
+
+## License
+
+[MIT](LICENSE). Made by [galshichrur](https://github.com/galshichrur).

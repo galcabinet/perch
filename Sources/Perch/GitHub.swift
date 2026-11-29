@@ -1,0 +1,322 @@
+// Everything about one pull request, read ahead of time so that opening it costs no network.
+//
+// Why it is fast: the wait in a pull request page is GitHub's answer, not the drawing. So the app asks
+// before anyone clicks. Each time the list is read, every pull request that changed since its saved copy is
+// fetched in the background, parsed off the main thread, kept in memory and written to disk. A click then
+// only swaps a view over data that is already parsed.
+import AppKit
+import Foundation
+
+struct PRDetail: Codable, Equatable {
+  var number: Int
+  var nodeId: String
+  var title: String
+  var url: String
+  var state: String  // OPEN, CLOSED, MERGED
+  var isDraft: Bool
+  var body: String
+  var author: String
+  var createdAt: Date
+  var stamp: String  // what the list said about this pull request when the copy was made
+  var additions: Int
+  var deletions: Int
+  var changedFiles: Int
+  var head: String
+  var base: String
+  var commitCount: Int
+  var commits: [Commit]
+  var checks: [Check]
+  var events: [Event]
+  var diff: String?
+  var diffNote: String?
+  var fetched: Date
+
+  struct Commit: Codable, Equatable, Identifiable {
+    var id: String
+    var message: String
+    var author: String
+    var at: Date
+    var state: String
+  }
+  struct Check: Codable, Equatable, Identifiable {
+    var id: String
+    var name: String
+    var state: String
+    var url: String
+    var seconds: Int?
+    /// 0 failed, 1 running, 2 passed, 3 skipped.
+    var rank: Int {
+      switch state {
+      case "FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE": return 0
+      case "SUCCESS": return 2
+      case "SKIPPED", "NEUTRAL", "STALE": return 3
+      default: return 1
+      }
+    }
+  }
+  /// One comment or one review, in the order they were written.
+  struct Event: Codable, Equatable, Identifiable {
+    var id: String
+    var review: Bool
+    var author: String
+    var state: String
+    var body: String
+    var at: Date
+    var key: String  // the timestamp as GitHub wrote it. The list's review dots use the same one.
+    var threads: [Thread]
+  }
+  /// Comments on one place in the code.
+  struct Thread: Codable, Equatable, Identifiable {
+    var id: String
+    var path: String
+    var line: Int?
+    var resolved: Bool
+    var outdated: Bool
+    var hunk: String
+    var notes: [Note]
+  }
+  struct Note: Codable, Equatable, Identifiable {
+    var id: String
+    var author: String
+    var body: String
+    var at: Date
+  }
+}
+
+/// A pull request's text and diff, already cut into what the views draw.
+struct Parsed: @unchecked Sendable {
+  var body: [MDBlock] = []
+  var events: [String: [MDBlock]] = [:]
+  var notes: [String: [MDBlock]] = [:]
+  var files: [DiffFile] = []
+
+  static func make(_ d: PRDetail) -> Parsed {
+    var p = Parsed()
+    p.body = Markdown.parse(d.body)
+    for e in d.events {
+      p.events[e.id] = Markdown.parse(e.body)
+      for t in e.threads { for n in t.notes { p.notes[n.id] = Markdown.parse(n.body) } }
+    }
+    p.files = DiffFile.parse(d.diff ?? "")
+    return p
+  }
+}
+
+enum DetailTab: String, CaseIterable { case talk = "Conversation", commits = "Commits", checks = "Checks", files = "Files" }
+
+/// Which pull request is open in the window, and where to land in it.
+struct Opened: Equatable {
+  var id: Int
+  var focus: String?  // a review's key: scroll to it
+  var tab: DetailTab = .talk
+}
+
+enum GitHub {
+  nonisolated(unsafe) private static var token: String?
+  static let session: URLSession = {
+    let c = URLSessionConfiguration.default
+    c.httpMaximumConnectionsPerHost = 6
+    c.timeoutIntervalForRequest = 30
+    return URLSession(configuration: c)
+  }()
+
+  /// The token the GitHub CLI already holds. Asked for once.
+  static func auth(fresh: Bool = false) async -> String {
+    if !fresh, let token { return token }
+    let t = (await run(Config.gh, ["auth", "token"])).out.trimmingCharacters(in: .whitespacesAndNewlines)
+    token = t.isEmpty ? nil : t
+    return t
+  }
+
+  static func graphql(_ query: String, _ vars: [String: Any]) async -> [String: Any]? {
+    for attempt in 0..<2 {
+      var req = URLRequest(url: URL(string: "https://api.github.com/graphql")!)
+      req.httpMethod = "POST"
+      req.setValue("bearer \(await auth(fresh: attempt == 1))", forHTTPHeaderField: "Authorization")
+      req.httpBody = try? JSONSerialization.data(withJSONObject: ["query": query, "variables": vars])
+      guard let (d, resp) = try? await session.data(for: req) else { return nil }
+      if (resp as? HTTPURLResponse)?.statusCode == 401 { continue }
+      return (try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["data"] as? [String: Any]
+    }
+    return nil
+  }
+
+  /// The whole change as one diff. GitHub refuses very large ones.
+  static func diff(_ repo: String, _ n: Int) async -> (text: String?, note: String?) {
+    var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(repo)/pulls/\(n)")!)
+    req.setValue("bearer \(await auth())", forHTTPHeaderField: "Authorization")
+    req.setValue("application/vnd.github.v3.diff", forHTTPHeaderField: "Accept")
+    guard let (d, resp) = try? await session.data(for: req), let http = resp as? HTTPURLResponse else { return (nil, "The diff could not be read") }
+    if http.statusCode == 200 { return (String(decoding: d, as: UTF8.self), nil) }
+    return (nil, http.statusCode == 406 ? "This change is too large for GitHub to send as one diff" : "The diff could not be read")
+  }
+
+  static let query = """
+  query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){
+  id number title url state isDraft createdAt body additions deletions changedFiles headRefName baseRefName
+  author{login}
+  comments(last:100){nodes{id author{login} body createdAt}}
+  reviews(last:100){nodes{id author{login} state body submittedAt}}
+  reviewThreads(first:100){nodes{id isResolved isOutdated path line comments(first:40){nodes{id author{login} body createdAt diffHunk pullRequestReview{id}}}}}
+  commits(last:100){totalCount nodes{commit{oid messageHeadline committedDate author{name user{login}} statusCheckRollup{state}}}}
+  last:commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename ... on CheckRun{name conclusion status detailsUrl startedAt completedAt} ... on StatusContext{context state targetUrl}}}}}}}
+  }}}
+  """
+
+  static func detail(_ repo: String, _ n: Int, stamp: String) async -> PRDetail? {
+    let parts = repo.split(separator: "/").map(String.init)
+    guard parts.count == 2 else { return nil }
+    async let page = graphql(query, ["o": parts[0], "r": parts[1], "n": n])
+    async let change = diff(repo, n)
+    guard let pr = ((await page)?["repository"] as? [String: Any])?["pullRequest"] as? [String: Any] else { return nil }
+    let iso = ISO8601DateFormatter()
+    func nodes(_ o: [String: Any], _ k: String) -> [[String: Any]] { (o[k] as? [String: Any])?["nodes"] as? [[String: Any]] ?? [] }
+    func login(_ o: [String: Any]) -> String { (o["author"] as? [String: Any])?["login"] as? String ?? "ghost" }
+    func date(_ s: Any?) -> Date { (s as? String).flatMap(iso.date(from:)) ?? .distantPast }
+
+    var events: [PRDetail.Event] = []
+    for c in nodes(pr, "comments") {
+      let at = c["createdAt"] as? String ?? ""
+      events.append(.init(id: c["id"] as? String ?? at, review: false, author: login(c), state: "COMMENTED",
+                          body: c["body"] as? String ?? "", at: date(at), key: at, threads: []))
+    }
+    var threads: [String: [PRDetail.Thread]] = [:]
+    for t in nodes(pr, "reviewThreads") {
+      let notes = nodes(t, "comments")
+      guard let first = notes.first else { continue }
+      let owner = (first["pullRequestReview"] as? [String: Any])?["id"] as? String ?? ""
+      threads[owner, default: []].append(.init(
+        id: t["id"] as? String ?? UUID().uuidString, path: t["path"] as? String ?? "", line: t["line"] as? Int,
+        resolved: t["isResolved"] as? Bool ?? false, outdated: t["isOutdated"] as? Bool ?? false,
+        hunk: first["diffHunk"] as? String ?? "",
+        notes: notes.map { .init(id: $0["id"] as? String ?? UUID().uuidString, author: login($0), body: $0["body"] as? String ?? "", at: date($0["createdAt"])) }))
+    }
+    for r in nodes(pr, "reviews") {
+      guard let at = r["submittedAt"] as? String else { continue }  // not sent yet
+      let id = r["id"] as? String ?? at
+      let mine = threads[id] ?? []
+      let body = r["body"] as? String ?? ""
+      let state = r["state"] as? String ?? "COMMENTED"
+      // A review with no words, no verdict and no place in the code only carries replies. Leave it out.
+      if body.isEmpty, mine.isEmpty, state == "COMMENTED" { continue }
+      events.append(.init(id: id, review: true, author: login(r), state: state, body: body, at: date(at), key: at, threads: mine))
+    }
+    events.sort { $0.at < $1.at }
+
+    let commits = nodes(pr, "commits").compactMap { n -> PRDetail.Commit? in
+      guard let c = n["commit"] as? [String: Any], let oid = c["oid"] as? String else { return nil }
+      let a = c["author"] as? [String: Any]
+      return .init(id: oid, message: c["messageHeadline"] as? String ?? "",
+                   author: (a?["user"] as? [String: Any])?["login"] as? String ?? a?["name"] as? String ?? "",
+                   at: date(c["committedDate"]), state: (c["statusCheckRollup"] as? [String: Any])?["state"] as? String ?? "")
+    }
+    let rollup = ((nodes(pr, "last").first?["commit"] as? [String: Any])?["statusCheckRollup"] as? [String: Any]) ?? [:]
+    var checks = nodes(rollup, "contexts").enumerated().map { i, c -> PRDetail.Check in
+      if c["__typename"] as? String == "CheckRun" {
+        let a = (c["startedAt"] as? String).flatMap(iso.date(from:)), b = (c["completedAt"] as? String).flatMap(iso.date(from:))
+        return .init(id: "\(i)", name: c["name"] as? String ?? "check", state: (c["conclusion"] as? String) ?? (c["status"] as? String) ?? "PENDING",
+                     url: c["detailsUrl"] as? String ?? "", seconds: a.flatMap { a in b.map { Int($0.timeIntervalSince(a)) } })
+      }
+      return .init(id: "\(i)", name: c["context"] as? String ?? "status", state: c["state"] as? String ?? "PENDING", url: c["targetUrl"] as? String ?? "", seconds: nil)
+    }
+    checks.sort { ($0.rank, $0.name) < ($1.rank, $1.name) }
+    let d = await change
+    return PRDetail(
+      number: n, nodeId: pr["id"] as? String ?? "", title: pr["title"] as? String ?? "", url: pr["url"] as? String ?? "",
+      state: pr["state"] as? String ?? "OPEN", isDraft: pr["isDraft"] as? Bool ?? false, body: pr["body"] as? String ?? "",
+      author: login(pr), createdAt: date(pr["createdAt"]), stamp: stamp,
+      additions: pr["additions"] as? Int ?? 0, deletions: pr["deletions"] as? Int ?? 0, changedFiles: pr["changedFiles"] as? Int ?? 0,
+      head: pr["headRefName"] as? String ?? "", base: pr["baseRefName"] as? String ?? "",
+      commitCount: (pr["commits"] as? [String: Any])?["totalCount"] as? Int ?? commits.count,
+      commits: commits, checks: checks, events: events, diff: d.text, diffNote: d.note, fetched: Date())
+  }
+}
+
+extension PRStore {
+  private static let detailDir: URL = {
+    let u = Config.supportDir.appendingPathComponent("details")
+    try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+    return u
+  }()
+  private func detailFile(_ id: Int) -> URL { Self.detailDir.appendingPathComponent("\(Config.repo.replacingOccurrences(of: "/", with: "_"))-\(id).json") }
+
+  /// Shows a pull request in the window. Whatever is in hand is shown at once; a fresh copy follows if the one shown is old.
+  func open(_ id: Int, focus: String? = nil, tab: DetailTab = .talk) {
+    if selfTestLog != nil { selfTestLog!.append("opened #\(id)") }
+    opened = Opened(id: id, focus: focus, tab: tab)
+    seen(id)
+    if demo { if details[id] == nil { loadDemoDetail(id) }; return }
+    if let d = details[id], Date().timeIntervalSince(d.fetched) < 20 { return }
+    warm(id, stamp: prs.first { $0.id == id }?.stamp ?? "", first: true, force: true)
+  }
+
+  /// Makes sure this pull request is ready to open: from disk if the saved copy is current, from GitHub if not.
+  func warm(_ id: Int, stamp: String, first: Bool = false, force: Bool = false) {
+    if demo || detailBusy.contains(id) { return }
+    if !force, let d = details[id], d.stamp == stamp || stamp.isEmpty { return }
+    detailBusy.insert(id)
+    if first { detailWaiting.insert((id, stamp, force), at: 0) } else { detailWaiting.append((id, stamp, force)) }
+    pump(urgent: first)
+  }
+
+  private func pump(urgent: Bool = false) {
+    // Three at a time in the background. A pull request the user just opened never waits in line.
+    while !detailWaiting.isEmpty, detailRunning < 3 || urgent {
+      let (id, stamp, force) = detailWaiting.removeFirst()
+      detailRunning += 1
+      let file = detailFile(id), repo = Config.repo, has = details[id] != nil
+      Task.detached(priority: urgent ? .userInitiated : .utility) { [weak self] in
+        // The saved copy first: it is on screen in a few milliseconds, even when GitHub is slow.
+        var saved: PRDetail?
+        if !has, let data = try? Data(contentsOf: file), let d = try? JSONDecoder().decode(PRDetail.self, from: data) {
+          saved = d
+          let p = Parsed.make(d)
+          await self?.take(id, d, p)
+        }
+        if force || has || saved == nil || saved?.stamp != stamp {
+          if let d = await GitHub.detail(repo, id, stamp: stamp) {
+            let p = Parsed.make(d)
+            if let data = try? JSONEncoder().encode(d) { try? data.write(to: file, options: .atomic) }
+            await self?.take(id, d, p)
+          }
+        }
+        await self?.done(id)
+      }
+      if urgent { break }
+    }
+  }
+
+  private func take(_ id: Int, _ d: PRDetail, _ p: Parsed) {
+    parsed[id] = p
+    details[id] = d
+    // The description's pictures too, so they are there when the page opens.
+    for b in p.body.prefix(60) { if case .image(let u) = b.kind { Pictures.shared.want(u, show: false) } }
+  }
+
+  private func done(_ id: Int) {
+    detailRunning -= 1
+    detailBusy.remove(id)
+    pump()
+  }
+
+  /// After the list is read: get every changed pull request ready, and forget the ones that are gone.
+  func warmAll() {
+    for p in prs { warm(p.id, stamp: p.stamp) }
+    let keep = Set(prs.map(\.id)).union(closed.map(\.id)).union(opened.map { [$0.id] } ?? [])
+    for id in details.keys where !keep.contains(id) { details[id] = nil; parsed[id] = nil }
+  }
+
+  /// Posts a comment on the pull request, then reads it again.
+  func comment(_ id: Int, _ text: String) async -> Bool {
+    guard let node = details[id]?.nodeId, !node.isEmpty else { return false }
+    let r = await GitHub.graphql("mutation($id:ID!,$body:String!){addComment(input:{subjectId:$id,body:$body}){clientMutationId}}", ["id": node, "body": text])
+    guard r?["addComment"] != nil else { flash("The comment was not posted"); return false }
+    warm(id, stamp: details[id]?.stamp ?? "", first: true, force: true)
+    return true
+  }
+}
+
+extension PR {
+  /// Changes whenever something on the pull request does. A saved copy with the same stamp is still good.
+  var stamp: String { updatedAt + headOid + failedChecks }
+}
