@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stacked pull requests on Mac, merged in one click: Perch</title>
+<meta name="description" content="Perch shows stacked pull requests in the order they land and merges a whole approved stack in one click, so the rest of the stack keeps its approvals.">
+<link rel="canonical" href="https://galshichrur.github.io/perch/stacked-pull-requests/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Perch">
+<meta property="og:title" content="Stacked pull requests on Mac, merged in one click: Perch">
+<meta property="og:description" content="Perch shows stacked pull requests in the order they land and merges a whole approved stack in one click, so the rest of the stack keeps its approvals.">
+<meta property="og:url" content="https://galshichrur.github.io/perch/stacked-pull-requests/">
+<meta property="og:image" content="https://galshichrur.github.io/perch/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../favicon.png">
+<link rel="preload" href="../fonts/OpenRunde-Semibold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://galshichrur.github.io/perch/stacked-pull-requests/","url":"https://galshichrur.github.io/perch/stacked-pull-requests/","name":"Stacked pull requests on Mac, merged in one click: Perch","description":"Perch shows stacked pull requests in the order they land and merges a whole approved stack in one click, so the rest of the stack keeps its approvals.","isPartOf":{"@id":"https://galshichrur.github.io/perch/#site"},"about":{"@id":"https://galshichrur.github.io/perch/#app"},"dateModified":"2026-11-29"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Perch","item":"https://galshichrur.github.io/perch/"},{"@type":"ListItem","position":2,"name":"Stacked pull requests, in order, merged in one click","item":"https://galshichrur.github.io/perch/stacked-pull-requests/"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How does Perch know which pull requests are a stack?","acceptedAnswer":{"@type":"Answer","text":"From the branches. A pull request whose base is the branch of another open pull request is stacked on it. Perch also reads GitHub's own stack numbers."}},{"@type":"Question","name":"Does Perch rebase or change my branches?","acceptedAnswer":{"@type":"Answer","text":"No. The merge is done by GitHub's stack tool. Perch only settles a clash in your changelog file when you merge, if you named one in Settings."}},{"@type":"Question","name":"What merge method does it use?","acceptedAnswer":{"@type":"Answer","text":"Squash and merge."}}]}]}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../"><img src="../img/icon-128.png" width="24" height="24" alt="">Perch</a>
+  <nav><a href="../github-menu-bar-app/">Menu bar</a><a href="../code-review/">Review</a><a href="../stacked-pull-requests/">Stacks</a><a href="../dev-servers/">Dev servers</a><a href="../alternatives/">Compare</a></nav>
+  <a class="btn" href="../install/">Install</a>
+</header>
+<main>
+<article>
+  <div class="head"><span class="tok">in order</span><h1>Stacked pull requests, in order, merged in one click</h1><p class="lead">A stack is a chain of small pull requests, each built on the one before. Perch shows the chain as one card and merges all of it together.</p></div>
+  <div class="prose">
+<figure><img src="../img/stack.webp" width="1321" height="522" alt="A stack of four pull requests in Perch, numbered in the order they land, with review dots on each row" loading="lazy"></figure>
+<h2 id="what-a-stack-of-pull-requests-is">What a stack of pull requests is</h2>
+<p>Stacked pull requests split one large change into several small ones. The first targets <code>main</code>. The second targets the branch of the first, and so on. Each one is small enough to review well, and they land in order, from the base up.</p>
+<h2 id="how-perch-shows-a-stack">How Perch shows a stack</h2>
+<ul><li>One card per stack, with a name and a color of its own</li><li>Rows numbered in the order they land: 1 goes in first</li><li>A line down the side that ties the rows together</li><li>The state of every pull request as a dot, and its reviews next to it</li><li>On a pull request's page, a strip with its place in the stack and one click to its neighbors</li></ul>
+<p>Loose pull requests that are about the same thing are put in a group with a name, so related work stays together even without a stack.</p>
+<h2 id="why-perch-merges-the-whole-stack-at-once">Why Perch merges the whole stack at once</h2>
+<p>Merging only the first pull request of a stack has a cost. GitHub then moves the rest onto the new <code>main</code> and pushes them again. On a repository that dismisses approvals after a push, <b>every remaining pull request loses its approval</b> and needs a new review.</p>
+<p>So Perch waits. When every pull request in the stack is approved, the card shows one button: <b>Merge all</b>. One click squashes and merges the stack from the base up, all of it or none of it. If only part of the stack is approved, merging that part sits in a menu with a warning, not on a button.</p>
+<h2 id="what-it-uses">What it uses</h2>
+<p>Perch merges stacks with GitHub's own stack tool, the <code>gh stack</code> extension for the GitHub CLI. Install it once:</p>
+<pre><code>gh extension install github/gh-stack</code></pre>
+<p>Without the extension Perch still shows stacks in order. It merges pull requests one at a time and tells you when that would cost approvals.</p>
+  <h2 id="questions">Questions</h2>
+  <div class="faq"><details><summary>How does Perch know which pull requests are a stack?</summary><p>From the branches. A pull request whose base is the branch of another open pull request is stacked on it. Perch also reads GitHub's own stack numbers.</p></details><details><summary>Does Perch rebase or change my branches?</summary><p>No. The merge is done by GitHub's stack tool. Perch only settles a clash in your changelog file when you merge, if you named one in Settings.</p></details><details><summary>What merge method does it use?</summary><p>Squash and merge.</p></details></div>
+  </div>
+</article>
+<section class="more"><h2>Keep reading</h2><div class="cards"><a class="card" href="../code-review/"><b>Review pull requests without opening GitHub</b><span>Perch lists every pull request that waits for your review, tells you when it is your turn, and lets you approve or request changes without the browser.</span></a><a class="card" href="../github-menu-bar-app/"><b>GitHub pull requests in your Mac menu bar</b><span>Perch puts your GitHub pull requests in the Mac menu bar. Three dots show what is approved, waiting or blocked. Free and open source, macOS 14 or later.</span></a><a class="card" href="../dev-servers/"><b>Every dev server on your Mac, in one place</b><span>Perch finds every local dev server on your Mac, shows its project, branch and port, and starts or stops it in one click. Free and open source.</span></a></div></section>
+<section class="get">
+  <h2>Get Perch</h2>
+  <p>Free and open source. macOS 14 or later.</p>
+  <pre><code>curl -fsSL https://galshichrur.github.io/perch/install.sh | sh</code></pre>
+  <p class="fine">Paste it in Terminal and Perch opens. Version 1.4.1. <a href="../install/">Other ways to install</a></p>
+</section>
+</main>
+<footer>
+  <div><a class="brand" href="../"><img src="../img/icon-128.png" width="24" height="24" alt="">Perch</a><p>A free, open source app for Mac. Made by <a href="https://github.com/galshichrur">galshichrur</a>.</p></div>
+  <div><h3>Guides</h3><ul><li><a href="../github-menu-bar-app/">Menu bar app</a></li><li><a href="../code-review/">Code review</a></li><li><a href="../stacked-pull-requests/">Stacked PRs</a></li><li><a href="../dev-servers/">Dev servers</a></li><li><a href="../ai/">AI tools</a></li><li><a href="../install/">Install</a></li><li><a href="../alternatives/">Alternatives</a></li><li><a href="../changelog/">Changelog</a></li></ul></div>
+  <div><h3>Open source</h3><ul><li><a href="https://github.com/galshichrur/perch">Source on GitHub</a></li><li><a href="https://github.com/galshichrur/perch/releases">Releases</a></li><li><a href="https://github.com/galshichrur/perch/issues">Report a bug</a></li><li><a href="https://github.com/galshichrur/perch/blob/main/LICENSE">MIT license</a></li></ul></div>
+</footer>
+</body>
+</html>

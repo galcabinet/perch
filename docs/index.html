@@ -3,13 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Perch: your pull requests in one small Mac window</title>
-<meta name="description" content="Perch is a free, open source Mac app. Every pull request you opened is one dot: green, amber or red. Read the whole PR, merge it and run your dev servers without opening GitHub.">
-<meta property="og:title" content="Perch: keep your PRs for the gym">
-<meta property="og:description" content="Every pull request you opened, in one small Mac window. Free and open source.">
-<meta property="og:image" content="https://galshichrur.github.io/perch/share.jpg">
+<title>Perch: GitHub pull requests in your Mac menu bar</title>
+<meta name="description" content="Perch is a free, open source Mac menu bar app for GitHub pull requests. See who approved, review and merge PRs, and run your dev servers without the browser.">
+<link rel="canonical" href="https://galshichrur.github.io/perch/">
+<meta name="robots" content="index, follow, max-image-preview:large, max-video-preview:-1">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Perch">
+<meta property="og:title" content="Perch: keep your PRs for the gym">
+<meta property="og:description" content="Your GitHub pull requests in one small Mac window. Free and open source.">
+<meta property="og:url" content="https://galshichrur.github.io/perch/">
+<meta property="og:image" content="https://galshichrur.github.io/perch/share.jpg">
+<meta property="og:image:alt" content="The Perch window with pull requests as colored dots">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Perch: keep your PRs for the gym">
+<meta name="twitter:description" content="Your GitHub pull requests in one small Mac window. Free and open source.">
+<meta name="twitter:image" content="https://galshichrur.github.io/perch/share.jpg">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://galshichrur.github.io/perch/#site","url":"https://galshichrur.github.io/perch/","name":"Perch","description":"Perch is a free, open source Mac menu bar app for GitHub pull requests. See who approved, review and merge PRs, and run your dev servers without the browser.","inLanguage":"en"},{"@type":"SoftwareApplication","@id":"https://galshichrur.github.io/perch/#app","name":"Perch","applicationCategory":"DeveloperApplication","operatingSystem":"macOS 14 or later","softwareVersion":"1.4.1","url":"https://galshichrur.github.io/perch/","downloadUrl":"https://github.com/galshichrur/perch/releases/latest/download/Perch.zip","description":"A free, open source Mac menu bar app for GitHub pull requests. See who approved, review and merge pull requests, and run your local dev servers without the browser.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","isAccessibleForFree":true,"image":"https://galshichrur.github.io/perch/share.jpg","screenshot":"https://galshichrur.github.io/perch/img/app.webp","codeRepository":"https://github.com/galshichrur/perch","author":{"@type":"Person","name":"galshichrur","url":"https://github.com/galshichrur"}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is it really free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Perch is free and open source under the MIT license."}},{"@type":"Question","name":"Which Macs does it run on?","acceptedAnswer":{"@type":"Answer","text":"macOS 14 or later, on Apple silicon and Intel."}},{"@type":"Question","name":"What does it need?","acceptedAnswer":{"@type":"Answer","text":"The GitHub CLI, signed in. The first start checks for it, helps you install it and signs you in."}},{"@type":"Question","name":"Can I review other people's pull requests?","acceptedAnswer":{"@type":"Answer","text":"Yes. The To review side lists every pull request that waits for your review, and you can approve or request changes in the app."}},{"@type":"Question","name":"Do I need an AI tool?","acceptedAnswer":{"@type":"Answer","text":"No. If Claude Code, Codex or Gemini is on your Mac, Perch uses it to read each review and to give stacks and pull requests short names. Without one, Perch uses GitHub's own review state and your pull request titles."}},{"@type":"Question","name":"Does it work with GitHub Enterprise?","acceptedAnswer":{"@type":"Answer","text":"Not yet. Perch works with github.com."}}]}]}</script>
 <link rel="icon" href="favicon.png">
 <link rel="preload" href="fonts/OpenRunde-Semibold.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -329,7 +338,7 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
           <div>
             <div class="ico"><svg class="i"><use href="#i-stack"/></svg></div><h3>Stacks in order. Groups by topic.</h3>
             <p>Stacked PRs show in the order they land. Loose PRs that belong together get a name and a color of their own.</p>
-            <p><b>Every review is a dot on the row, oldest first,</b> so you see the whole back and forth without reading a thread.</p>
+            <p><b>Every review is a dot on the row, oldest first,</b> so you see the whole back and forth without reading a thread. <a href="stacked-pull-requests/" style="text-decoration:underline;text-underline-offset:.2em">How stacks merge in one click</a>.</p>
           </div>
           <div class="shot"><img loading="lazy" src="img/stack.webp" width="1321" height="522" alt="A stack of four pull requests in order, each with its review dots and a Merge button on the approved one"></div>
         </div>
@@ -393,7 +402,7 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
               <li class="wait"><b>Waiting on author.</b> You answered. They have not moved.</li>
               <li><b>Approved by you.</b> Done, until it merges.</li>
             </ul>
-            <p style="margin-top:1.25rem">The dots on a row are your own reviews of it, oldest first.</p>
+            <p style="margin-top:1.25rem">The dots on a row are your own reviews of it, oldest first. <a href="code-review/" style="text-decoration:underline;text-underline-offset:.2em">More on reviewing in Perch</a>.</p>
           </div>
           <div class="shot"><img loading="lazy" src="img/reviewer.webp" width="1324" height="1034" alt="The To review side: a stack of three pull requests by one author, a group of two and two on their own, each with its author, size and a Review button where it is your turn"></div>
         </div>
@@ -510,7 +519,8 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
       <details><summary>Which Macs does it run on?</summary><p>macOS 14 or later, on Apple silicon and Intel. The glass look needs macOS 26. Older systems get the same app with plain panels.</p></details>
       <details><summary>What does it need?</summary><p>The GitHub CLI, signed in. The welcome checks for it, helps you install it and signs you in.</p></details>
       <details><summary>Does it work with T3 Code?</summary><p>Yes. If T3 Code is on your Mac, each pull request shows a button that opens the chat that made it. Perch reads T3 Code's records on your Mac and changes nothing. Without T3 Code, Perch works the same and the button is not shown.</p></details>
-      <details><summary>Do I need Claude?</summary><p>No. If Claude Code is on your Mac, Perch uses it to read each review and tell amber from red, and to give stacks and PRs short names. Without it, Perch uses GitHub's own review state and your PR titles.</p></details>
+      <details><summary>Can I review other people's pull requests?</summary><p>Yes. The To review side lists every pull request that waits for your review, and you can approve or request changes in the app. <a href="code-review/">How reviewing works</a>.</p></details>
+      <details><summary>Do I need an AI tool?</summary><p>No. If Claude Code, Codex or Gemini is on your Mac, Perch uses it to read each review and to give stacks and pull requests short names. Without one, Perch uses GitHub's own review state and your pull request titles. <a href="ai/">What the AI does</a>.</p></details>
       <details><summary>macOS says "Apple could not verify Perch". What now?</summary><p>That happens to a copy downloaded in the browser, because Perch is signed but not yet notarized by Apple. Click Done, then open System Settings, Privacy &amp; Security, scroll down and click Open Anyway. Or skip the warning: install with the Terminal command on this page.</p></details>
       <details><summary>How does it update?</summary><p>By itself. Perch checks for a new release, verifies it has the same signature, and swaps itself in while its window is out of sight.</p></details>
       <details><summary>Does it work with GitHub Enterprise?</summary><p>Not yet. Perch works with github.com.</p></details>
@@ -533,7 +543,7 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
     <div class="cols">
       <div><h5>Perch</h5><ul><li><a href="#start"><svg class="i"><use href="#i-term"/></svg>Install from Terminal</a></li><li><a href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip"><svg class="i"><use href="#i-apple"/></svg>Download the zip</a></li><li><a href="https://github.com/galshichrur/perch/releases">Release notes</a></li></ul></div>
       <div><h5>Open source</h5><ul><li><a href="https://github.com/galshichrur/perch"><svg class="i"><use href="#i-github"/></svg>Source on GitHub</a></li><li><a href="https://github.com/galshichrur/perch/issues">Report a bug</a></li><li><a href="https://github.com/galshichrur/perch/blob/main/LICENSE">MIT license</a></li></ul></div>
-      <div><h5>This page</h5><ul><li><a href="#dots">Dots</a></li><li><a href="#read">Read a PR</a></li><li><a href="#runs">Local runs</a></li><li><a href="#faq">Questions</a></li></ul></div>
+      <div><h5>Guides</h5><ul><li><a href="github-menu-bar-app/">GitHub menu bar app</a></li><li><a href="code-review/">Review pull requests</a></li><li><a href="stacked-pull-requests/">Stacked pull requests</a></li><li><a href="dev-servers/">Local dev servers</a></li><li><a href="ai/">Claude Code, Codex, Gemini</a></li><li><a href="alternatives/">Compare Mac apps</a></li><li><a href="install/">Install guide</a></li><li><a href="changelog/">Changelog</a></li></ul></div>
     </div>
   </footer>
 </div>

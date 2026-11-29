@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review GitHub pull requests on your Mac: Perch</title>
+<meta name="description" content="Perch lists every pull request that waits for your review, tells you when it is your turn, and lets you approve or request changes without the browser.">
+<link rel="canonical" href="https://galshichrur.github.io/perch/code-review/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Perch">
+<meta property="og:title" content="Review GitHub pull requests on your Mac: Perch">
+<meta property="og:description" content="Perch lists every pull request that waits for your review, tells you when it is your turn, and lets you approve or request changes without the browser.">
+<meta property="og:url" content="https://galshichrur.github.io/perch/code-review/">
+<meta property="og:image" content="https://galshichrur.github.io/perch/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../favicon.png">
+<link rel="preload" href="../fonts/OpenRunde-Semibold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://galshichrur.github.io/perch/code-review/","url":"https://galshichrur.github.io/perch/code-review/","name":"Review GitHub pull requests on your Mac: Perch","description":"Perch lists every pull request that waits for your review, tells you when it is your turn, and lets you approve or request changes without the browser.","isPartOf":{"@id":"https://galshichrur.github.io/perch/#site"},"about":{"@id":"https://galshichrur.github.io/perch/#app"},"dateModified":"2026-11-29"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Perch","item":"https://galshichrur.github.io/perch/"},{"@type":"ListItem","position":2,"name":"Review pull requests without opening GitHub","item":"https://galshichrur.github.io/perch/code-review/"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Can I leave a comment on one line of the diff?","acceptedAnswer":{"@type":"Answer","text":"Not yet. Today Perch sends a review with one message for the whole pull request. Comments that others left on a line are shown under that line."}},{"@type":"Question","name":"Which pull requests does Perch list for review?","acceptedAnswer":{"@type":"Answer","text":"Open pull requests in your repository that ask for your review, directly or through a team, and the ones you already reviewed."}},{"@type":"Question","name":"Does the AI review the code for me?","acceptedAnswer":{"@type":"Answer","text":"No. The AI only names groups and writes one short line per pull request. The review is yours."}}]}]}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../"><img src="../img/icon-128.png" width="24" height="24" alt="">Perch</a>
+  <nav><a href="../github-menu-bar-app/">Menu bar</a><a href="../code-review/">Review</a><a href="../stacked-pull-requests/">Stacks</a><a href="../dev-servers/">Dev servers</a><a href="../alternatives/">Compare</a></nav>
+  <a class="btn" href="../install/">Install</a>
+</header>
+<main>
+<article>
+  <div class="head"><span class="tok">spotting</span><h1>Review pull requests without opening GitHub</h1><p class="lead">Perch has a side for reviewers. It lists the pull requests of other people that wait for you, and you read, comment and approve in the same window.</p></div>
+  <div class="prose">
+<figure><img src="../img/reviewer.webp" width="1324" height="1034" alt="The To review side of Perch: a stack of three pull requests by one author, a group of two and two on their own, each with its author, size and a Review button where it is your turn" loading="lazy"></figure>
+<h2 id="whose-turn-it-is">Whose turn it is</h2>
+<p>A review queue goes wrong when you cannot tell what is waiting on you. Perch gives every pull request one of four states:</p>
+<div class="tbl"><table><thead><tr><th>State</th><th>What it means</th></tr></thead><tbody><tr><td>New</td><td>You were asked for a review and have not looked yet.</td></tr><tr><td>Back to you</td><td>You reviewed it, and the author changed it or asked again.</td></tr><tr><td>Waiting on author</td><td>You reviewed it and the author has not moved.</td></tr><tr><td>Approved by you</td><td>You said yes. It stays in the list until it merges.</td></tr></tbody></table></div>
+<p>The switch above the list shows how many are yours to look at right now. Requests made to a team you belong to count as well.</p>
+<h2 id="know-what-a-pull-request-is-before-you-open-it">Know what a pull request is before you open it</h2>
+<ul><li>The real title, who wrote it, and how many lines it adds and removes</li><li>One short line on what it does, written by the AI tool on your Mac from the description</li><li>Stacks stay in the order they land, so you review from the base up</li><li>Your own earlier reviews as dots: green for a yes, red when you asked for changes</li></ul>
+<h2 id="review-in-the-app">Review in the app</h2>
+<p>Click a row and the whole pull request opens in Perch: the description with its pictures and tables, every comment under the code it is about, the checks, the commits and the full diff. Perch reads the pages ahead of time, so they open at once.</p>
+<figure><img src="../img/reviewer-send.webp" width="1324" height="230" alt="The comment box of a pull request in Perch with three buttons: Request changes, Approve and Comment" loading="lazy"></figure>
+<p>Write what you think, then press <b>Approve</b>, <b>Request changes</b> or <b>Comment</b>. Any file opens in VS Code, Cursor, Zed or Xcode at the first changed line when you want to look closer.</p>
+<h2 id="hear-about-it-when-it-comes-back">Hear about it when it comes back</h2>
+<p>When a pull request becomes yours to look at, a small pill drops in under the menu bar, whatever app you are in. Click it and the pull request opens.</p>
+  <h2 id="questions">Questions</h2>
+  <div class="faq"><details><summary>Can I leave a comment on one line of the diff?</summary><p>Not yet. Today Perch sends a review with one message for the whole pull request. Comments that others left on a line are shown under that line.</p></details><details><summary>Which pull requests does Perch list for review?</summary><p>Open pull requests in your repository that ask for your review, directly or through a team, and the ones you already reviewed.</p></details><details><summary>Does the AI review the code for me?</summary><p>No. The AI only names groups and writes one short line per pull request. The review is yours.</p></details></div>
+  </div>
+</article>
+<section class="more"><h2>Keep reading</h2><div class="cards"><a class="card" href="../github-menu-bar-app/"><b>GitHub pull requests in your Mac menu bar</b><span>Perch puts your GitHub pull requests in the Mac menu bar. Three dots show what is approved, waiting or blocked. Free and open source, macOS 14 or later.</span></a><a class="card" href="../stacked-pull-requests/"><b>Stacked pull requests, in order, merged in one click</b><span>Perch shows stacked pull requests in the order they land and merges a whole approved stack in one click, so the rest of the stack keeps its approvals.</span></a><a class="card" href="../ai/"><b>Perch works with Claude Code, Codex and Gemini</b><span>Perch uses the AI tool already signed in on your Mac (Claude Code, Codex or Gemini) to name stacks, sum up each pull request and read reviews. No key needed.</span></a></div></section>
+<section class="get">
+  <h2>Get Perch</h2>
+  <p>Free and open source. macOS 14 or later.</p>
+  <pre><code>curl -fsSL https://galshichrur.github.io/perch/install.sh | sh</code></pre>
+  <p class="fine">Paste it in Terminal and Perch opens. Version 1.4.1. <a href="../install/">Other ways to install</a></p>
+</section>
+</main>
+<footer>
+  <div><a class="brand" href="../"><img src="../img/icon-128.png" width="24" height="24" alt="">Perch</a><p>A free, open source app for Mac. Made by <a href="https://github.com/galshichrur">galshichrur</a>.</p></div>
+  <div><h3>Guides</h3><ul><li><a href="../github-menu-bar-app/">Menu bar app</a></li><li><a href="../code-review/">Code review</a></li><li><a href="../stacked-pull-requests/">Stacked PRs</a></li><li><a href="../dev-servers/">Dev servers</a></li><li><a href="../ai/">AI tools</a></li><li><a href="../install/">Install</a></li><li><a href="../alternatives/">Alternatives</a></li><li><a href="../changelog/">Changelog</a></li></ul></div>
+  <div><h3>Open source</h3><ul><li><a href="https://github.com/galshichrur/perch">Source on GitHub</a></li><li><a href="https://github.com/galshichrur/perch/releases">Releases</a></li><li><a href="https://github.com/galshichrur/perch/issues">Report a bug</a></li><li><a href="https://github.com/galshichrur/perch/blob/main/LICENSE">MIT license</a></li></ul></div>
+</footer>
+</body>
+</html>

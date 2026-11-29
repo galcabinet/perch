@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install Perch on Mac, and fix &quot;Apple could not verify&quot;</title>
+<meta name="description" content="Install Perch with one Terminal command. If macOS says &quot;Apple could not verify Perch&quot;, here is the fix: Open Anyway in Privacy &amp; Security.">
+<link rel="canonical" href="https://galshichrur.github.io/perch/install/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Perch">
+<meta property="og:title" content="Install Perch on Mac, and fix &quot;Apple could not verify&quot;">
+<meta property="og:description" content="Install Perch with one Terminal command. If macOS says &quot;Apple could not verify Perch&quot;, here is the fix: Open Anyway in Privacy &amp; Security.">
+<meta property="og:url" content="https://galshichrur.github.io/perch/install/">
+<meta property="og:image" content="https://galshichrur.github.io/perch/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../favicon.png">
+<link rel="preload" href="../fonts/OpenRunde-Semibold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://galshichrur.github.io/perch/install/","url":"https://galshichrur.github.io/perch/install/","name":"Install Perch on Mac, and fix \"Apple could not verify\"","description":"Install Perch with one Terminal command. If macOS says \"Apple could not verify Perch\", here is the fix: Open Anyway in Privacy & Security.","isPartOf":{"@id":"https://galshichrur.github.io/perch/#site"},"about":{"@id":"https://galshichrur.github.io/perch/#app"},"dateModified":"2026-11-29"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Perch","item":"https://galshichrur.github.io/perch/"},{"@type":"ListItem","position":2,"name":"Install Perch on your Mac","item":"https://galshichrur.github.io/perch/install/"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is the install command safe?","acceptedAnswer":{"@type":"Answer","text":"It is a short script you can read first at galshichrur.github.io/perch/install.sh. It downloads the release from GitHub and copies the app to Applications."}},{"@type":"Question","name":"Does Perch open at login?","acceptedAnswer":{"@type":"Answer","text":"You choose. There is a switch in Settings."}},{"@type":"Question","name":"Can I build it myself?","acceptedAnswer":{"@type":"Answer","text":"Yes. The source is on GitHub and builds with the Swift tools that come with Xcode's Command Line Tools."}}]}]}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../"><img src="../img/icon-128.png" width="24" height="24" alt="">Perch</a>
+  <nav><a href="../github-menu-bar-app/">Menu bar</a><a href="../code-review/">Review</a><a href="../stacked-pull-requests/">Stacks</a><a href="../dev-servers/">Dev servers</a><a href="../alternatives/">Compare</a></nav>
+  <a class="btn" href="../install/">Install</a>
+</header>
+<main>
+<article>
+  <div class="head"><span class="tok">warm-up</span><h1>Install Perch on your Mac</h1><p class="lead">One command in Terminal installs Perch and opens it. The first start then walks you through the rest in about a minute.</p></div>
+  <div class="prose">
+<h2 id="install-from-terminal">Install from Terminal</h2>
+<p>Open Terminal, paste this line and press Return:</p>
+<pre><code>curl -fsSL https://galshichrur.github.io/perch/install.sh | sh</code></pre>
+<p>It downloads the latest release, puts Perch in your Applications folder and opens it. This is the way to use, because a copy installed like this is not stopped by macOS.</p>
+<h2 id="first-start">First start</h2>
+<ol><li><b>Connect GitHub.</b> Perch looks for the GitHub CLI, helps you install it if it is missing, and signs you in with a code in the browser.</li><li><b>Pick your repository.</b> Perch lists the repositories where you have open pull requests.</li><li><b>Pick your AI tool.</b> Claude Code, Codex or Gemini, if one is on your Mac. You can skip this.</li><li><b>Done.</b> Three dots appear in the menu bar.</li></ol>
+<h2 id="macos-says-apple-could-not-verify-perch">macOS says "Apple could not verify Perch"</h2>
+<p>You see this when you download the zip in a browser. Perch is signed, but it is not yet notarized by Apple, so macOS stops a downloaded copy the first time. To open it:</p>
+<ol><li>Click <b>Done</b> on the message.</li><li>Open <b>System Settings</b> and go to <b>Privacy &amp; Security</b>.</li><li>Scroll down. Next to the line about Perch, click <b>Open Anyway</b>.</li><li>Confirm with your password or Touch ID.</li></ol>
+<p>You do this once. Or skip it: remove the copy and install with the Terminal command above.</p>
+<h2 id="download-the-zip">Download the zip</h2>
+<p>If you prefer a file: <a href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip">download Perch.zip</a>, open it and drag Perch to Applications.</p>
+<h2 id="what-perch-needs">What Perch needs</h2>
+<ul><li>macOS 14 or later. The glass look needs macOS 26. Older systems get the same app with plain panels.</li><li>An Apple silicon or Intel Mac</li><li>The GitHub CLI, signed in to github.com</li></ul>
+<h2 id="updates-and-removal">Updates and removal</h2>
+<p>Perch updates itself. It checks for a new release, verifies that it has the same signature, and swaps itself in while its window is out of sight. Settings shows your version and the last check.</p>
+<p>To remove Perch, quit it from the menu bar dots and drag it from Applications to the Trash.</p>
+  <h2 id="questions">Questions</h2>
+  <div class="faq"><details><summary>Is the install command safe?</summary><p>It is a short script you can read first at <a href="https://galshichrur.github.io/perch/install.sh">galshichrur.github.io/perch/install.sh</a>. It downloads the release from GitHub and copies the app to Applications.</p></details><details><summary>Does Perch open at login?</summary><p>You choose. There is a switch in Settings.</p></details><details><summary>Can I build it myself?</summary><p>Yes. The source is on <a href="https://github.com/galshichrur/perch">GitHub</a> and builds with the Swift tools that come with Xcode's Command Line Tools.</p></details></div>
+  </div>
+</article>
+<section class="more"><h2>Keep reading</h2><div class="cards"><a class="card" href="../github-menu-bar-app/"><b>GitHub pull requests in your Mac menu bar</b><span>Perch puts your GitHub pull requests in the Mac menu bar. Three dots show what is approved, waiting or blocked. Free and open source, macOS 14 or later.</span></a><a class="card" href="../ai/"><b>Perch works with Claude Code, Codex and Gemini</b><span>Perch uses the AI tool already signed in on your Mac (Claude Code, Codex or Gemini) to name stacks, sum up each pull request and read reviews. No key needed.</span></a><a class="card" href="../changelog/"><b>Changelog</b><span>Every release of Perch, newest first.</span></a></div></section>
+<section class="get">
+  <h2>Get Perch</h2>
+  <p>Free and open source. macOS 14 or later.</p>
+  <pre><code>curl -fsSL https://galshichrur.github.io/perch/install.sh | sh</code></pre>
+  <p class="fine">Paste it in Terminal and Perch opens. Version 1.4.1. <a href="../install/">Other ways to install</a></p>
+</section>
+</main>
+<footer>
+  <div><a class="brand" href="../"><img src="../img/icon-128.png" width="24" height="24" alt="">Perch</a><p>A free, open source app for Mac. Made by <a href="https://github.com/galshichrur">galshichrur</a>.</p></div>
+  <div><h3>Guides</h3><ul><li><a href="../github-menu-bar-app/">Menu bar app</a></li><li><a href="../code-review/">Code review</a></li><li><a href="../stacked-pull-requests/">Stacked PRs</a></li><li><a href="../dev-servers/">Dev servers</a></li><li><a href="../ai/">AI tools</a></li><li><a href="../install/">Install</a></li><li><a href="../alternatives/">Alternatives</a></li><li><a href="../changelog/">Changelog</a></li></ul></div>
+  <div><h3>Open source</h3><ul><li><a href="https://github.com/galshichrur/perch">Source on GitHub</a></li><li><a href="https://github.com/galshichrur/perch/releases">Releases</a></li><li><a href="https://github.com/galshichrur/perch/issues">Report a bug</a></li><li><a href="https://github.com/galshichrur/perch/blob/main/LICENSE">MIT license</a></li></ul></div>
+</footer>
+</body>
+</html>

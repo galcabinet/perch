@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A GitHub menu bar app for Mac: Perch</title>
+<meta name="description" content="Perch puts your GitHub pull requests in the Mac menu bar. Three dots show what is approved, waiting or blocked. Free and open source, macOS 14 or later.">
+<link rel="canonical" href="https://galshichrur.github.io/perch/github-menu-bar-app/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Perch">
+<meta property="og:title" content="A GitHub menu bar app for Mac: Perch">
+<meta property="og:description" content="Perch puts your GitHub pull requests in the Mac menu bar. Three dots show what is approved, waiting or blocked. Free and open source, macOS 14 or later.">
+<meta property="og:url" content="https://galshichrur.github.io/perch/github-menu-bar-app/">
+<meta property="og:image" content="https://galshichrur.github.io/perch/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../favicon.png">
+<link rel="preload" href="../fonts/OpenRunde-Semibold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://galshichrur.github.io/perch/github-menu-bar-app/","url":"https://galshichrur.github.io/perch/github-menu-bar-app/","name":"A GitHub menu bar app for Mac: Perch","description":"Perch puts your GitHub pull requests in the Mac menu bar. Three dots show what is approved, waiting or blocked. Free and open source, macOS 14 or later.","isPartOf":{"@id":"https://galshichrur.github.io/perch/#site"},"about":{"@id":"https://galshichrur.github.io/perch/#app"},"dateModified":"2026-11-29"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Perch","item":"https://galshichrur.github.io/perch/"},{"@type":"ListItem","position":2,"name":"GitHub pull requests in your Mac menu bar","item":"https://galshichrur.github.io/perch/github-menu-bar-app/"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is Perch free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Perch is free and open source under the MIT license."}},{"@type":"Question","name":"Does Perch send my code anywhere?","acceptedAnswer":{"@type":"Answer","text":"No. Perch talks to GitHub with your own sign-in, from your Mac. It has no server of its own."}},{"@type":"Question","name":"Can I use it for more than one repository?","acceptedAnswer":{"@type":"Answer","text":"Perch watches one repository at a time. You choose it in Settings and can change it at any time."}}]}]}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../"><img src="../img/icon-128.png" width="24" height="24" alt="">Perch</a>
+  <nav><a href="../github-menu-bar-app/">Menu bar</a><a href="../code-review/">Review</a><a href="../stacked-pull-requests/">Stacks</a><a href="../dev-servers/">Dev servers</a><a href="../alternatives/">Compare</a></nav>
+  <a class="btn" href="../install/">Install</a>
+</header>
+<main>
+<article>
+  <div class="head"><span class="tok">menu bar</span><h1>GitHub pull requests in your Mac menu bar</h1><p class="lead">Perch is a free, open source Mac app that lives in the menu bar. One click shows every pull request you opened and every one that waits for your review.</p></div>
+  <div class="prose">
+<figure><img src="../img/stack.webp" width="1321" height="522" alt="A stack of four pull requests in Perch, each with its review dots and a Merge button on the approved one" loading="lazy"></figure>
+<h2 id="what-you-see">What you see</h2>
+<p>Each pull request is one row with one dot. <b>Green means approved. Amber means only the reviewer's yes is missing. Red means the reviewer asked for a change.</b> Next to it are the reviews so far as smaller dots, oldest first, so the whole back and forth reads at a glance.</p>
+<ul><li>The real title of the pull request, with one short line under it on what it does</li><li>Stacked pull requests in the order they land, with a line that ties them together</li><li>Failed checks and merge conflicts, in words, on the row</li><li>A Merge button when a pull request is approved and ready</li></ul>
+<h2 id="how-it-stays-out-of-the-way">How it stays out of the way</h2>
+<ul><li>It has no Dock icon. Three small dots sit in the menu bar.</li><li>One click on the dots opens the window. One more click closes it.</li><li><b>Control-Option-P</b> opens it from any app.</li><li>A small pill drops in under the menu bar when a review arrives. An approval gets confetti.</li><li>It uses 0% CPU while idle.</li></ul>
+<h2 id="how-fast-it-knows">How fast it knows</h2>
+<p>Every 4 seconds Perch asks GitHub one small question: has the list changed? While nothing changed, GitHub answers with an empty reply that does not count against your rate limit. When something did change, Perch reads the list again. A new review shows within a few seconds.</p>
+<h2 id="links-open-in-perch">Links open in Perch</h2>
+<p>Click a pull request link in Slack, Mail or anywhere on your Mac, and it opens inside Perch instead of the browser. Every other link goes to your normal browser. You can turn this off in Settings.</p>
+<h2 id="what-it-needs">What it needs</h2>
+<ul><li>macOS 14 or later, on Apple silicon or Intel</li><li>The GitHub CLI, signed in. The first start checks for it and helps you install it.</li><li>A repository on github.com. GitHub Enterprise is not supported yet.</li></ul>
+  <h2 id="questions">Questions</h2>
+  <div class="faq"><details><summary>Is Perch free?</summary><p>Yes. Perch is free and open source under the MIT license.</p></details><details><summary>Does Perch send my code anywhere?</summary><p>No. Perch talks to GitHub with your own sign-in, from your Mac. It has no server of its own.</p></details><details><summary>Can I use it for more than one repository?</summary><p>Perch watches one repository at a time. You choose it in Settings and can change it at any time.</p></details></div>
+  </div>
+</article>
+<section class="more"><h2>Keep reading</h2><div class="cards"><a class="card" href="../code-review/"><b>Review pull requests without opening GitHub</b><span>Perch lists every pull request that waits for your review, tells you when it is your turn, and lets you approve or request changes without the browser.</span></a><a class="card" href="../stacked-pull-requests/"><b>Stacked pull requests, in order, merged in one click</b><span>Perch shows stacked pull requests in the order they land and merges a whole approved stack in one click, so the rest of the stack keeps its approvals.</span></a><a class="card" href="../alternatives/"><b>Mac menu bar apps for GitHub, compared</b><span>An honest look at four free Mac menu bar apps for GitHub: Perch, Gitify, Trailer and PullBar. What each one is for, and when to pick which.</span></a></div></section>
+<section class="get">
+  <h2>Get Perch</h2>
+  <p>Free and open source. macOS 14 or later.</p>
+  <pre><code>curl -fsSL https://galshichrur.github.io/perch/install.sh | sh</code></pre>
+  <p class="fine">Paste it in Terminal and Perch opens. Version 1.4.1. <a href="../install/">Other ways to install</a></p>
+</section>
+</main>
+<footer>
+  <div><a class="brand" href="../"><img src="../img/icon-128.png" width="24" height="24" alt="">Perch</a><p>A free, open source app for Mac. Made by <a href="https://github.com/galshichrur">galshichrur</a>.</p></div>
+  <div><h3>Guides</h3><ul><li><a href="../github-menu-bar-app/">Menu bar app</a></li><li><a href="../code-review/">Code review</a></li><li><a href="../stacked-pull-requests/">Stacked PRs</a></li><li><a href="../dev-servers/">Dev servers</a></li><li><a href="../ai/">AI tools</a></li><li><a href="../install/">Install</a></li><li><a href="../alternatives/">Alternatives</a></li><li><a href="../changelog/">Changelog</a></li></ul></div>
+  <div><h3>Open source</h3><ul><li><a href="https://github.com/galshichrur/perch">Source on GitHub</a></li><li><a href="https://github.com/galshichrur/perch/releases">Releases</a></li><li><a href="https://github.com/galshichrur/perch/issues">Report a bug</a></li><li><a href="https://github.com/galshichrur/perch/blob/main/LICENSE">MIT license</a></li></ul></div>
+</footer>
+</body>
+</html>

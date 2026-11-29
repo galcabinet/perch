@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pull requests with Claude Code, Codex or Gemini: Perch</title>
+<meta name="description" content="Perch uses the AI tool already signed in on your Mac (Claude Code, Codex or Gemini) to name stacks, sum up each pull request and read reviews. No key needed.">
+<link rel="canonical" href="https://galshichrur.github.io/perch/ai/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Perch">
+<meta property="og:title" content="Pull requests with Claude Code, Codex or Gemini: Perch">
+<meta property="og:description" content="Perch uses the AI tool already signed in on your Mac (Claude Code, Codex or Gemini) to name stacks, sum up each pull request and read reviews. No key needed.">
+<meta property="og:url" content="https://galshichrur.github.io/perch/ai/">
+<meta property="og:image" content="https://galshichrur.github.io/perch/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../favicon.png">
+<link rel="preload" href="../fonts/OpenRunde-Semibold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://galshichrur.github.io/perch/ai/","url":"https://galshichrur.github.io/perch/ai/","name":"Pull requests with Claude Code, Codex or Gemini: Perch","description":"Perch uses the AI tool already signed in on your Mac (Claude Code, Codex or Gemini) to name stacks, sum up each pull request and read reviews. No key needed.","isPartOf":{"@id":"https://galshichrur.github.io/perch/#site"},"about":{"@id":"https://galshichrur.github.io/perch/#app"},"dateModified":"2026-11-29"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Perch","item":"https://galshichrur.github.io/perch/"},{"@type":"ListItem","position":2,"name":"Perch works with Claude Code, Codex and Gemini","item":"https://galshichrur.github.io/perch/ai/"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Do I need to give Perch an API key?","acceptedAnswer":{"@type":"Answer","text":"No. Perch runs the tool you already use, with the sign-in that tool already has."}},{"@type":"Question","name":"What does Perch send to the AI?","acceptedAnswer":{"@type":"Answer","text":"The titles and the start of the descriptions of your open pull requests, and the text of a new review. It is sent by the AI tool on your Mac, under your own account with that tool."}},{"@type":"Question","name":"Which tool is used by default?","acceptedAnswer":{"@type":"Answer","text":"The first one Perch finds: Claude Code, then Codex, then Gemini."}}]}]}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../"><img src="../img/icon-128.png" width="24" height="24" alt="">Perch</a>
+  <nav><a href="../github-menu-bar-app/">Menu bar</a><a href="../code-review/">Review</a><a href="../stacked-pull-requests/">Stacks</a><a href="../dev-servers/">Dev servers</a><a href="../alternatives/">Compare</a></nav>
+  <a class="btn" href="../install/">Install</a>
+</header>
+<main>
+<article>
+  <div class="head"><span class="tok">your coach</span><h1>Perch works with Claude Code, Codex and Gemini</h1><p class="lead">Perch has no model of its own and never asks for a key. It asks the AI command line tool that is already signed in on your Mac.</p></div>
+  <div class="prose">
+<div class="tbl"><table><thead><tr><th>Tool</th><th>Made by</th><th>Command Perch runs</th></tr></thead><tbody><tr><td>Claude Code</td><td>Anthropic</td><td><code>claude</code></td></tr><tr><td>Codex</td><td>OpenAI</td><td><code>codex</code></td></tr><tr><td>Gemini</td><td>Google, through Antigravity</td><td><code>agy</code></td></tr></tbody></table></div>
+<p>Perch finds the tools on your Mac at first start. You pick one in Settings and can change it at any time. Each tool is asked for its fast model, so answers come back in seconds.</p>
+<h2 id="what-the-ai-does">What the AI does</h2>
+<ul><li><b>It names things.</b> Every stack and every group of related pull requests gets a name of one to three words.</li><li><b>It writes one line.</b> Under each real title, a few plain words on what the pull request does, taken from its description.</li><li><b>It reads the review.</b> It tells a review that asks for a change from one where only the yes is missing, and puts what is left to do on the row.</li></ul>
+<p>The three dots in the menu bar move while the AI is working, so you always know when Perch is using it.</p>
+<h2 id="what-the-ai-does-not-do">What the AI does not do</h2>
+<ul><li>It does not review your code.</li><li>It does not write comments or approve anything.</li><li>It does not change a pull request or a branch.</li></ul>
+<h2 id="without-an-ai-tool">Without an AI tool</h2>
+<p>Perch still works. The colors then follow GitHub's own review state: approved is green, changes requested is red. Rows keep their real titles, and stacks are still shown in order.</p>
+<h2 id="t3-code">T3 Code</h2>
+<p>If you write pull requests with agents in <a href="https://t3.codes">T3 Code</a>, each pull request in Perch gets a button that opens the chat that made it. The button turns blue while an agent is still working there. Perch reads T3 Code's records on your Mac and changes nothing.</p>
+  <h2 id="questions">Questions</h2>
+  <div class="faq"><details><summary>Do I need to give Perch an API key?</summary><p>No. Perch runs the tool you already use, with the sign-in that tool already has.</p></details><details><summary>What does Perch send to the AI?</summary><p>The titles and the start of the descriptions of your open pull requests, and the text of a new review. It is sent by the AI tool on your Mac, under your own account with that tool.</p></details><details><summary>Which tool is used by default?</summary><p>The first one Perch finds: Claude Code, then Codex, then Gemini.</p></details></div>
+  </div>
+</article>
+<section class="more"><h2>Keep reading</h2><div class="cards"><a class="card" href="../code-review/"><b>Review pull requests without opening GitHub</b><span>Perch lists every pull request that waits for your review, tells you when it is your turn, and lets you approve or request changes without the browser.</span></a><a class="card" href="../github-menu-bar-app/"><b>GitHub pull requests in your Mac menu bar</b><span>Perch puts your GitHub pull requests in the Mac menu bar. Three dots show what is approved, waiting or blocked. Free and open source, macOS 14 or later.</span></a><a class="card" href="../install/"><b>Install Perch on your Mac</b><span>Install Perch with one Terminal command. If macOS says &quot;Apple could not verify Perch&quot;, here is the fix: Open Anyway in Privacy &amp; Security.</span></a></div></section>
+<section class="get">
+  <h2>Get Perch</h2>
+  <p>Free and open source. macOS 14 or later.</p>
+  <pre><code>curl -fsSL https://galshichrur.github.io/perch/install.sh | sh</code></pre>
+  <p class="fine">Paste it in Terminal and Perch opens. Version 1.4.1. <a href="../install/">Other ways to install</a></p>
+</section>
+</main>
+<footer>
+  <div><a class="brand" href="../"><img src="../img/icon-128.png" width="24" height="24" alt="">Perch</a><p>A free, open source app for Mac. Made by <a href="https://github.com/galshichrur">galshichrur</a>.</p></div>
+  <div><h3>Guides</h3><ul><li><a href="../github-menu-bar-app/">Menu bar app</a></li><li><a href="../code-review/">Code review</a></li><li><a href="../stacked-pull-requests/">Stacked PRs</a></li><li><a href="../dev-servers/">Dev servers</a></li><li><a href="../ai/">AI tools</a></li><li><a href="../install/">Install</a></li><li><a href="../alternatives/">Alternatives</a></li><li><a href="../changelog/">Changelog</a></li></ul></div>
+  <div><h3>Open source</h3><ul><li><a href="https://github.com/galshichrur/perch">Source on GitHub</a></li><li><a href="https://github.com/galshichrur/perch/releases">Releases</a></li><li><a href="https://github.com/galshichrur/perch/issues">Report a bug</a></li><li><a href="https://github.com/galshichrur/perch/blob/main/LICENSE">MIT license</a></li></ul></div>
+</footer>
+</body>
+</html>

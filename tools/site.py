@@ -1,0 +1,526 @@
+#!/usr/bin/env python3
+"""Builds the search side of the website: the guide pages, the changelog, the sitemap, robots.txt, llms.txt,
+the 404 page, and the tags in the head of the home page.
+
+Run it from the repository root:   python3 tools/site.py
+
+When the site moves to its own domain, change BASE below, put the domain in docs/CNAME and run it again.
+"""
+import datetime, html, json, pathlib, re, subprocess
+
+BASE = "https://galshichrur.github.io/perch"   # no slash at the end
+REPO = "galshichrur/perch"
+DOCS = pathlib.Path(__file__).resolve().parent.parent / "docs"
+TODAY = datetime.date.today().isoformat()
+INSTALL = f"curl -fsSL {BASE}/install.sh | sh"
+E = html.escape
+
+
+def release():
+    try:
+        out = subprocess.run(["gh", "api", f"repos/{REPO}/releases?per_page=100"], capture_output=True, text=True, timeout=60).stdout
+        return json.loads(out)
+    except Exception:
+        return []
+
+
+RELEASES = release()
+VERSION = (RELEASES[0]["tag_name"].lstrip("v") if RELEASES else "1.4.1")
+
+# ---------------------------------------------------------------------------------------------------------
+# The guide pages. Each one answers one thing people search for, with the app's real behavior and nothing else.
+# A block is ("p", text) | ("h2", text) | ("ul", [items]) | ("ol", [items]) | ("img", file, w, h, alt) |
+# ("table", [head], [[row]]) | ("code", text). Text may hold <b>, <a> and <code>.
+# ---------------------------------------------------------------------------------------------------------
+PAGES = [
+  dict(
+    slug="github-menu-bar-app", nav="Menu bar app",
+    title="A GitHub menu bar app for Mac: Perch",
+    desc="Perch puts your GitHub pull requests in the Mac menu bar. Three dots show what is approved, waiting or blocked. Free and open source, macOS 14 or later.",
+    tok="menu bar", h1="GitHub pull requests in your Mac menu bar",
+    lead="Perch is a free, open source Mac app that lives in the menu bar. One click shows every pull request you opened and every one that waits for your review.",
+    blocks=[
+      ("img", "stack.webp", 1321, 522, "A stack of four pull requests in Perch, each with its review dots and a Merge button on the approved one"),
+      ("h2", "What you see"),
+      ("p", "Each pull request is one row with one dot. <b>Green means approved. Amber means only the reviewer's yes is missing. Red means the reviewer asked for a change.</b> Next to it are the reviews so far as smaller dots, oldest first, so the whole back and forth reads at a glance."),
+      ("ul", ["The real title of the pull request, with one short line under it on what it does",
+              "Stacked pull requests in the order they land, with a line that ties them together",
+              "Failed checks and merge conflicts, in words, on the row",
+              "A Merge button when a pull request is approved and ready"]),
+      ("h2", "How it stays out of the way"),
+      ("ul", ["It has no Dock icon. Three small dots sit in the menu bar.",
+              "One click on the dots opens the window. One more click closes it.",
+              "<b>Control-Option-P</b> opens it from any app.",
+              "A small pill drops in under the menu bar when a review arrives. An approval gets confetti.",
+              "It uses 0% CPU while idle."]),
+      ("h2", "How fast it knows"),
+      ("p", "Every 4 seconds Perch asks GitHub one small question: has the list changed? While nothing changed, GitHub answers with an empty reply that does not count against your rate limit. When something did change, Perch reads the list again. A new review shows within a few seconds."),
+      ("h2", "Links open in Perch"),
+      ("p", "Click a pull request link in Slack, Mail or anywhere on your Mac, and it opens inside Perch instead of the browser. Every other link goes to your normal browser. You can turn this off in Settings."),
+      ("h2", "What it needs"),
+      ("ul", ["macOS 14 or later, on Apple silicon or Intel",
+              "The GitHub CLI, signed in. The first start checks for it and helps you install it.",
+              "A repository on github.com. GitHub Enterprise is not supported yet."]),
+    ],
+    faq=[("Is Perch free?", "Yes. Perch is free and open source under the MIT license."),
+         ("Does Perch send my code anywhere?", "No. Perch talks to GitHub with your own sign-in, from your Mac. It has no server of its own."),
+         ("Can I use it for more than one repository?", "Perch watches one repository at a time. You choose it in Settings and can change it at any time.")],
+    related=["code-review", "stacked-pull-requests", "alternatives"],
+  ),
+  dict(
+    slug="code-review", nav="Code review",
+    title="Review GitHub pull requests on your Mac: Perch",
+    desc="Perch lists every pull request that waits for your review, tells you when it is your turn, and lets you approve or request changes without the browser.",
+    tok="spotting", h1="Review pull requests without opening GitHub",
+    lead="Perch has a side for reviewers. It lists the pull requests of other people that wait for you, and you read, comment and approve in the same window.",
+    blocks=[
+      ("img", "reviewer.webp", 1324, 1034, "The To review side of Perch: a stack of three pull requests by one author, a group of two and two on their own, each with its author, size and a Review button where it is your turn"),
+      ("h2", "Whose turn it is"),
+      ("p", "A review queue goes wrong when you cannot tell what is waiting on you. Perch gives every pull request one of four states:"),
+      ("table", ["State", "What it means"], [
+        ["New", "You were asked for a review and have not looked yet."],
+        ["Back to you", "You reviewed it, and the author changed it or asked again."],
+        ["Waiting on author", "You reviewed it and the author has not moved."],
+        ["Approved by you", "You said yes. It stays in the list until it merges."]]),
+      ("p", "The switch above the list shows how many are yours to look at right now. Requests made to a team you belong to count as well."),
+      ("h2", "Know what a pull request is before you open it"),
+      ("ul", ["The real title, who wrote it, and how many lines it adds and removes",
+              "One short line on what it does, written by the AI tool on your Mac from the description",
+              "Stacks stay in the order they land, so you review from the base up",
+              "Your own earlier reviews as dots: green for a yes, red when you asked for changes"]),
+      ("h2", "Review in the app"),
+      ("p", "Click a row and the whole pull request opens in Perch: the description with its pictures and tables, every comment under the code it is about, the checks, the commits and the full diff. Perch reads the pages ahead of time, so they open at once."),
+      ("img", "reviewer-send.webp", 1324, 230, "The comment box of a pull request in Perch with three buttons: Request changes, Approve and Comment"),
+      ("p", "Write what you think, then press <b>Approve</b>, <b>Request changes</b> or <b>Comment</b>. Any file opens in VS Code, Cursor, Zed or Xcode at the first changed line when you want to look closer."),
+      ("h2", "Hear about it when it comes back"),
+      ("p", "When a pull request becomes yours to look at, a small pill drops in under the menu bar, whatever app you are in. Click it and the pull request opens."),
+    ],
+    faq=[("Can I leave a comment on one line of the diff?", "Not yet. Today Perch sends a review with one message for the whole pull request. Comments that others left on a line are shown under that line."),
+         ("Which pull requests does Perch list for review?", "Open pull requests in your repository that ask for your review, directly or through a team, and the ones you already reviewed."),
+         ("Does the AI review the code for me?", "No. The AI only names groups and writes one short line per pull request. The review is yours.")],
+    related=["github-menu-bar-app", "stacked-pull-requests", "ai"],
+  ),
+  dict(
+    slug="stacked-pull-requests", nav="Stacked PRs",
+    title="Stacked pull requests on Mac, merged in one click: Perch",
+    desc="Perch shows stacked pull requests in the order they land and merges a whole approved stack in one click, so the rest of the stack keeps its approvals.",
+    tok="in order", h1="Stacked pull requests, in order, merged in one click",
+    lead="A stack is a chain of small pull requests, each built on the one before. Perch shows the chain as one card and merges all of it together.",
+    blocks=[
+      ("img", "stack.webp", 1321, 522, "A stack of four pull requests in Perch, numbered in the order they land, with review dots on each row"),
+      ("h2", "What a stack of pull requests is"),
+      ("p", "Stacked pull requests split one large change into several small ones. The first targets <code>main</code>. The second targets the branch of the first, and so on. Each one is small enough to review well, and they land in order, from the base up."),
+      ("h2", "How Perch shows a stack"),
+      ("ul", ["One card per stack, with a name and a color of its own",
+              "Rows numbered in the order they land: 1 goes in first",
+              "A line down the side that ties the rows together",
+              "The state of every pull request as a dot, and its reviews next to it",
+              "On a pull request's page, a strip with its place in the stack and one click to its neighbors"]),
+      ("p", "Loose pull requests that are about the same thing are put in a group with a name, so related work stays together even without a stack."),
+      ("h2", "Why Perch merges the whole stack at once"),
+      ("p", "Merging only the first pull request of a stack has a cost. GitHub then moves the rest onto the new <code>main</code> and pushes them again. On a repository that dismisses approvals after a push, <b>every remaining pull request loses its approval</b> and needs a new review."),
+      ("p", "So Perch waits. When every pull request in the stack is approved, the card shows one button: <b>Merge all</b>. One click squashes and merges the stack from the base up, all of it or none of it. If only part of the stack is approved, merging that part sits in a menu with a warning, not on a button."),
+      ("h2", "What it uses"),
+      ("p", "Perch merges stacks with GitHub's own stack tool, the <code>gh stack</code> extension for the GitHub CLI. Install it once:"),
+      ("code", "gh extension install github/gh-stack"),
+      ("p", "Without the extension Perch still shows stacks in order. It merges pull requests one at a time and tells you when that would cost approvals."),
+    ],
+    faq=[("How does Perch know which pull requests are a stack?", "From the branches. A pull request whose base is the branch of another open pull request is stacked on it. Perch also reads GitHub's own stack numbers."),
+         ("Does Perch rebase or change my branches?", "No. The merge is done by GitHub's stack tool. Perch only settles a clash in your changelog file when you merge, if you named one in Settings."),
+         ("What merge method does it use?", "Squash and merge.")],
+    related=["code-review", "github-menu-bar-app", "dev-servers"],
+  ),
+  dict(
+    slug="dev-servers", nav="Dev servers",
+    title="See every dev server running on your Mac: Perch",
+    desc="Perch finds every local dev server on your Mac, shows its project, branch and port, and starts or stops it in one click. Free and open source.",
+    tok="localhost", h1="Every dev server on your Mac, in one place",
+    lead="Perch finds the dev servers that are running on your Mac, tells you which project and branch each one belongs to, and stops any of them in one click.",
+    blocks=[
+      ("img", "runs.webp", 1321, 442, "Two projects in Perch: one with three servers running on their ports, one starting with a progress bar"),
+      ("h2", "What is running on which port"),
+      ("p", "After a day of work a Mac collects dev servers: one per branch, one per worktree, a few you forgot. Perch lists them all. Each row shows the project, the branch or worktree, and the port, such as <code>:3000</code> or <code>:5173</code>."),
+      ("ul", ["Servers that belong to your projects sit under that project",
+              "Any other dev server it finds is listed under Other servers",
+              "One click on the cross stops a server and frees the port"]),
+      ("h2", "Start a project your way"),
+      ("p", "Add a project folder in Settings and give it one or more ways to run: the web app, the desktop app, anything with a command. The Run button then offers them."),
+      ("ul", ["Pick the branch to run from. Perch fetches the latest first.",
+              "A progress bar shows the steps while it starts: fetching, installing, starting",
+              "The row turns green when the server answers on its port"]),
+      ("h2", "Why it sits next to your pull requests"),
+      ("p", "Review and running go together. You read a pull request, then you want to see it work. With both in one window, the branch you just read is one click from running."),
+    ],
+    faq=[("How does Perch find the servers?", "It looks at the programs on your Mac that listen on a local port and matches each one to its folder and git branch."),
+         ("Does it work with any framework?", "Yes. Perch runs the command you give it and watches the port. It does not depend on a framework."),
+         ("Will it stop a server I started in my own terminal?", "Only when you click the cross on that row.")],
+    related=["github-menu-bar-app", "code-review", "install"],
+  ),
+  dict(
+    slug="ai", nav="AI tools",
+    title="Pull requests with Claude Code, Codex or Gemini: Perch",
+    desc="Perch uses the AI tool already signed in on your Mac (Claude Code, Codex or Gemini) to name stacks, sum up each pull request and read reviews. No key needed.",
+    tok="your coach", h1="Perch works with Claude Code, Codex and Gemini",
+    lead="Perch has no model of its own and never asks for a key. It asks the AI command line tool that is already signed in on your Mac.",
+    blocks=[
+      ("table", ["Tool", "Made by", "Command Perch runs"], [
+        ["Claude Code", "Anthropic", "<code>claude</code>"],
+        ["Codex", "OpenAI", "<code>codex</code>"],
+        ["Gemini", "Google, through Antigravity", "<code>agy</code>"]]),
+      ("p", "Perch finds the tools on your Mac at first start. You pick one in Settings and can change it at any time. Each tool is asked for its fast model, so answers come back in seconds."),
+      ("h2", "What the AI does"),
+      ("ul", ["<b>It names things.</b> Every stack and every group of related pull requests gets a name of one to three words.",
+              "<b>It writes one line.</b> Under each real title, a few plain words on what the pull request does, taken from its description.",
+              "<b>It reads the review.</b> It tells a review that asks for a change from one where only the yes is missing, and puts what is left to do on the row."]),
+      ("p", "The three dots in the menu bar move while the AI is working, so you always know when Perch is using it."),
+      ("h2", "What the AI does not do"),
+      ("ul", ["It does not review your code.", "It does not write comments or approve anything.", "It does not change a pull request or a branch."]),
+      ("h2", "Without an AI tool"),
+      ("p", "Perch still works. The colors then follow GitHub's own review state: approved is green, changes requested is red. Rows keep their real titles, and stacks are still shown in order."),
+      ("h2", "T3 Code"),
+      ("p", "If you write pull requests with agents in <a href=\"https://t3.codes\">T3 Code</a>, each pull request in Perch gets a button that opens the chat that made it. The button turns blue while an agent is still working there. Perch reads T3 Code's records on your Mac and changes nothing."),
+    ],
+    faq=[("Do I need to give Perch an API key?", "No. Perch runs the tool you already use, with the sign-in that tool already has."),
+         ("What does Perch send to the AI?", "The titles and the start of the descriptions of your open pull requests, and the text of a new review. It is sent by the AI tool on your Mac, under your own account with that tool."),
+         ("Which tool is used by default?", "The first one Perch finds: Claude Code, then Codex, then Gemini.")],
+    related=["code-review", "github-menu-bar-app", "install"],
+  ),
+  dict(
+    slug="install", nav="Install",
+    title="Install Perch on Mac, and fix \"Apple could not verify\"",
+    desc="Install Perch with one Terminal command. If macOS says \"Apple could not verify Perch\", here is the fix: Open Anyway in Privacy & Security.",
+    tok="warm-up", h1="Install Perch on your Mac",
+    lead="One command in Terminal installs Perch and opens it. The first start then walks you through the rest in about a minute.",
+    blocks=[
+      ("h2", "Install from Terminal"),
+      ("p", "Open Terminal, paste this line and press Return:"),
+      ("code", INSTALL),
+      ("p", "It downloads the latest release, puts Perch in your Applications folder and opens it. This is the way to use, because a copy installed like this is not stopped by macOS."),
+      ("h2", "First start"),
+      ("ol", ["<b>Connect GitHub.</b> Perch looks for the GitHub CLI, helps you install it if it is missing, and signs you in with a code in the browser.",
+              "<b>Pick your repository.</b> Perch lists the repositories where you have open pull requests.",
+              "<b>Pick your AI tool.</b> Claude Code, Codex or Gemini, if one is on your Mac. You can skip this.",
+              "<b>Done.</b> Three dots appear in the menu bar."]),
+      ("h2", "macOS says \"Apple could not verify Perch\""),
+      ("p", "You see this when you download the zip in a browser. Perch is signed, but it is not yet notarized by Apple, so macOS stops a downloaded copy the first time. To open it:"),
+      ("ol", ["Click <b>Done</b> on the message.", "Open <b>System Settings</b> and go to <b>Privacy &amp; Security</b>.",
+              "Scroll down. Next to the line about Perch, click <b>Open Anyway</b>.", "Confirm with your password or Touch ID."]),
+      ("p", "You do this once. Or skip it: remove the copy and install with the Terminal command above."),
+      ("h2", "Download the zip"),
+      ("p", f"If you prefer a file: <a href=\"https://github.com/{REPO}/releases/latest/download/Perch.zip\">download Perch.zip</a>, open it and drag Perch to Applications."),
+      ("h2", "What Perch needs"),
+      ("ul", ["macOS 14 or later. The glass look needs macOS 26. Older systems get the same app with plain panels.",
+              "An Apple silicon or Intel Mac", "The GitHub CLI, signed in to github.com"]),
+      ("h2", "Updates and removal"),
+      ("p", "Perch updates itself. It checks for a new release, verifies that it has the same signature, and swaps itself in while its window is out of sight. Settings shows your version and the last check."),
+      ("p", "To remove Perch, quit it from the menu bar dots and drag it from Applications to the Trash."),
+    ],
+    faq=[("Is the install command safe?", f"It is a short script you can read first at <a href=\"{BASE}/install.sh\">{BASE.split('//')[1]}/install.sh</a>. It downloads the release from GitHub and copies the app to Applications."),
+         ("Does Perch open at login?", "You choose. There is a switch in Settings."),
+         ("Can I build it myself?", f"Yes. The source is on <a href=\"https://github.com/{REPO}\">GitHub</a> and builds with the Swift tools that come with Xcode's Command Line Tools.")],
+    related=["github-menu-bar-app", "ai", "changelog"],
+  ),
+  dict(
+    slug="alternatives", nav="Alternatives",
+    title="Mac apps for GitHub pull requests, compared: Perch",
+    desc="An honest look at four free Mac menu bar apps for GitHub: Perch, Gitify, Trailer and PullBar. What each one is for, and when to pick which.",
+    tok="the rack", h1="Mac menu bar apps for GitHub, compared",
+    lead="Several free Mac apps put GitHub in your menu bar. They are built for different jobs. This page says what each one is for, and when another app is the better pick than Perch.",
+    blocks=[
+      ("p", f"The notes on other apps come from their own pages and were checked in November 2026. If something here is out of date, <a href=\"https://github.com/{REPO}/issues\">tell us</a> and we will fix it."),
+      ("table", ["App", "Built for", "Price"], [
+        ["<b>Perch</b>", "Your own pull requests and your review queue, read and merged inside the app, plus your local dev servers", "Free, open source"],
+        ["<a href=\"https://gitify.io\">Gitify</a>", "GitHub notifications of every kind, in the menu bar", "Free, open source"],
+        ["<a href=\"https://github.com/ptsochantaris/trailer\">Trailer</a>", "Pull requests and issues across many watched repositories", "Free, open source"],
+        ["<a href=\"https://github.com/menubar-apps/PullBar\">PullBar</a>", "Lists of pull requests by category or by a GitHub search", "Free, with a paid Pro version"]]),
+      ("h2", "Pick Gitify if you live in notifications"),
+      ("p", "Gitify shows your GitHub notifications: issues, releases, discussions, mentions and more, not only pull requests. It also supports other code hosts. If your day is driven by the notification inbox, Gitify covers more ground than Perch."),
+      ("h2", "Pick Trailer if you watch many repositories or use GitHub Enterprise"),
+      ("p", "Trailer tracks pull requests and issues across the repositories you watch, and it works with GitHub Enterprise. Perch watches one repository on github.com at a time."),
+      ("h2", "Pick PullBar if you want your own search queries"),
+      ("p", "PullBar groups pull requests into categories you define, including any GitHub search. Perch decides the groups for you: your own pull requests, and the ones that wait for your review."),
+      ("h2", "Pick Perch if you want to finish the job in the app"),
+      ("ul", ["<b>The whole pull request opens inside Perch:</b> description, comments, checks, commits and the diff.",
+              "<b>You review and merge there:</b> Approve, Request changes, Merge, and a whole stack in one click.",
+              "<b>Stacks are first class:</b> shown in order and merged together, so approvals are not lost.",
+              "<b>It says whose turn it is,</b> in words, using the AI tool already on your Mac.",
+              "<b>Your dev servers are in the same window.</b>"]),
+      ("h2", "Where Perch falls short today"),
+      ("ul", ["One repository at a time", "github.com only, no GitHub Enterprise", "Pull requests only, no issues or other notifications", "Not yet notarized by Apple, so the Terminal install is the smooth way in"]),
+    ],
+    faq=[("Can I use Perch together with one of the others?", "Yes. They do not get in each other's way. Some people keep Gitify for notifications and Perch for pull requests."),
+         ("Is Perch a GitHub client?", "For pull requests, yes: you can read, comment, review and merge. It does not cover issues, releases or repository settings.")],
+    related=["github-menu-bar-app", "code-review", "install"],
+  ),
+]
+TITLES = {p["slug"]: p for p in PAGES}
+TITLES["changelog"] = dict(slug="changelog", nav="Changelog", h1="Changelog", desc="Every release of Perch, newest first.")
+
+# ---------------------------------------------------------------------------------------------------------
+# Drawing
+# ---------------------------------------------------------------------------------------------------------
+def plain(t): return re.sub(r"<[^>]+>", "", t).replace("&amp;", "&")
+
+def block(b):
+    k = b[0]
+    if k == "p": return f"<p>{b[1]}</p>"
+    if k == "h2": return f"<h2 id=\"{re.sub(r'[^a-z0-9]+', '-', plain(b[1]).lower()).strip('-')}\">{b[1]}</h2>"
+    if k in ("ul", "ol"): return f"<{k}>" + "".join(f"<li>{i}</li>" for i in b[1]) + f"</{k}>"
+    if k == "img": return f"<figure><img src=\"../img/{b[1]}\" width=\"{b[2]}\" height=\"{b[3]}\" alt=\"{E(b[4])}\" loading=\"lazy\"></figure>"
+    if k == "code": return f"<pre><code>{E(b[1])}</code></pre>"
+    if k == "table":
+        return "<div class=\"tbl\"><table><thead><tr>" + "".join(f"<th>{h}</th>" for h in b[1]) + "</tr></thead><tbody>" + \
+               "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in b[2]) + "</tbody></table></div>"
+    raise ValueError(k)
+
+def ld(obj): return "<script type=\"application/ld+json\">" + json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + "</script>"
+
+APP_LD = {"@type": "SoftwareApplication", "@id": BASE + "/#app", "name": "Perch", "applicationCategory": "DeveloperApplication",
+          "operatingSystem": "macOS 14 or later", "softwareVersion": VERSION, "url": BASE + "/",
+          "downloadUrl": f"https://github.com/{REPO}/releases/latest/download/Perch.zip",
+          "description": "A free, open source Mac menu bar app for GitHub pull requests. See who approved, review and merge pull requests, and run your local dev servers without the browser.",
+          "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+          "license": "https://opensource.org/licenses/MIT", "isAccessibleForFree": True,
+          "image": BASE + "/share.jpg", "screenshot": BASE + "/img/app.webp",
+          "codeRepository": f"https://github.com/{REPO}",
+          "author": {"@type": "Person", "name": "galshichrur", "url": "https://github.com/galshichrur"}}
+
+def faq_ld(faq): return {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": plain(a)}} for q, a in faq]}
+
+def shell(slug, title, desc, body, extra_ld=None, h1=None):
+    url = f"{BASE}/{slug}/"
+    graph = [{"@type": "WebPage", "@id": url, "url": url, "name": title, "description": desc, "isPartOf": {"@id": BASE + "/#site"}, "about": {"@id": BASE + "/#app"}, "dateModified": TODAY},
+             {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Perch", "item": BASE + "/"}, {"@type": "ListItem", "position": 2, "name": h1 or title, "item": url}]}]
+    if extra_ld: graph += extra_ld
+    guides = "".join(f"<li><a href=\"../{p['slug']}/\">{p['nav']}</a></li>" for p in PAGES) + "<li><a href=\"../changelog/\">Changelog</a></li>"
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{E(title)}</title>
+<meta name="description" content="{E(desc)}">
+<link rel="canonical" href="{url}">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Perch">
+<meta property="og:title" content="{E(title)}">
+<meta property="og:description" content="{E(desc)}">
+<meta property="og:url" content="{url}">
+<meta property="og:image" content="{BASE}/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../favicon.png">
+<link rel="preload" href="../fonts/OpenRunde-Semibold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+{ld({"@context": "https://schema.org", "@graph": graph})}
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../"><img src="../img/icon-128.png" width="24" height="24" alt="">Perch</a>
+  <nav><a href="../github-menu-bar-app/">Menu bar</a><a href="../code-review/">Review</a><a href="../stacked-pull-requests/">Stacks</a><a href="../dev-servers/">Dev servers</a><a href="../alternatives/">Compare</a></nav>
+  <a class="btn" href="../install/">Install</a>
+</header>
+<main>
+{body}
+<section class="get">
+  <h2>Get Perch</h2>
+  <p>Free and open source. macOS 14 or later.</p>
+  <pre><code>{E(INSTALL)}</code></pre>
+  <p class="fine">Paste it in Terminal and Perch opens. Version {VERSION}. <a href="../install/">Other ways to install</a></p>
+</section>
+</main>
+<footer>
+  <div><a class="brand" href="../"><img src="../img/icon-128.png" width="24" height="24" alt="">Perch</a><p>A free, open source app for Mac. Made by <a href="https://github.com/galshichrur">galshichrur</a>.</p></div>
+  <div><h3>Guides</h3><ul>{guides}</ul></div>
+  <div><h3>Open source</h3><ul><li><a href="https://github.com/{REPO}">Source on GitHub</a></li><li><a href="https://github.com/{REPO}/releases">Releases</a></li><li><a href="https://github.com/{REPO}/issues">Report a bug</a></li><li><a href="https://github.com/{REPO}/blob/main/LICENSE">MIT license</a></li></ul></div>
+</footer>
+</body>
+</html>
+"""
+
+def page(p):
+    faq = "".join(f"<details><summary>{E(q)}</summary><p>{a}</p></details>" for q, a in p["faq"])
+    rel = "".join(f"<a class=\"card\" href=\"../{s}/\"><b>{TITLES[s]['h1']}</b><span>{E(TITLES[s]['desc'])}</span></a>" for s in p["related"])
+    body = f"""<article>
+  <div class="head"><span class="tok">{p['tok']}</span><h1>{p['h1']}</h1><p class="lead">{p['lead']}</p></div>
+  <div class="prose">
+{chr(10).join(block(b) for b in p['blocks'])}
+  <h2 id="questions">Questions</h2>
+  <div class="faq">{faq}</div>
+  </div>
+</article>
+<section class="more"><h2>Keep reading</h2><div class="cards">{rel}</div></section>"""
+    return shell(p["slug"], p["title"], p["desc"], body, [faq_ld(p["faq"])], p["h1"])
+
+def notes(md):
+    out, items = [], []
+    def flush():
+        if items: out.append("<ul>" + "".join(f"<li>{i}</li>" for i in items) + "</ul>"); items.clear()
+    for line in (md or "").replace("\r", "").split("\n"):
+        t = E(line.strip())
+        t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t); t = re.sub(r"`(.+?)`", r"<code>\1</code>", t)
+        if not t: flush(); continue
+        if t.startswith("- "): items.append(t[2:])
+        elif t.startswith("#"): flush(); out.append("<p><b>" + t.lstrip("# ") + "</b></p>")
+        else: flush(); out.append(f"<p>{t}</p>")
+    flush()
+    return "".join(out)
+
+def changelog():
+    rows = []
+    for r in RELEASES:
+        d = datetime.date.fromisoformat(r["published_at"][:10])
+        v = r["tag_name"].lstrip("v")
+        rows.append(f"<section class=\"rel\" id=\"v{v}\"><h2><a href=\"{r['html_url']}\">Perch {v}</a></h2><time datetime=\"{d.isoformat()}\">{d.day} {d.strftime('%B %Y')}</time>{notes(r.get('body'))}</section>")
+    body = f"""<article>
+  <div class="head"><span class="tok">reps</span><h1>Perch changelog</h1><p class="lead">Every release of Perch, newest first. Perch updates itself, so you are most likely on the latest one.</p></div>
+  <div class="prose log">{''.join(rows)}</div>
+</article>"""
+    return shell("changelog", "Perch changelog: every release", "What changed in each release of Perch, the Mac menu bar app for GitHub pull requests. Newest first.", body, None, "Changelog")
+
+CSS = """@font-face{font-family:"Open Runde";src:url(fonts/OpenRunde-Regular.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Open Runde";src:url(fonts/OpenRunde-Medium.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:"Open Runde";src:url(fonts/OpenRunde-Semibold.woff2) format("woff2");font-weight:600;font-display:swap}
+:root{--bg:#1c1c1f;--card:#27272b;--chip:#38383e;--line:#3e3e45;--soft:#b3b3bd;--green:#5fbf77}
+*{box-sizing:border-box;margin:0}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{background:var(--bg);color:#fff;font:400 1.0625rem/1.6 "Open Runde",ui-rounded,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%;height:auto}
+.top{display:flex;align-items:center;gap:1.5rem;max-width:62rem;margin:1rem auto 0;padding:.5rem .5rem .5rem 1.125rem;background:var(--card);border-radius:999px;width:calc(100% - 2rem)}
+.brand{display:flex;align-items:center;gap:.5rem;font-weight:600;letter-spacing:-.01em}
+.top nav{display:flex;gap:1.25rem;margin:0 auto;font-size:.9375rem;font-weight:500;color:var(--soft)}
+.top nav a:hover,footer a:hover{color:#fff}
+.btn{background:#fff;color:#1f2025;border-radius:999px;font-weight:600;font-size:.9375rem;padding:.5rem 1.125rem}
+main{max-width:46rem;margin:0 auto;padding:0 1.5rem}
+.head{text-align:center;padding:4.5rem 0 2.5rem}
+.tok{display:inline-block;background:var(--chip);font-size:.8125rem;font-weight:600;border-radius:.5rem;padding:.25rem .625rem;transform:rotate(-3deg);margin-bottom:1.25rem}
+h1{font-size:3.25rem;line-height:1.02;letter-spacing:-.04em;font-weight:600;text-wrap:balance}
+.lead{color:var(--soft);font-size:1.25rem;line-height:1.45;margin-top:1.25rem;text-wrap:pretty}
+.prose h2,.more h2,.get h2{font-size:1.75rem;line-height:1.15;letter-spacing:-.025em;font-weight:600;margin:3rem 0 .875rem;text-wrap:balance}
+.prose p,.prose li{color:var(--soft);text-wrap:pretty}
+.prose p{margin-top:.875rem}
+.prose b{color:#fff;font-weight:600}
+.prose a{color:#fff;text-decoration:underline;text-underline-offset:.2em;text-decoration-color:var(--line)}
+.prose ul,.prose ol{margin:.875rem 0 0;padding-left:1.375rem;display:grid;gap:.5rem}
+.prose ul li::marker{color:var(--green)}
+figure{margin:2rem -3rem 0;background:var(--card);border-radius:1.5rem;padding:1rem;overflow:hidden}
+figure img{border-radius:.75rem;width:100%}
+code{font:500 .875em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--chip);border-radius:.375rem;padding:.125rem .375rem;color:#fff}
+pre{background:var(--card);border-radius:1rem;padding:1rem 1.25rem;margin-top:1rem;overflow-x:auto}
+pre code{background:none;padding:0;user-select:all}
+.tbl{margin-top:1.25rem;background:var(--card);border-radius:1.25rem;padding:.5rem 1.25rem;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:1rem}
+th{text-align:left;font-weight:600;padding:.75rem .75rem .75rem 0;color:#fff}
+td{padding:.75rem .75rem .75rem 0;border-top:1px solid var(--line);color:var(--soft);vertical-align:top}
+td:first-child{color:#fff;white-space:nowrap}
+.faq{display:grid;gap:.5rem;margin-top:1rem}
+details{background:var(--card);border-radius:1rem;padding:1rem 1.25rem}
+summary{cursor:pointer;font-weight:600;list-style:none}
+summary::-webkit-details-marker{display:none}
+details p{margin-top:.5rem!important}
+.more{margin-top:1rem}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin:0 -3rem}
+.card{background:var(--card);border-radius:1.25rem;padding:1.25rem;display:flex;flex-direction:column;gap:.5rem}
+.card b{font-weight:600;line-height:1.25}
+.card span{color:var(--soft);font-size:.9375rem;line-height:1.4}
+.get{text-align:center;background:var(--card);border-radius:1.75rem;padding:2.5rem 1.5rem;margin:4rem -3rem 0}
+.get h2{margin-top:0}
+.get p{color:var(--soft)}
+.get pre{background:var(--bg);display:inline-block;max-width:100%;margin-top:1.25rem}
+.get .fine{font-size:.9375rem;margin-top:1rem}
+.get .fine a{color:#fff;text-decoration:underline;text-underline-offset:.2em}
+.rel{border-top:1px solid var(--line);padding:1.75rem 0}
+.rel h2{margin:0;font-size:1.5rem}
+.rel time{color:var(--soft);font-size:.9375rem}
+footer{max-width:62rem;margin:5rem auto 0;padding:2.5rem 1.5rem 3.5rem;display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:2rem;border-top:1px solid var(--line);color:var(--soft);font-size:.9375rem}
+footer .brand{color:#fff}
+footer p{margin-top:.75rem}
+footer p a{text-decoration:underline;text-underline-offset:.2em}
+footer h3{color:#fff;font-size:.9375rem;font-weight:600;margin-bottom:.75rem}
+footer ul{list-style:none;padding:0;display:grid;gap:.5rem}
+@media (max-width:860px){
+  h1{font-size:2.375rem}
+  .lead{font-size:1.125rem}
+  .top nav{display:none}
+  .top{justify-content:space-between}
+  figure,.cards,.get{margin-left:0;margin-right:0}
+  .cards,footer{grid-template-columns:1fr}
+  .head{padding-top:3rem}
+  td:first-child{white-space:normal}
+}
+"""
+
+HOME_FAQ = [("Is it really free?", "Yes. Perch is free and open source under the MIT license."),
+            ("Which Macs does it run on?", "macOS 14 or later, on Apple silicon and Intel."),
+            ("What does it need?", "The GitHub CLI, signed in. The first start checks for it, helps you install it and signs you in."),
+            ("Can I review other people's pull requests?", "Yes. The To review side lists every pull request that waits for your review, and you can approve or request changes in the app."),
+            ("Do I need an AI tool?", "No. If Claude Code, Codex or Gemini is on your Mac, Perch uses it to read each review and to give stacks and pull requests short names. Without one, Perch uses GitHub's own review state and your pull request titles."),
+            ("Does it work with GitHub Enterprise?", "Not yet. Perch works with github.com.")]
+
+def home_head():
+    title = "Perch: GitHub pull requests in your Mac menu bar"
+    desc = "Perch is a free, open source Mac menu bar app for GitHub pull requests. See who approved, review and merge PRs, and run your dev servers without the browser."
+    graph = [{"@type": "WebSite", "@id": BASE + "/#site", "url": BASE + "/", "name": "Perch", "description": desc, "inLanguage": "en"}, APP_LD, faq_ld(HOME_FAQ)]
+    return f"""<title>{title}</title>
+<meta name="description" content="{desc}">
+<link rel="canonical" href="{BASE}/">
+<meta name="robots" content="index, follow, max-image-preview:large, max-video-preview:-1">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Perch">
+<meta property="og:title" content="Perch: keep your PRs for the gym">
+<meta property="og:description" content="Your GitHub pull requests in one small Mac window. Free and open source.">
+<meta property="og:url" content="{BASE}/">
+<meta property="og:image" content="{BASE}/share.jpg">
+<meta property="og:image:alt" content="The Perch window with pull requests as colored dots">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Perch: keep your PRs for the gym">
+<meta name="twitter:description" content="Your GitHub pull requests in one small Mac window. Free and open source.">
+<meta name="twitter:image" content="{BASE}/share.jpg">
+{ld({"@context": "https://schema.org", "@graph": graph})}
+"""
+
+def write(rel, text):
+    f = DOCS / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text)
+
+def main():
+    write("site.css", CSS)
+    for p in PAGES: write(f"{p['slug']}/index.html", page(p))
+    write("changelog/index.html", changelog())
+    slugs = [p["slug"] for p in PAGES] + ["changelog"]
+    write("sitemap.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n" +
+          "".join(f"  <url><loc>{BASE}/{s + '/' if s else ''}</loc><lastmod>{TODAY}</lastmod></url>\n" for s in [""] + slugs) + "</urlset>\n")
+    write("robots.txt", f"User-agent: *\nAllow: /\n\nSitemap: {BASE}/sitemap.xml\n")
+    write("llms.txt", f"""# Perch
+
+> Perch is a free, open source Mac menu bar app for GitHub pull requests. It shows every pull request you opened and every one that waits for your review, opens them inside the app, merges them (a whole stack in one click) and runs your local dev servers. It needs macOS 14 or later and the GitHub CLI. Current version: {VERSION}. License: MIT. Price: free.
+
+Install: `{INSTALL}`
+
+## Guides
+""" + "".join(f"- [{p['h1']}]({BASE}/{p['slug']}/): {p['desc']}\n" for p in PAGES) + f"""- [Changelog]({BASE}/changelog/): every release, newest first
+
+## Facts
+- Platform: macOS 14 or later, Apple silicon and Intel. Not available for Windows or Linux.
+- Works with github.com. GitHub Enterprise is not supported yet.
+- Watches one repository at a time.
+- Optional AI: Claude Code, Codex or Gemini (through Antigravity), using the tool already signed in on the Mac. No API key is asked for.
+- Perch has no server. It talks to GitHub with the user's own sign-in.
+
+## Source
+- [Source code](https://github.com/{REPO})
+- [Releases](https://github.com/{REPO}/releases)
+""")
+    write("404.html", shell("404", "Page not found: Perch", "This page does not exist.", "<article><div class=\"head\"><span class=\"tok\">missed lift</span><h1>This page is not here</h1><p class=\"lead\">The link may be old. Start again from the <a href=\"" + BASE + "/\" style=\"color:#fff;text-decoration:underline\">home page</a>.</p></div></article>")
+          .replace("href=\"../", f"href=\"{BASE}/").replace("src=\"../", f"src=\"{BASE}/").replace("index, follow, max-image-preview:large", "noindex"))
+    # The head of the home page: everything between <title> and the favicon line is ours.
+    f = DOCS / "index.html"
+    s = f.read_text()
+    new, n = re.subn(r"<title>[\s\S]*?(?=<link rel=\"icon\")", lambda m: home_head(), s, count=1)
+    assert n == 1, "home page head not found"
+    f.write_text(new)
+    print("built", len(slugs), "pages for", BASE, "version", VERSION)
+
+main()
