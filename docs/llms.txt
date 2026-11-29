@@ -1,6 +1,6 @@
 # Perch
 
-> Perch is a free, open source Mac menu bar app for GitHub pull requests. It shows every pull request you opened and every one that waits for your review, opens them inside the app, merges them (a whole stack in one click) and runs your local dev servers. It needs macOS 14 or later and the GitHub CLI. Current version: 1.4.1. License: MIT. Price: free.
+> Perch is a free, open source Mac menu bar app for GitHub pull requests. It shows every pull request you opened and every one that waits for your review, opens them inside the app, merges them (a whole stack in one click) and runs your local dev servers. It needs macOS 14 or later and the GitHub CLI. Current version: 1.5.0. License: MIT. Price: free.
 
 Install: `curl -fsSL https://galshichrur.github.io/perch/install.sh | sh`
 
@@ -17,7 +17,7 @@ Install: `curl -fsSL https://galshichrur.github.io/perch/install.sh | sh`
 ## Facts
 - Platform: macOS 14 or later, Apple silicon and Intel. Not available for Windows or Linux.
 - Works with github.com. GitHub Enterprise is not supported yet.
-- Watches one repository at a time.
+- Shows the repositories the user picks, each as its own section of one list.
 - Optional AI: Claude Code, Codex or Gemini (through Antigravity), using the tool already signed in on the Mac. No API key is asked for.
 - Perch has no server. It talks to GitHub with the user's own sign-in.
 
