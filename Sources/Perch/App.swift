@@ -393,6 +393,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         for _ in 0..<60 where prs.updated == nil || prs.loading { try? await Task.sleep(nanoseconds: 250_000_000) }
         report += "with a film: \(prs.prs.filter { !$0.videos.isEmpty }.map { "#\($0.id) (\($0.videos.count))" })\n"
         if let p = prs.prs.first(where: { !$0.videos.isEmpty }) ?? prs.prs.first(where: { $0.images.count > 1 }) ?? prs.prs.first(where: { !$0.images.isEmpty }) {
+          for _ in 0..<40 where prs.thumbs[p.id] == nil { try? await Task.sleep(nanoseconds: 250_000_000) }
+          if let small = prs.thumbs[p.id] {
+            func ms(_ f: () -> Void) -> String {
+              let t = ProcessInfo.processInfo.systemUptime; f(); CATransaction.flush()
+              return String(format: "%.1f", (ProcessInfo.processInfo.systemUptime - t) * 1000)
+            }
+            let first = ms { Peek.show(small, beside: window) }
+            Peek.hide()
+            let again = ms { Peek.show(small, beside: window) }
+            report += "hover preview: first \(first) ms, after that \(again) ms\n"
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            Peek.hide()
+            let open = ms { PhotoViewer.show(p.media, at: 0, preview: small, test: true) }
+            PhotoViewer.close()
+            let reopen = ms { PhotoViewer.show(p.media, at: 0, preview: small, test: true) }
+            let v = (window.screen ?? NSScreen.main!).visibleFrame, f = PhotoViewer.window?.frame ?? .zero
+            report += "viewer window: first open \(open) ms, after that \(reopen) ms, size \(Int(f.width))x\(Int(f.height)) on a \(Int(v.width))x\(Int(v.height)) screen\n"
+          }
           PhotoViewer.show(p.media, at: 0, test: true)
           for _ in 0..<80 where Pictures.shared.images[p.media[0]] == nil && !Pictures.shared.failed.contains(p.media[0]) { try? await Task.sleep(nanoseconds: 250_000_000) }
           try? await Task.sleep(nanoseconds: 2_500_000_000)

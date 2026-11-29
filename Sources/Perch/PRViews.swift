@@ -87,8 +87,15 @@ struct PRRow: View, Equatable {
             }
           }
           .contentShape(Rectangle())
-          .onTapGesture { PhotoViewer.show(pr.media, at: pr.videos.isEmpty ? (pr.media.firstIndex(of: pr.imageURL ?? "") ?? 0) : 0) }
-          .help(pr.videos.isEmpty ? "Click to see it big" : "Click to play the film")
+          // Pointing shows it bigger beside the window, on the same frame. A click opens the viewer.
+          .onHover { inside in
+            if inside { Peek.show(img, beside: (NSApp.delegate as? AppDelegate)?.window) } else { Peek.hide() }
+          }
+          .onDisappear { Peek.hide() }
+          .onTapGesture {
+            let at = pr.videos.isEmpty ? (pr.media.firstIndex(of: pr.imageURL ?? "") ?? 0) : 0
+            PhotoViewer.show(pr.media, at: at, preview: pr.videos.isEmpty ? img : nil)
+          }
       }
 
       // One button at most: the next thing this pull request needs from you. The rest is in the right-click menu.
