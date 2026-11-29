@@ -20,6 +20,7 @@
 <meta name="twitter:image" content="https://galshichrur.github.io/perch/share.jpg">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://galshichrur.github.io/perch/#site","url":"https://galshichrur.github.io/perch/","name":"Perch","description":"Perch is a free, open source Mac menu bar app for GitHub pull requests. See who approved, review and merge PRs, and run your dev servers without the browser.","inLanguage":"en"},{"@type":"SoftwareApplication","@id":"https://galshichrur.github.io/perch/#app","name":"Perch","applicationCategory":"DeveloperApplication","operatingSystem":"macOS 14 or later","softwareVersion":"1.5.0","url":"https://galshichrur.github.io/perch/","downloadUrl":"https://github.com/galshichrur/perch/releases/latest/download/Perch.zip","description":"A free, open source Mac menu bar app for GitHub pull requests. See who approved, review and merge pull requests, and run your local dev servers without the browser.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","isAccessibleForFree":true,"image":"https://galshichrur.github.io/perch/share.jpg","screenshot":"https://galshichrur.github.io/perch/img/app.webp","codeRepository":"https://github.com/galshichrur/perch","author":{"@type":"Person","name":"galshichrur","url":"https://github.com/galshichrur"}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is it really free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Perch is free and open source under the MIT license."}},{"@type":"Question","name":"Which Macs does it run on?","acceptedAnswer":{"@type":"Answer","text":"macOS 14 or later, on Apple silicon and Intel."}},{"@type":"Question","name":"What does it need?","acceptedAnswer":{"@type":"Answer","text":"The GitHub CLI, signed in. The first start checks for it, helps you install it and signs you in."}},{"@type":"Question","name":"Can I review other people's pull requests?","acceptedAnswer":{"@type":"Answer","text":"Yes. The To review side lists every pull request that waits for your review, and you can approve or request changes in the app."}},{"@type":"Question","name":"Do I need an AI tool?","acceptedAnswer":{"@type":"Answer","text":"No. If Claude Code, Codex or Gemini is on your Mac, Perch uses it to read each review and to give stacks and pull requests short names. Without one, Perch uses GitHub's own review state and your pull request titles."}},{"@type":"Question","name":"Does it work with GitHub Enterprise?","acceptedAnswer":{"@type":"Answer","text":"Not yet. Perch works with github.com."}}]}]}</script>
 <link rel="icon" href="favicon.png">
+<script>if("IntersectionObserver" in window&&!matchMedia("(prefers-reduced-motion:reduce)").matches)document.documentElement.className="js"</script>
 <link rel="preload" href="fonts/OpenRunde-Semibold.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:"Open Runde";src:url(fonts/OpenRunde-Regular.woff2) format("woff2");font-weight:400;font-display:swap}
@@ -293,6 +294,25 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
   /* The three numbers side by side too. */
   .g3>.card.sm{padding:1.25rem}
   footer .cols{grid-template-columns:1fr 1fr}
+}
+/* Motion. Short, quiet and only where it helps: the top of the page arrives as it opens, each part of the page
+   arrives once as it scrolls in, and an answer opens instead of jumping. It uses translate, not transform, so it
+   never fights a transform an element already has. */
+:root{--ease-out:cubic-bezier(.23,1,.32,1);interpolate-size:allow-keywords}
+@keyframes rise{from{opacity:0;translate:0 var(--rise,10px)}}
+.hero nav{--rise:0px;animation:rise .4s var(--ease-out) both}
+.hero h1{--rise:12px;animation:rise .6s var(--ease-out) both}
+.hero p.sub{--rise:8px;animation:rise .5s var(--ease-out) 80ms both}
+.hero .cta{--rise:6px;animation:rise .5s var(--ease-out) 140ms both}
+.hero .film{--rise:10px;animation:rise .6s var(--ease-out) 190ms both}
+.js .rv{opacity:0;translate:0 10px}
+.js .rv.in{opacity:1;translate:none;transition:opacity .5s var(--ease-out) var(--d,0ms),translate .5s var(--ease-out) var(--d,0ms)}
+nav .links a,footer a{transition:color .15s ease}
+details::details-content{block-size:0;overflow:clip;transition:block-size .22s var(--ease-out),content-visibility .22s allow-discrete}
+details[open]::details-content{block-size:auto}
+@media (prefers-reduced-motion:reduce){
+  .hero nav,.hero h1,.hero p.sub,.hero .cta,.hero .film{animation:none}
+  details::details-content{transition:none}
 }
 </style>
 </head>
@@ -594,6 +614,23 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
   try{sessionStorage.setItem("perch-line",i)}catch(e){}
   var h=document.getElementById("line");h.textContent=lines[i][0];
   var s=document.createElement("span");s.className="e";s.textContent=lines[i][1];h.appendChild(s);
+})();
+// Each part of the page arrives once, as it scrolls into view. Parts that come in together follow each other closely.
+(function(){
+  var root=document.documentElement;if(root.className!=="js")return;
+  var parts=document.querySelectorAll("main .head,main .card,main .faq,main .note,.end .last");
+  var gaps=[0,50,90,120,140];
+  var io=new IntersectionObserver(function(list){
+    var n=0;
+    list.forEach(function(e){
+      if(!e.isIntersecting)return;
+      e.target.style.setProperty("--d",gaps[Math.min(n++,gaps.length-1)]+"ms");
+      e.target.classList.add("in");io.unobserve(e.target);
+    });
+  },{rootMargin:"0px 0px -6% 0px",threshold:.05});
+  parts.forEach(function(p){p.classList.add("rv");io.observe(p)});
+  // Whatever happens, nothing stays hidden.
+  setTimeout(function(){if(!document.querySelector(".rv.in"))root.className=""},4000);
 })();
 // On a phone the install command is no use: Perch runs on a Mac. The buttons send this page to the Mac instead.
 (function(){

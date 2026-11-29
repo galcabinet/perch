@@ -50,6 +50,13 @@ details p{margin-top:.5rem!important}
 .get pre{background:var(--bg);display:inline-block;max-width:100%;margin-top:1.25rem}
 .get .fine{font-size:.9375rem;margin-top:1rem}
 .get .fine a{color:#fff;text-decoration:underline;text-underline-offset:.2em}
+@keyframes rise{from{opacity:0;translate:0 var(--rise,10px)}}
+.head h1{--rise:12px;animation:rise .6s cubic-bezier(.23,1,.32,1) both}
+.head .lead{--rise:8px;animation:rise .5s cubic-bezier(.23,1,.32,1) 80ms both}
+.btn{transition:transform .16s cubic-bezier(.23,1,.32,1)}
+.btn:active{transform:scale(.97)}
+.top nav a,footer a{transition:color .15s ease}
+@media (prefers-reduced-motion:reduce){.head h1,.head .lead{animation:none}.btn{transition:none}}
 .rel{border-top:1px solid var(--line);padding:1.75rem 0}
 .rel h2{margin:0;font-size:1.5rem}
 .rel time{color:var(--soft);font-size:.9375rem}
