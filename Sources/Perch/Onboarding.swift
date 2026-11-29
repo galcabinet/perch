@@ -335,7 +335,7 @@ struct OnboardView: View {
   }
 
   private var extras: some View {
-    page("Make it yours", "All three are optional. Skip them and add them later in Settings.") {
+    page("Make it yours", "All of these are optional. Skip them and add them later in Settings.") {
       extra("play.fill", "Local projects", "Start your dev servers from Perch and see every one that runs.") {
         ForEach(m.projects) { p in
           HStack(spacing: 8) {
@@ -351,6 +351,11 @@ struct OnboardView: View {
         TextField("", text: $m.channel, prompt: Text("Right-click a channel, Copy link")).textFieldStyle(.plain).font(.system(size: 12.5))
           .padding(.horizontal, 10).frame(height: 30)
           .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black.opacity(0.22)))
+      }
+      extra("sparkle", "Claude Code", Tools.has(Config.claude)
+            ? "Connected. Perch reads each review with Claude Haiku to tell amber from red, and names your stacks."
+            : "Not on this Mac. Perch works without it. With it, reviews are read by Claude Haiku to tell amber from red.") {
+        if !Tools.has(Config.claude) { big("Get Claude Code", "arrow.up.right") { openLink("https://claude.com/claude-code") } }
       }
       extra("power", "Open at login", "Perch waits quietly in the Dock and tells you when a review comes in.") {
         Toggle("", isOn: $m.atLogin).labelsHidden().toggleStyle(.switch)
@@ -368,6 +373,7 @@ struct OnboardView: View {
         check(true, "GitHub", "Signed in as \(m.login)")
         check(true, "Repository", m.repo)
         check(!m.projects.isEmpty, "Local projects", m.projects.isEmpty ? "None yet" : m.projects.map(\.name).joined(separator: ", "))
+        check(Tools.has(Config.claude), "Claude Code", Tools.has(Config.claude) ? "Connected, on Claude Haiku" : "Not on this Mac")
         check(!m.channel.isEmpty, "Slack", m.channel.isEmpty ? "Not connected" : "Connected")
       }
       .padding(8).plate(RoundedRectangle(cornerRadius: 18, style: .continuous))

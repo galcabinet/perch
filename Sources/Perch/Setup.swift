@@ -48,6 +48,8 @@ struct SetupView: View {
   @StateObject private var login = Box(LoginItem.isOn || !Settings.isSetUp)
   @StateObject private var newest = Box<String?>(nil)  // the latest released version, once asked
   @StateObject private var updating = Box("")
+  @StateObject private var claudeVersion = Box("")
+  private var hasClaude: Bool { Tools.has(Config.claude) }
   @StateObject private var gh = Box("")  // what the GitHub CLI said: a login, or why not
 
   private var ready: Bool { repo.v.contains("/") && !author.v.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -139,6 +141,22 @@ struct SetupView: View {
         Section {
           HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
+              Text(hasClaude ? "Connected" : "Not on this Mac").font(.system(size: 13, weight: .semibold))
+              Text(hasClaude ? "Model: Claude Haiku" + (claudeVersion.v.isEmpty ? "" : " · Claude Code \(claudeVersion.v)") : "Perch works without it, with GitHub's own review state")
+                .font(.system(size: 11.5)).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if hasClaude { Image(systemName: "checkmark.circle.fill").foregroundStyle(Status.approved.color) }
+            else { Button("Get Claude Code") { openLink("https://claude.com/claude-code") } }
+          }
+        } header: {
+          head("Claude Code", "sparkle", Color(red: 0.85, green: 0.47, blue: 0.34))
+        } footer: {
+          note("Perch uses the Claude Code tool on this Mac, signed in as you. It reads each review to tell amber from red, and gives stacks and pull requests short names. It asks only when something changes and keeps the answers.")
+        }
+        Section {
+          HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
               Text(T3.installed ? "Connected" : "Not on this Mac").font(.system(size: 13, weight: .semibold))
               Text(T3.installed ? "Pull requests show a button that opens their chat" : "Write pull requests with agents, then open their chat from Perch")
                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
@@ -181,6 +199,12 @@ struct SetupView: View {
     .ignoresSafeArea()
     .onAppear(perform: detect)
     .task { if !first { newest.v = await Updater.latestVersion() ?? "" } }
+    .task {
+      guard hasClaude else { return }
+      // "2.1.0 (Claude Code)": keep the number.
+      let out = await run(Config.claude, ["--version"], timeout: 15).out
+      claudeVersion.v = out.split(separator: " ").first.map(String.init)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
   }
 
   @ViewBuilder private var saveButton: some View {
