@@ -54,6 +54,7 @@ MainActor.assumeIsolated {
   let app = NSApplication.shared
   let delegate = AppDelegate()
   app.delegate = delegate
-  app.setActivationPolicy(.regular)
+  // No Dock icon: Perch is opened from its dots in the menu bar. Checks run from the command line keep a normal app.
+  app.setActivationPolicy(testing ? .regular : .accessory)
   app.run()
 }

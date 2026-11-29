@@ -357,7 +357,7 @@ struct OnboardView: View {
             : "Not on this Mac. Perch works without it. With it, reviews are read by Claude Haiku to tell amber from red.") {
         if !Tools.has(Config.claude) { big("Get Claude Code", "arrow.up.right") { openLink("https://claude.com/claude-code") } }
       }
-      extra("power", "Open at login", "Perch waits quietly in the Dock and tells you when a review comes in.") {
+      extra("power", "Open at login", "Perch waits quietly in the menu bar and tells you when a review comes in.") {
         Toggle("", isOn: $m.atLogin).labelsHidden().toggleStyle(.switch)
       }
     }
@@ -378,7 +378,7 @@ struct OnboardView: View {
       }
       .padding(8).plate(RoundedRectangle(cornerRadius: 18, style: .continuous))
       .padding(.horizontal, 60).padding(.top, 28)
-      Text("Click a pull request to read it. Click a dot to read that review.")
+      Text("Perch lives in your menu bar. Look for the three dots at the top of the screen.")
         .font(.system(size: 13)).foregroundStyle(.secondary).padding(.top, 18)
       Spacer(minLength: 10)
     }

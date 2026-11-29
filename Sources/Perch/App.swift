@@ -148,6 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   var window: MainWindow!
   var settings: NSWindow?
   var onboard: Onboard?
+  var statusItem: NSStatusItem?
   var onboardDone: (() -> Void)?
   let prs = PRStore()
   let runs = RunStore()
@@ -156,6 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
   func applicationDidFinishLaunching(_ n: Notification) {
     NSApp.mainMenu = buildMenu()
+    if CommandLine.arguments.count == 1 { installStatusItem() }
     if demo { runs.loadDemo() }
     let args = CommandLine.arguments
     let testing = args.count > 1
@@ -332,6 +334,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       }
       return
     }
+    if args.contains("--menutest") {
+      // The menu bar icon: is it there, and does a click show, hide and show the window again.
+      installStatusItem()
+      Task { @MainActor in
+        await prs.refresh()
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        var out = ["icon in the menu bar: \(statusItem?.button?.window != nil), picture \(statusItem?.button?.image != nil)"]
+        for i in 1...3 {
+          statusClicked()
+          try? await Task.sleep(nanoseconds: 900_000_000)
+          let b = statusItem?.button, at = b?.window?.convertToScreen(b!.convert(b!.bounds, to: nil)) ?? .zero
+          out.append("click \(i): window showing \(window.isVisible), front \(window.isKeyWindow), under the icon \(abs(window.frame.midX - at.midX) < 400 && window.frame.maxY <= at.minY + 2)")
+        }
+        print(out.joined(separator: "\n"))
+        exit(0)
+      }
+      return
+    }
     if args.contains("--switchtest") {
       // How long the window takes to come back when the app is switched to: from the ask to the drawn frame.
       window.makeKeyAndOrderFront(nil)
@@ -417,14 +437,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
   // MARK: Staying open
 
-  /// Switching to the app with Command-Tab shows its window, the way it does for any app, even after the
-  /// window was closed.
-  func applicationDidBecomeActive(_ n: Notification) {
-    guard window != nil, Settings.isSetUp, !window.isVisible, !window.isMiniaturized, CommandLine.arguments.count == 1 else { return }
-    window.makeKeyAndOrderFront(nil)
-  }
-
-  // Closing the window keeps the app running. The Dock icon brings the window back.
+  // Closing the window keeps the app running. The dots in the menu bar bring the window back.
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {

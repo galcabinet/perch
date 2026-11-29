@@ -344,7 +344,7 @@ final class PRStore: ObservableObject {
   var detailRunning = 0
 
   // News: what each pull request looked like last time, and which ones changed with nobody looking yet.
-  @Published var fresh: Set<Int> = [] { didSet { NSApp?.dockTile.badgeLabel = fresh.isEmpty ? nil : "\(fresh.count)" } }
+  @Published var fresh: Set<Int> = [] { didSet { (NSApp?.delegate as? AppDelegate)?.showNewsCount(fresh.count) } }
   private var known: [Int: String] = [:]
 
   /// A pull request reached a state. If a reviewer moved it there since last time, say so on the screen.
