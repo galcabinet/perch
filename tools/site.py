@@ -587,7 +587,7 @@ Install: `{INSTALL}`
     # The head of the home page: everything between <title> and the favicon line is ours.
     f = DOCS / "index.html"
     s = f.read_text()
-    new, n = re.subn(r"<title>[\s\S]*?(?=<link rel=\"icon\")", lambda m: home_head(), s, count=1)
+    new, n = re.subn(r"<title>[\s\S]*?(?=<link rel=\"icon\" href=\"/favicon.ico\")", lambda m: home_head(), s, count=1)
     assert n == 1, "home page head not found"
     f.write_text(new)
     print("built", len(slugs), "pages for", BASE, "version", VERSION)
