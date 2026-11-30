@@ -47,7 +47,7 @@ document.querySelectorAll("video").forEach(function(v){var half=false;
   v.addEventListener("timeupdate",function(){if(!half&&v.duration&&v.currentTime/v.duration>.5){half=true;t("Film half")}});
   v.addEventListener("ended",function(){t("Film end")})});
 if("IntersectionObserver"in window){var seen={};var o=new IntersectionObserver(function(es){es.forEach(function(x){
-  var id=x.target.id||x.target.tagName.toLowerCase();if(x.isIntersecting&&!seen[id]){seen[id]=1;o.unobserve(x.target);t(id==="footer"?"Read to end":"Section seen",{section:id})}})},{threshold:.35});
+  var id=x.target.id||x.target.tagName.toLowerCase();if(x.isIntersecting&&!seen[id]){seen[id]=1;o.unobserve(x.target);t(id==="footer"?"Read to end":"Section seen",{section:id})}})},{rootMargin:"0px 0px -50% 0px"});
   document.querySelectorAll("section[id]").forEach(function(s){o.observe(s)});var f=document.querySelector("footer");if(f)o.observe(f)}
 })()</script>
 <link rel="icon" href="favicon.png">
