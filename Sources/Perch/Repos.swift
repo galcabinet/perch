@@ -119,80 +119,93 @@ struct RepoSection: Identifiable {
   var needs: Int { all.filter(\.needsYou).count }
 }
 
-/// The line that opens a repository's part of the list: its name, how it stands, and a fold.
-/// Folded, it still says everything in one line: a dot for every pull request.
+/// The line that opens a part of the list. Every part uses it, the closed pull requests too, so they read as one list.
+struct SectionHead<Mark: View, Tail: View>: View {
+  let title: String
+  var count: Int? = nil
+  let open: Bool
+  var fixed = false
+  var help = ""
+  let toggle: () -> Void
+  @ViewBuilder var mark: Mark
+  @ViewBuilder var tail: Tail
+  @StateObject private var h = Box(false)
+
+  var body: some View {
+    Button(action: toggle) {
+      HStack(spacing: z(8)) {
+        mark
+        Text(title).font(.system(size: Zoom.s * 14, weight: .semibold)).lineLimit(1)
+        if let count { Text("\(count)").font(.system(size: Zoom.s * 12, weight: .medium, design: .rounded).monospacedDigit()).foregroundStyle(.secondary) }
+        Spacer(minLength: z(8))
+        tail
+        Image(systemName: "chevron.right").font(.system(size: Zoom.s * 9.5, weight: .bold)).foregroundStyle(.tertiary)
+          .rotationEffect(.degrees(open ? 90 : 0)).frame(width: z(14)).opacity(fixed ? 0 : 1)
+      }
+      // The mark lines up with the marks inside the cards under it.
+      .padding(.horizontal, z(14)).frame(height: z(32))
+      .background(RoundedRectangle(cornerRadius: z(10), style: .continuous).fill(Color.primary.opacity(h.v && !fixed ? 0.06 : 0)))
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain).onHover { h.v = $0 }.disabled(fixed).help(help)
+  }
+}
+
+/// A repository's part of the list. Folded, it still says how things stand: a dot for every pull request.
 struct RepoHead: View {
   let section: RepoSection
   let open: Bool
   let review: Bool
   let solo: Bool
   let toggle: () -> Void
-  @StateObject private var h = Box(false)
 
   var body: some View {
-    let prs = section.all, needs = section.needs
-    Button(action: toggle) {
-      HStack(spacing: z(8)) {
-        Image(systemName: "chevron.right").font(.system(size: Zoom.s * 9.5, weight: .bold)).foregroundStyle(.secondary)
-          .rotationEffect(.degrees(open ? 90 : 0)).frame(width: z(12)).opacity(solo ? 0 : 1)
-        RepoTile(repo: section.id, size: 20)
-        Text(Repos.short(section.id)).font(.system(size: Zoom.s * 15, weight: .bold, design: .rounded)).lineLimit(1)
-        if !open {
-          HStack(spacing: z(4)) {
-            ForEach(prs.prefix(14)) { p in Circle().fill(p.dot).frame(width: z(8), height: z(8)).opacity(p.status == .checking ? 0.45 : 1) }
-          }
-          .padding(.leading, z(2))
+    let prs = section.all
+    SectionHead(title: Repos.short(section.id), count: prs.count, open: open, fixed: solo,
+                help: solo ? section.id : (open ? "Fold \(section.id)" : "Show the pull requests of \(section.id)"), toggle: toggle) {
+      RepoTile(repo: section.id, size: 20)
+    } tail: {
+      if !open {
+        HStack(spacing: z(4)) {
+          ForEach(prs.prefix(14)) { p in Circle().fill(p.dot).frame(width: z(7), height: z(7)).opacity(p.status == .checking ? 0.45 : 1) }
         }
-        Spacer(minLength: z(6))
-        Text(needs > 0 ? (review ? "\(needs) to review" : (needs == 1 ? "1 needs you" : "\(needs) need you")) : "Nothing needs you")
-          .font(.system(size: Zoom.s * 11, weight: .medium)).foregroundStyle(needs > 0 ? Color.primary.opacity(0.85) : Color.secondary).lineLimit(1)
-        Text("\(prs.count)").font(.system(size: Zoom.s * 10.5, weight: .bold, design: .rounded).monospacedDigit())
-          .padding(.horizontal, z(6)).frame(height: z(16)).background(Capsule().fill(Color.primary.opacity(0.14)))
       }
-      .padding(.horizontal, z(10)).frame(height: z(34))
-      .background(RoundedRectangle(cornerRadius: z(10), style: .continuous).fill(Color.primary.opacity(h.v ? 0.07 : 0)))
-      .contentShape(Rectangle())
     }
-    .buttonStyle(.plain).onHover { h.v = $0 }.disabled(solo)
-    .help(solo ? section.id : (open ? "Fold \(section.id)" : "Show the pull requests of \(section.id)"))
   }
 }
 
-/// The repositories as chips. They are the overview, and a click on one narrows the list to it.
-struct RepoChips: View {
+/// Which repository the list shows: all of them, or one. One control, at the right of the bar.
+struct RepoMenu: View {
   @ObservedObject var store: PRStore
   @ObservedObject var nav: Nav
-  let review: Bool
 
   var body: some View {
-    let all = review ? store.asks : store.prs
-    ScrollView(.horizontal, showsIndicators: false) {
+    let all = nav.side == .review ? store.asks : store.prs
+    Menu {
+      item(nil, "All repositories", all.count, 0)
+      Divider()
+      ForEach(Array(Repos.all.enumerated()), id: \.element) { i, r in item(r, Repos.short(r), all.filter { $0.repo == r }.count, i + 1) }
+    } label: {
       HStack(spacing: z(6)) {
-        chip(nil, "All", all)
-        ForEach(Array(Repos.all.enumerated()), id: \.element) { i, r in chip(r, Repos.short(r), all.filter { $0.repo == r }, key: i + 1) }
+        if let f = nav.focus { RepoTile(repo: f, size: 16) }
+        Text(nav.focus.map(Repos.short) ?? "All repositories").font(.system(size: Zoom.s * 13, weight: .medium)).lineLimit(1)
+        Image(systemName: "chevron.up.chevron.down").font(.system(size: Zoom.s * 9, weight: .semibold)).foregroundStyle(.secondary)
       }
-      .padding(.horizontal, z(12))
-    }
-    .padding(.bottom, z(8))
-  }
-
-  private func chip(_ repo: String?, _ title: String, _ prs: [PR], key: Int = 0) -> some View {
-    let on = nav.focus == repo
-    let needs = prs.filter(\.needsYou).count
-    return Button { withAnimation(.snappy(duration: 0.2)) { nav.focus = on ? nil : repo } } label: {
-      HStack(spacing: z(5)) {
-        if let repo { RepoTile(repo: repo, size: 15) }
-        Text(title).font(.system(size: Zoom.s * 11.5, weight: .semibold)).lineLimit(1)
-        if needs > 0 { Circle().fill(review ? Ask.new.color : Status.approved.color).frame(width: z(6), height: z(6)) }
-        Text("\(prs.count)").font(.system(size: Zoom.s * 10.5, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(.secondary)
-      }
-      .foregroundStyle(on ? Color.primary : Color.primary.opacity(0.75))
-      .padding(.horizontal, z(10)).frame(height: z(24))
-      .background(Capsule().fill(Color.primary.opacity(on ? 0.18 : 0.07)))
+      .foregroundStyle(nav.focus == nil ? Color.secondary : Color.primary)
+      .padding(.horizontal, z(10)).frame(height: z(28))
+      .background { if nav.focus != nil { Capsule().fill(Color.primary.opacity(0.12)) } }
       .contentShape(Capsule())
     }
-    .buttonStyle(.plain)
-    .help(repo.map { "Only \($0)" + (key <= 9 ? " (Command-\(key))" : "") } ?? "Every repository (Command-0)")
+    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+    .help("Show one repository, or all of them")
+  }
+
+  private func item(_ repo: String?, _ title: String, _ count: Int, _ key: Int) -> some View {
+    let on = Binding(get: { nav.focus == repo }, set: { _ in withAnimation(.snappy(duration: 0.2)) { nav.focus = repo } })
+    let row = Toggle(isOn: on) { Text(count > 0 ? "\(title)   \(count)" : title) }
+    return Group {
+      if key <= 9 { row.keyboardShortcut(KeyEquivalent(Character("\(key)")), modifiers: .command) } else { row }
+    }
   }
 }
 

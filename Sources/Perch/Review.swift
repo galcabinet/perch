@@ -237,7 +237,7 @@ struct Face: View {
   }
 }
 
-/// The two sides of the app, above the list: your own pull requests, and the ones that wait for you.
+/// The one bar above the list. Left: whose pull requests. Right: which repository.
 struct SideSwitch: View {
   @ObservedObject var store: PRStore
   @ObservedObject var nav: Nav
@@ -245,30 +245,26 @@ struct SideSwitch: View {
   var body: some View {
     let waiting = store.asks.filter { $0.ask?.yours == true }.count
     HStack(spacing: z(2)) {
-      part(.mine, "My PRs", "tray.full.fill", store.prs.count, nil)
-      part(.review, "To review", "eye.fill", waiting, waiting > 0 ? Ask.new.color : nil)
+      part(.mine, "My PRs", store.prs.count, nil)
+      part(.review, "To review", waiting, waiting > 0 ? Ask.new.color : nil)
+      Spacer(minLength: z(8))
+      if Repos.many { RepoMenu(store: store, nav: nav) }
     }
-    .padding(z(3))
-    .background(Capsule().fill(Color.black.opacity(0.18)))
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.horizontal, z(12)).padding(.top, z(2)).padding(.bottom, z(8))
+    .padding(.horizontal, z(12)).padding(.top, z(4)).padding(.bottom, z(8))
   }
 
-  private func part(_ side: Side, _ title: String, _ icon: String, _ count: Int, _ badge: Color?) -> some View {
+  private func part(_ side: Side, _ title: String, _ count: Int, _ mark: Color?) -> some View {
     let on = nav.side == side
     return Button { nav.side = side } label: {
       HStack(spacing: z(6)) {
-        Image(systemName: icon).font(.system(size: Zoom.s * 10, weight: .semibold))
-        Text(title).font(.system(size: Zoom.s * 12, weight: .semibold))
+        Text(title).font(.system(size: Zoom.s * 13, weight: .semibold)).foregroundStyle(on ? Color.primary : Color.secondary)
         if count > 0 {
-          Text("\(count)").font(.system(size: Zoom.s * 10.5, weight: .bold, design: .rounded).monospacedDigit())
-            .padding(.horizontal, z(6)).frame(height: z(16))
-            .background(Capsule().fill(badge ?? Color.primary.opacity(0.14)))
+          Text("\(count)").font(.system(size: Zoom.s * 12, weight: .semibold, design: .rounded).monospacedDigit())
+            .foregroundStyle(mark ?? Color.secondary)
         }
       }
-      .foregroundStyle(on ? Color.primary : Color.secondary)
-      .padding(.horizontal, z(12)).frame(height: z(26))
-      .background { if on { Capsule().fill(Color.primary.opacity(0.14)) } }
+      .padding(.horizontal, z(12)).frame(height: z(28))
+      .background { if on { Capsule().fill(Color.primary.opacity(0.12)) } }
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)

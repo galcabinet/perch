@@ -68,33 +68,19 @@ struct ClosedCard: View {
 
   var body: some View {
     if Settings.isSetUp {
-      Card(tint: tint) {
-        Button {
-          store.closedOpen.toggle()
-          if store.closedOpen { Task { await store.loadClosed() } }
-        } label: {
-          HStack(spacing: z(8)) {
-            Image(systemName: "archivebox.fill").font(.system(size: Zoom.s * 11, weight: .bold)).foregroundStyle(Color.primary.opacity(0.9))
-              .frame(width: z(24), height: z(24))
-              .background(RoundedRectangle(cornerRadius: z(7), style: .continuous).fill(tint.opacity(0.35)))
-            Text("Closed PRs").font(.system(size: Zoom.s * 16, weight: .bold, design: .rounded))
-            Spacer()
-            if store.closedOpen, store.closedTotal > 0 {
-              Text("\(store.closedTotal) closed").font(.system(size: Zoom.s * 11, weight: .medium)).foregroundStyle(Color.primary.opacity(0.8))
-                .padding(.horizontal, z(8)).padding(.vertical, z(3))
-                .background(Capsule().fill(tint.opacity(0.22)))
-            }
-            if store.closedLoading { ProgressView().controlSize(.small) }
-            Image(systemName: "chevron.right").font(.system(size: Zoom.s * 10, weight: .bold)).foregroundStyle(.secondary)
-              .rotationEffect(.degrees(store.closedOpen ? 90 : 0))
-              .frame(width: z(18))
-          }
-          .padding(.horizontal, z(10)).padding(.vertical, z(6))
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(store.closedOpen ? "Hide the closed PRs" : "Show the closed PRs")
-        if store.closedOpen {
+      SectionHead(title: "Closed", count: store.closedOpen && store.closedTotal > 0 ? store.closedTotal : nil, open: store.closedOpen,
+                  help: store.closedOpen ? "Hide the closed PRs" : "Show the closed PRs") {
+        withAnimation(.snappy(duration: 0.22)) { store.closedOpen.toggle() }
+        if store.closedOpen { Task { await store.loadClosed() } }
+      } mark: {
+        Image(systemName: "archivebox.fill").font(.system(size: Zoom.s * 9.5, weight: .bold)).foregroundStyle(Color.primary.opacity(0.85))
+          .frame(width: z(20), height: z(20))
+          .background(RoundedRectangle(cornerRadius: z(6), style: .continuous).fill(tint.opacity(0.4)))
+      } tail: {
+        if store.closedLoading { ProgressView().controlSize(.small) }
+      }
+      if store.closedOpen {
+        Card(tint: tint) {
           ForEach(store.closed) { ClosedRow(pr: $0, store: store) }
           if store.closed.isEmpty, !store.closedLoading {
             Text("No closed PRs").font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary).padding(.vertical, z(12))

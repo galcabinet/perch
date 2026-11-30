@@ -30,7 +30,6 @@ struct RootView: View {
         VStack(spacing: 0) {
           RunPanel(store: runs)
           SideSwitch(store: prs, nav: nav)
-          if Repos.many { RepoChips(store: prs, nav: nav, review: nav.side == .review) }
           PRList(store: prs, nav: nav, review: nav.side == .review)
         }
         .opacity(nav.opened == nil ? 1 : 0)
