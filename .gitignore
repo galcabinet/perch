@@ -2,3 +2,4 @@
 dist
 signing/
 .DS_Store
+tools/brand/node_modules/

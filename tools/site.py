@@ -15,6 +15,28 @@ TODAY = datetime.date.today().isoformat()
 INSTALL = f"curl -fsSL {BASE}/install.sh | sh"
 E = html.escape
 
+# Browser tab, iPhone home screen and installed web app icons, rendered by tools/brand/render.js.
+def icons(theme):
+    return f"""<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Perch">
+<meta name="application-name" content="Perch">
+<meta name="theme-color" content="{theme}">"""
+
+def share(slug, alt):
+    if not (DOCS / "og" / f"{slug}.jpg").exists(): slug = "home"
+    img = f"{BASE}/og/{slug}.jpg"
+    return f"""<meta property="og:image" content="{img}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{E(alt)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{img}">
+<meta name="twitter:image:alt" content="{E(alt)}">"""
+
+
 # Umami Cloud: visits, sources and countries, without cookies. The script below names what people do on a page:
 # buttons, downloads, links, the FAQ, the film, how far they read, and where a shared link came from.
 ANALYTICS = """<script defer src="https://cloud.umami.is/script.js" data-website-id="f08a43e1-d91c-4442-9b62-c82270e47dec" data-domains="perchgit.com"></script>
@@ -317,7 +339,7 @@ APP_LD = {"@type": "SoftwareApplication", "@id": BASE + "/#app", "name": "Perch"
           "description": "A free, open source Mac menu bar app for GitHub pull requests. See who approved, review and merge pull requests, and run your local dev servers without the browser.",
           "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
           "license": "https://opensource.org/licenses/MIT", "isAccessibleForFree": True,
-          "image": BASE + "/share.jpg", "screenshot": BASE + "/img/app.webp",
+          "image": BASE + "/og/home.jpg", "screenshot": BASE + "/img/app.webp",
           "codeRepository": f"https://github.com/{REPO}",
           "author": {"@type": "Person", "name": "galshichrur", "url": "https://github.com/galshichrur"}}
 
@@ -343,9 +365,9 @@ def shell(slug, title, desc, body, extra_ld=None, h1=None):
 <meta property="og:title" content="{E(title)}">
 <meta property="og:description" content="{E(desc)}">
 <meta property="og:url" content="{url}">
-<meta property="og:image" content="{BASE}/share.jpg">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="../favicon.png">
+{share(slug, (h1 or title) + ". Perch, a free Mac menu bar app for GitHub pull requests.")}
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+{icons("#1c1c1f")}
 <link rel="preload" href="../fonts/OpenRunde-Semibold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../site.css">
 {ld({"@context": "https://schema.org", "@graph": graph})}
@@ -515,12 +537,10 @@ def home_head():
 <meta property="og:title" content="Perch: keep your PRs for the gym">
 <meta property="og:description" content="Your GitHub pull requests in one small Mac window. Free and open source.">
 <meta property="og:url" content="{BASE}/">
-<meta property="og:image" content="{BASE}/share.jpg">
-<meta property="og:image:alt" content="The Perch window with pull requests as colored dots">
-<meta name="twitter:card" content="summary_large_image">
+{share("home", "Keep your PRs for the gym. The Perch window with pull requests as colored dots.")}
 <meta name="twitter:title" content="Perch: keep your PRs for the gym">
 <meta name="twitter:description" content="Your GitHub pull requests in one small Mac window. Free and open source.">
-<meta name="twitter:image" content="{BASE}/share.jpg">
+{icons("#dfe8f8")}
 {ld({"@context": "https://schema.org", "@graph": graph})}
 {ANALYTICS}
 """
@@ -537,6 +557,10 @@ def main():
     slugs = [p["slug"] for p in PAGES] + ["changelog"]
     write("sitemap.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n" +
           "".join(f"  <url><loc>{BASE}/{s + '/' if s else ''}</loc><lastmod>{TODAY}</lastmod></url>\n" for s in [""] + slugs) + "</urlset>\n")
+    write("site.webmanifest", json.dumps({"name": "Perch", "short_name": "Perch", "description": "GitHub pull requests in your Mac menu bar.",
+        "start_url": "/", "display": "browser", "background_color": "#dfe8f8", "theme_color": "#dfe8f8",
+        "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
+                  {"src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}, indent=1) + "\n")
     write("robots.txt", f"User-agent: *\nAllow: /\n\nSitemap: {BASE}/sitemap.xml\n")
     write("llms.txt", f"""# Perch
 
