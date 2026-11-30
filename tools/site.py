@@ -15,6 +15,10 @@ TODAY = datetime.date.today().isoformat()
 INSTALL = f"curl -fsSL {BASE}/install.sh | sh"
 E = html.escape
 
+# Umami Cloud: visits, sources and countries, without cookies. Clicks on the install and download buttons are named events.
+ANALYTICS = """<script defer src="https://cloud.umami.is/script.js" data-website-id="f08a43e1-d91c-4442-9b62-c82270e47dec"></script>
+<script>document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a,button");if(!a||!window.umami)return;var h=a.href||"",n=a.classList.contains("copycmd")?"Copy install command":h.indexOf("Perch.zip")>-1?"Download zip":h.indexOf("github.com/")>-1?"GitHub":h&&a.hostname!==location.hostname?"Outbound":null;if(n)umami.track(n,{page:location.pathname,label:(a.textContent||"").trim().slice(0,40),url:h})})</script>"""
+
 
 def release():
     try:
@@ -313,6 +317,7 @@ def shell(slug, title, desc, body, extra_ld=None, h1=None):
 <link rel="preload" href="../fonts/OpenRunde-Semibold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../site.css">
 {ld({"@context": "https://schema.org", "@graph": graph})}
+{ANALYTICS}
 </head>
 <body>
 <header class="top">
@@ -485,6 +490,7 @@ def home_head():
 <meta name="twitter:description" content="Your GitHub pull requests in one small Mac window. Free and open source.">
 <meta name="twitter:image" content="{BASE}/share.jpg">
 {ld({"@context": "https://schema.org", "@graph": graph})}
+{ANALYTICS}
 """
 
 def write(rel, text):
