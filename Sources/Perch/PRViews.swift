@@ -464,6 +464,7 @@ struct PRList: View {
       .background(GeometryReader { c in
         Color.clear.onAppear { Fit.seen(room: room, list: c.size.height, real: !shown.isEmpty) }
           .onChange(of: c.size.height) { h in Fit.seen(room: room, list: h, real: !shown.isEmpty) }
+          .onChange(of: room) { r in Fit.seen(room: r, list: c.size.height, real: !shown.isEmpty) }
       })
     }
   }
@@ -533,7 +534,32 @@ enum Fit {
   private static let started = Date()
   private static var pending: DispatchWorkItem?
 
+  /// What the window needs around the list, and how tall the list is. Kept up to date for the shortcut.
+  private static var chrome: CGFloat?
+  private static var listHeight: CGFloat = 0
+
+  /// The shortcut brings the window to the middle of the screen the pointer is on, as tall as its list.
+  static func summon(_ w: NSWindow, list fits: Bool, animate: Bool = false) {
+    let mouse = NSEvent.mouseLocation
+    guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? w.screen ?? NSScreen.main else { return }
+    let area = screen.visibleFrame
+    var f = w.frame
+    if fits, let chrome, listHeight > 0 {
+      f.size.height = min(max(chrome + listHeight + z(6), w.minSize.height), area.height * 0.9)
+    }
+    f.size.height = min(f.height, area.height)
+    f.size.width = min(f.width, area.width)
+    f.origin.x = (area.midX - f.width / 2).rounded()
+    // A little above the middle, where the eye rests.
+    f.origin.y = min(area.midY - f.height / 2 + area.height * 0.04, area.maxY - f.height).rounded()
+    if abs(f.height - w.frame.height) > 2 || abs(f.minX - w.frame.minX) > 2 || abs(f.minY - w.frame.minY) > 2 { w.setFrame(f, display: true, animate: animate) }
+  }
+
   static func seen(room: CGFloat, list: CGFloat, real: Bool) {
+    if real, room > 0, list > 0, let w = NSApp.windows.first(where: { $0 is MainWindow }) {
+      chrome = w.frame.height - room
+      listHeight = list
+    }
     guard real, !demo, Date().timeIntervalSince(started) < 12, room > 0, list > 0 else { return }
     pending?.cancel()
     // A short wait, so the height is taken once the list has settled and not for every row that arrives.

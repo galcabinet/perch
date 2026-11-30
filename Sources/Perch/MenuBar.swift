@@ -101,8 +101,15 @@ extension AppDelegate {
     // Remember who had the keys, so Esc can hand them back.
     let front = NSWorkspace.shared.frontmostApplication
     before = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
+    UserDefaults.standard.set(true, forKey: "placedOnce")
+    Fit.summon(window, list: prs.opened == nil)
     bringBack()
     summoned = true
+    // Things may have changed while the window was away. Once it has drawn, take the height again.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+      guard let self, self.summoned, self.window.isVisible else { return }
+      Fit.summon(self.window, list: self.prs.opened == nil, animate: true)
+    }
   }
 
   /// Esc after the shortcut: the window goes away and the app that was in front gets the keys back.
