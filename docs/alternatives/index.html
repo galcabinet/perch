@@ -18,8 +18,37 @@
 <link rel="preload" href="../fonts/OpenRunde-Semibold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../site.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://perchgit.com/alternatives/","url":"https://perchgit.com/alternatives/","name":"Mac apps for GitHub pull requests, compared: Perch","description":"An honest look at four free Mac menu bar apps for GitHub: Perch, Gitify, Trailer and PullBar. What each one is for, and when to pick which.","isPartOf":{"@id":"https://perchgit.com/#site"},"about":{"@id":"https://perchgit.com/#app"},"dateModified":"2026-11-30"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Perch","item":"https://perchgit.com/"},{"@type":"ListItem","position":2,"name":"Mac menu bar apps for GitHub, compared","item":"https://perchgit.com/alternatives/"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Can I use Perch together with one of the others?","acceptedAnswer":{"@type":"Answer","text":"Yes. They do not get in each other's way. Some people keep Gitify for notifications and Perch for pull requests."}},{"@type":"Question","name":"Is Perch a GitHub client?","acceptedAnswer":{"@type":"Answer","text":"For pull requests, yes: you can read, comment, review and merge. It does not cover issues, releases or repository settings."}}]}]}</script>
-<script defer src="https://cloud.umami.is/script.js" data-website-id="f08a43e1-d91c-4442-9b62-c82270e47dec"></script>
-<script>document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a,button");if(!a||!window.umami)return;var h=a.href||"",n=a.classList.contains("copycmd")?"Copy install command":h.indexOf("Perch.zip")>-1?"Download zip":h.indexOf("github.com/")>-1?"GitHub":h&&a.hostname!==location.hostname?"Outbound":null;if(n)umami.track(n,{page:location.pathname,label:(a.textContent||"").trim().slice(0,40),url:h})})</script>
+<script defer src="https://cloud.umami.is/script.js" data-website-id="f08a43e1-d91c-4442-9b62-c82270e47dec" data-domains="perchgit.com"></script>
+<script>(function(){
+var page=location.pathname,q=[];
+function t(n,d){d=d||{};d.page=page;window.umami?umami.track(n,d):q.push([n,d])}
+var w=setInterval(function(){if(window.umami){clearInterval(w);q.forEach(function(x){umami.track(x[0],x[1])});q=[]}},500);
+setTimeout(function(){clearInterval(w)},15000);
+var u=new URLSearchParams(location.search),src=u.get("ref")||u.get("utm_source");
+if(src)t("Arrived from",{source:src.toLowerCase().slice(0,30),campaign:(u.get("utm_campaign")||"").slice(0,40)});
+if(document.title.indexOf("Page not found")===0)t("Missing page",{path:page,from:document.referrer.slice(0,120)});
+document.addEventListener("click",function(e){
+  var a=e.target.closest&&e.target.closest("a,button");if(!a)return;
+  var h=a.href||"",l=(a.textContent||"").trim().slice(0,40),inFoot=!!a.closest("footer"),spot=inFoot?"footer":(a.closest("section,header,article")||{}).id||(a.closest("header")?"header":"");
+  var d={label:l,spot:spot};
+  if(a.classList.contains("copycmd"))t("Copy install command",d);
+  else if(h.indexOf("Perch.zip")>-1)t("Download zip",d);
+  else if(h.indexOf("install.sh")>-1)t("Open install script",d);
+  else if(h.indexOf("github.com/")>-1){d.to=h.replace("https://github.com/","").slice(0,60);t("GitHub",d)}
+  else if(h&&a.hostname&&a.hostname!==location.hostname){d.to=a.hostname;t("Outbound",d)}
+  else if(h&&a.hostname===location.hostname&&a.pathname!==location.pathname){d.to=a.pathname;t("Page link",d)}
+  else if(h&&a.hash){d.to=a.hash;t("Jump",d)}
+},true);
+document.addEventListener("copy",function(){var x=String(getSelection()).trim();if(x)t("Copy text",{text:x.slice(0,60),command:x.indexOf("install.sh")>-1})});
+document.addEventListener("toggle",function(e){var el=e.target;if(el.tagName==="DETAILS"&&el.open){var s=el.querySelector("summary");t("FAQ open",{question:(s?s.textContent:"").trim().slice(0,80)})}},true);
+document.querySelectorAll("video").forEach(function(v){var half=false;
+  v.addEventListener("play",function(){t("Film play",{at:Math.round(v.currentTime)})});
+  v.addEventListener("timeupdate",function(){if(!half&&v.duration&&v.currentTime/v.duration>.5){half=true;t("Film half")}});
+  v.addEventListener("ended",function(){t("Film end")})});
+if("IntersectionObserver"in window){var seen={};var o=new IntersectionObserver(function(es){es.forEach(function(x){
+  var id=x.target.id||x.target.tagName.toLowerCase();if(x.isIntersecting&&!seen[id]){seen[id]=1;o.unobserve(x.target);t(id==="footer"?"Read to end":"Section seen",{section:id})}})},{threshold:.35});
+  document.querySelectorAll("section[id]").forEach(function(s){o.observe(s)});var f=document.querySelector("footer");if(f)o.observe(f)}
+})()</script>
 </head>
 <body>
 <header class="top">
