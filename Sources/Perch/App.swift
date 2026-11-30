@@ -191,7 +191,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     if let i = args.firstIndex(of: "--setupshot"), args.count > i + 1 {
-      let v = NSHostingView(rootView: SetupView(first: args.contains("--first"), done: {}).background(Color(white: 0.16)))
+      let v = args.contains("--caps")
+        ? NSHostingView(rootView: AnyView(HStack { Text("Open Perch from any app"); Spacer(); KeyCaps(keys: ["⌥", "Space"]) }
+            .padding(14).frame(width: 420).background(Color(white: 0.16)).environment(\.colorScheme, .dark)))
+        : NSHostingView(rootView: AnyView(SetupView(first: args.contains("--first"), done: {}).background(Color(white: 0.16))))
       v.frame = NSRect(origin: .zero, size: v.fittingSize)
       let w = NSWindow(contentRect: v.frame, styleMask: [.titled], backing: .buffered, defer: false)
       w.contentView = v

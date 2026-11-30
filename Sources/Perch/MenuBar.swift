@@ -78,17 +78,20 @@ extension AppDelegate {
     window.makeKeyAndOrderFront(nil)
   }
 
-  /// Control-Option-P, from any app: the same as a click on the dots. Registered with the system, so it needs
-  /// no permission and costs nothing while it waits.
+  /// Option-Space, from any app: the same as a click on the dots. Registered with the system, so it needs
+  /// no permission and costs nothing while it waits. Control-Option-P, the first shortcut, still works.
   func installHotKey() {
     var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
     InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
       DispatchQueue.main.async { (NSApp.delegate as? AppDelegate)?.hotKeyPressed() }
       return noErr
     }, 1, &spec, nil, nil)
-    var ref: EventHotKeyRef?
-    let id = EventHotKeyID(signature: OSType(0x50524348), id: 1)  // "PRCH"
-    RegisterEventHotKey(UInt32(kVK_ANSI_P), UInt32(controlKey | optionKey), id, GetApplicationEventTarget(), 0, &ref)
+    let keys: [(Int, Int)] = [(kVK_Space, optionKey), (kVK_ANSI_P, controlKey | optionKey)]
+    for (i, k) in keys.enumerated() {
+      var ref: EventHotKeyRef?
+      let id = EventHotKeyID(signature: OSType(0x50524348), id: UInt32(i + 1))  // "PRCH"
+      RegisterEventHotKey(UInt32(k.0), UInt32(k.1), id, GetApplicationEventTarget(), 0, &ref)
+    }
   }
 
   @objc func hotKeyPressed() {

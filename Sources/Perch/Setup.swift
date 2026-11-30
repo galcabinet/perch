@@ -181,8 +181,7 @@ struct SetupView: View {
           HStack {
             Text("Open Perch from any app")
             Spacer()
-            Text("⌃ ⌥ P").font(.system(size: 12, weight: .semibold, design: .rounded)).padding(.horizontal, 8).frame(height: 22)
-              .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.1)))
+            KeyCaps(keys: ["⌥", "Space"])
           }
           Toggle("Open GitHub links in Perch", isOn: $links.v)
         } footer: {
@@ -362,5 +361,19 @@ private struct ZoomRow: View {
         .frame(width: 28, height: 22).contentShape(Rectangle())
     }
     .buttonStyle(.plain).foregroundStyle(enabled ? .primary : .tertiary).disabled(!enabled).help(help)
+  }
+}
+
+/// A shortcut drawn as keys, one cap per key, all the same height and type size.
+struct KeyCaps: View {
+  let keys: [String]
+  var body: some View {
+    HStack(spacing: 4) {
+      ForEach(keys, id: \.self) { key in
+        Text(key).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+          .padding(.horizontal, 7).frame(minWidth: 24, minHeight: 22)
+          .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.08)))
+      }
+    }
   }
 }

@@ -50,7 +50,7 @@ PAGES = [
       ("h2", "How it stays out of the way"),
       ("ul", ["It has no Dock icon. Three small dots sit in the menu bar.",
               "One click on the dots opens the window. One more click closes it.",
-              "<b>Control-Option-P</b> opens it from any app.",
+              "<b>Option-Space</b> opens it from any app.",
               "A small pill drops in under the menu bar when a review arrives. An approval gets confetti.",
               "It uses 0% CPU while idle."]),
       ("h2", "How fast it knows"),
