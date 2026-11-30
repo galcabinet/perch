@@ -16,6 +16,7 @@ final class Onboard: ObservableObject {
   @Published var reviewer = Settings.reviewer
   @Published var projects = Projects.load()
   @Published var channel = UserDefaults.standard.string(forKey: "slackChannel") ?? ""
+  @Published var token = Keychain.get("slack-token") ?? ""
   @Published var assistant = Assistant.current
   @Published var atLogin = true
   private var watching = false
@@ -172,6 +173,7 @@ final class Onboard: ObservableObject {
     d.set(clean(reviewer), forKey: "reviewer")
     Projects.save(projects.map { p in var p = p; p.runs = p.runs.filter { !clean($0.command).isEmpty }; return p })
     d.set(clean(channel), forKey: "slackChannel")
+    Keychain.set("slack-token", clean(token))
     Assistant.choose(assistant)
     LoginItem.set(atLogin)
   }
@@ -340,10 +342,12 @@ struct OnboardView: View {
         }
         big("Add a project folder", "plus") { m.addFolder() }
       }
-      extra("paperplane.fill", "Slack", "Send a pull request for review in one click. Paste the channel's link.") {
-        TextField("", text: $m.channel, prompt: Text("Right-click a channel, Copy link")).textFieldStyle(.plain).font(.system(size: 12.5))
-          .padding(.horizontal, 10).frame(height: 30)
-          .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black.opacity(0.22)))
+      extra("paperplane.fill", "Slack", "Send a pull request for review in one click, as you.\n" + Slack.steps) {
+        HStack(spacing: 8) {
+          slot { TextField("", text: $m.channel, prompt: Text("Channel link")).textFieldStyle(.plain).font(.system(size: 12.5)) }
+          slot { SecureField("", text: $m.token, prompt: Text("Token")).textFieldStyle(.plain).font(.system(size: 12.5)) }
+        }
+        big("Get a token", "arrow.up.right") { openLink(Slack.tokenPage) }
       }
       extra("power", "Open at login", "Perch waits quietly in the menu bar and tells you when a review comes in.") {
         Toggle("", isOn: $m.atLogin).labelsHidden().toggleStyle(.switch)
@@ -362,7 +366,7 @@ struct OnboardView: View {
         check(true, m.picked.count == 1 ? "Repository" : "Repositories", m.picked.map(Repos.shortName).joined(separator: ", "))
         check(!m.projects.isEmpty, "Local projects", m.projects.isEmpty ? "None yet" : m.projects.map(\.name).joined(separator: ", "))
         check(m.assistant != nil, "AI", m.assistant.map { "\($0.name), on \($0.model)" } ?? "None on this Mac")
-        check(!m.channel.isEmpty, "Slack", m.channel.isEmpty ? "Not connected" : "Connected")
+        check(slack, "Slack", slack ? "Connected" : "Not connected")
       }
       .padding(8).plate(RoundedRectangle(cornerRadius: 18, style: .continuous))
       .padding(.horizontal, 60).padding(.top, 28)
@@ -400,6 +404,13 @@ struct OnboardView: View {
       Spacer(minLength: 0)
     }
     .padding(.horizontal, 8).frame(height: 46)
+  }
+
+  private var slack: Bool { !m.channel.isEmpty && !m.token.isEmpty }
+
+  private func slot<V: View>(@ViewBuilder _ content: () -> V) -> some View {
+    content().padding(.horizontal, 10).frame(height: 30)
+      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black.opacity(0.22)))
   }
 
   private func extra<V: View>(_ icon: String, _ title: String, _ words: String, @ViewBuilder _ content: () -> V) -> some View {

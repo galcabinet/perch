@@ -1124,232 +1124,6 @@ echo "RESULT:OK"
     return String(raw[r])
   }
 
-  /// The workspace the Slack app on this Mac is signed in to.
-  private var slackTeam: String? {
-    let file = NSHomeDirectory() + "/Library/Application Support/Slack/storage/root-state.json"
-    guard let d = FileManager.default.contents(atPath: file),
-          let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-          let ws = j["workspaces"] as? [String: Any] else { return nil }
-    let raw = UserDefaults.standard.string(forKey: "slackChannel") ?? ""
-    let named = ws.first { raw.contains("//\(($0.value as? [String: Any])?["domain"] as? String ?? "-").slack.com") }
-    return named?.key ?? ws.keys.sorted().first
-  }
-
-  /// Sends through the Slack app that is already signed in: opens the channel, pastes, presses Return.
-  private func sendThroughSlackApp(_ pr: PR, channel: String) {
-    guard let team = slackTeam else { flash("The Slack app is not signed in on this Mac"); return }
-    let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-    guard AXIsProcessTrustedWithOptions(prompt) else {
-      flash("Allow Perch under Accessibility, then click again"); return
-    }
-    Task {
-      let r = await slackPaste(pr.url, link: "slack://channel?team=\(team)&id=\(channel)", send: true)
-      guard r.ok else { flash(r.note); return }
-      sent.insert(pr.id)
-      markSent(pr)
-      flash("Sent #\(pr.number) to Slack")
-      try? await Task.sleep(nanoseconds: 2_500_000_000)
-      sent.remove(pr.id)
-    }
-  }
-
-  /// What Slack's message box holds right now, read through Accessibility. Nil when it cannot be read.
-  private func slackDraft() -> String? {
-    guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.tinyspeck.slackmacgap").first else { return nil }
-    let el = AXUIElementCreateApplication(app.processIdentifier)
-    // Slack is an Electron app: it describes its window only after it is asked to.
-    AXUIElementSetAttributeValue(el, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-    var focused: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(el, kAXFocusedUIElementAttribute as CFString, &focused) == .success, let f = focused else { return nil }
-    var value: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(f as! AXUIElement, kAXValueAttribute as CFString, &value) == .success else { return nil }
-    return value as? String
-  }
-
-  /// The title of Slack's front window, such as "general (Channel) - Acme - Slack".
-  private func slackWindowTitle() -> String? {
-    guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.tinyspeck.slackmacgap").first else { return nil }
-    var win: CFTypeRef?, title: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(app.processIdentifier), kAXFocusedWindowAttribute as CFString, &win) == .success,
-          let w = win, AXUIElementCopyAttributeValue(w as! AXUIElement, kAXTitleAttribute as CFString, &title) == .success else { return nil }
-    return title as? String
-  }
-
-  /// What Accessibility says about Slack's focused element. Only for the test's report.
-  private func slackFocusInfo() -> String {
-    guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.tinyspeck.slackmacgap").first else { return "no slack" }
-    let el = AXUIElementCreateApplication(app.processIdentifier)
-    let set = AXUIElementSetAttributeValue(el, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-    var focused: CFTypeRef?
-    let got = AXUIElementCopyAttributeValue(el, kAXFocusedUIElementAttribute as CFString, &focused)
-    var out = "set=\(set.rawValue) focused=\(got.rawValue)"
-    if let f = focused {
-      var role: CFTypeRef?, names: CFArray?
-      AXUIElementCopyAttributeValue(f as! AXUIElement, kAXRoleAttribute as CFString, &role)
-      AXUIElementCopyAttributeNames(f as! AXUIElement, &names)
-      out += " role=\(role as? String ?? "?") attrs=\((names as? [String] ?? []).prefix(40))"
-    }
-    var win: CFTypeRef?, title: CFTypeRef?
-    if AXUIElementCopyAttributeValue(el, kAXFocusedWindowAttribute as CFString, &win) == .success, let w = win {
-      AXUIElementCopyAttributeValue(w as! AXUIElement, kAXTitleAttribute as CFString, &title)
-      out += " windowTitleRead=\(title != nil)"
-    }
-    return out
-  }
-
-  /// Opens the channel in the Slack app, pastes the text and, with `send`, presses Return.
-  /// Without `send` it empties the message box again, so nothing is posted: that is the test.
-  /// Return is never pressed when the message box can be read and does not hold the text.
-  func slackPaste(_ text: String, link: String, send: Bool, mustShow: String? = nil) async -> (ok: Bool, note: String) {
-    let board = NSPasteboard.general
-    let before = board.string(forType: .string)
-    board.clearContents()
-    board.setString(text, forType: .string)
-    let back = NSWorkspace.shared.frontmostApplication
-    defer {
-      board.clearContents()
-      if let before { board.setString(before, forType: .string) }
-      back?.activate()
-    }
-    NSWorkspace.shared.open(URL(string: link)!)
-    var front = false
-    for _ in 0..<40 {
-      try? await Task.sleep(nanoseconds: 100_000_000)
-      if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.tinyspeck.slackmacgap" { front = true; break }
-    }
-    guard front else { return (false, "Slack did not open") }
-    // Wait until the channel is really open. Slack's window is called just "Slack" while it loads, and
-    // a paste in that moment goes nowhere: a fixed wait was too short on a slow load and lost the message.
-    var loaded = false, readable = false
-    for _ in 0..<60 {
-      try? await Task.sleep(nanoseconds: 150_000_000)
-      _ = slackDraft()  // also asks Slack to describe its window, so the read after the paste works
-      guard let title = slackWindowTitle() else { continue }
-      readable = true
-      if title != "Slack", !title.isEmpty { loaded = true; break }
-    }
-    if readable, !loaded { return (false, "Slack did not open the channel, nothing was sent") }
-    // The message box takes the cursor a moment after the channel shows.
-    try? await Task.sleep(nanoseconds: readable ? 600_000_000 : 1_500_000_000)
-    // Keys go to whatever app is in front. If the user moved to another app meanwhile, type nothing.
-    func slackInFront() -> Bool { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.tinyspeck.slackmacgap" }
-    func key(_ code: CGKeyCode, command: Bool = false) {
-      guard slackInFront() else { return }
-      for down in [true, false] {
-        let e = CGEvent(keyboardEventSource: CGEventSource(stateID: .combinedSessionState), virtualKey: code, keyDown: down)
-        e?.flags = command ? .maskCommand : []
-        e?.post(tap: .cghidEventTap)
-      }
-    }
-    // Slack reports a pasted link without its "https://", so that is what the read is compared with.
-    let needle = text.replacingOccurrences(of: "https://", with: "")
-    var already = slackDraft()
-    // Slack builds its description of the page a while after it is first asked. The test waits for it;
-    // a real send gives it a moment and then goes on without the read.
-    for _ in 0..<(send ? 4 : 80) where already == nil {
-      try? await Task.sleep(nanoseconds: 250_000_000)
-      already = slackDraft()
-    }
-    if !send {
-      // The test types into the message box and then empties it, so it must first be sure the box
-      // holds nothing of the user's.
-      guard let already else {
-        try? await Task.sleep(nanoseconds: 2_000_000_000)
-        return (false, "The message box could not be read, so the test did not type into it. " + slackFocusInfo())
-      }
-      let mine = already.contains(needle)
-      if !mine, !already.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        return (false, "The message box already holds a draft (\(already.count) characters), so the test left it alone. " + slackFocusInfo())
-      }
-      if !mine { key(9, command: true) }  // paste
-      try? await Task.sleep(nanoseconds: 700_000_000)
-      let draft = slackDraft()
-      key(0, command: true)  // select all
-      try? await Task.sleep(nanoseconds: 150_000_000)
-      key(51)  // delete
-      try? await Task.sleep(nanoseconds: 500_000_000)
-      let left = slackDraft()?.trimmingCharacters(in: .whitespacesAndNewlines)
-      let held = draft?.contains(needle) == true
-      return (held && left?.isEmpty == true,
-              "before: \(already.debugDescription.prefix(60)), after paste: \((draft ?? "unreadable").debugDescription.prefix(120)), after clearing: \((left ?? "unreadable").debugDescription.prefix(60)). " + slackFocusInfo())
-    }
-    guard slackInFront() else { return (false, "Slack is not in front any more, nothing was sent") }
-    key(9, command: true)  // paste
-    try? await Task.sleep(nanoseconds: 500_000_000)
-    if let draft = slackDraft(), !draft.contains(needle) {
-      return (false, "Slack was not ready, nothing was sent. Click again")
-    }
-    guard slackInFront() else { return (false, "Slack is not in front any more. The link is in the message box, not sent") }
-    // A test may name what the window must show, so the message can only go to that one place.
-    if let mustShow {
-      let title = slackWindowTitle() ?? ""
-      guard title.contains(mustShow) else { return (false, "wrong place, nothing sent: window is \(title.debugDescription)") }
-    }
-    key(36)  // return
-    try? await Task.sleep(nanoseconds: 600_000_000)
-    guard mustShow != nil else { return (true, "") }
-    // The test also checks that the message left the box.
-    var left = slackDraft()
-    for _ in 0..<8 where left?.contains(needle) == true {
-      try? await Task.sleep(nanoseconds: 250_000_000)
-      left = slackDraft()
-    }
-    let gone = left.map { !$0.contains(needle) }
-    return (gone == true, "window \((slackWindowTitle() ?? "").debugDescription), box after Return: \((left ?? "unreadable").debugDescription.prefix(40))")
-  }
-
-  /// Read-only: opens the channel and reports what Accessibility sees in Slack. Types nothing.
-  func slackProbe() async -> String {
-    guard let channel = slackChannel, let team = slackTeam else { return "not set up" }
-    let back = NSWorkspace.shared.frontmostApplication
-    defer { back?.activate() }
-    var link = "slack://channel?team=\(team)&id=\(channel)"
-    if CommandLine.arguments.contains("--self"),
-       let d = FileManager.default.contents(atPath: NSHomeDirectory() + "/Library/Application Support/Slack/storage/root-state.json"),
-       let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-       let me = (j["workspacesMeta"] as? [String: Any])?["selectedUserId"] as? String { link = "slack://user?team=\(team)&id=\(me)" }
-    NSWorkspace.shared.open(URL(string: link)!)
-    var lines: [String] = []
-    for i in 0..<8 {
-      try? await Task.sleep(nanoseconds: 600_000_000)
-      let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
-      guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.tinyspeck.slackmacgap").first else { return "no slack" }
-      let el = AXUIElementCreateApplication(app.processIdentifier)
-      AXUIElementSetAttributeValue(el, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-      var win: CFTypeRef?, title: CFTypeRef?, focused: CFTypeRef?, role: CFTypeRef?
-      AXUIElementCopyAttributeValue(el, kAXFocusedWindowAttribute as CFString, &win)
-      if let w = win { AXUIElementCopyAttributeValue(w as! AXUIElement, kAXTitleAttribute as CFString, &title) }
-      let got = AXUIElementCopyAttributeValue(el, kAXFocusedUIElementAttribute as CFString, &focused)
-      if let f = focused { AXUIElementCopyAttributeValue(f as! AXUIElement, kAXRoleAttribute as CFString, &role) }
-      // Every text area in the window, with what it holds.
-      var areas: [String] = []
-      func walk(_ e: AXUIElement, _ depth: Int) {
-        guard depth < 40, areas.count < 6 else { return }
-        var r: CFTypeRef?, kids: CFTypeRef?
-        AXUIElementCopyAttributeValue(e, kAXRoleAttribute as CFString, &r)
-        if (r as? String) == "AXTextArea" {
-          var v: CFTypeRef?
-          AXUIElementCopyAttributeValue(e, kAXValueAttribute as CFString, &v)
-          areas.append(((v as? String) ?? "?").debugDescription)
-        }
-        AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &kids)
-        for k in (kids as? [AXUIElement]) ?? [] { walk(k, depth + 1) }
-      }
-      if i == 7, let w = win { walk(w as! AXUIElement, 0) }
-      lines.append("t=\(i) front=\(front) window=\((title as? String ?? "none").debugDescription) focus=\(got.rawValue) role=\(role as? String ?? "-") draft=\((slackDraft() ?? "unreadable").debugDescription.prefix(60)) areas=\(areas)")
-    }
-    return lines.joined(separator: "\n")
-  }
-
-  /// The test for the Slack path: everything a send does, except pressing Return.
-  func slackDryRun() async -> String {
-    guard let channel = slackChannel else { return "no channel saved" }
-    guard let team = slackTeam else { return "Slack is not signed in" }
-    guard AXIsProcessTrusted() else { return "Accessibility is not granted" }
-    let r = await slackPaste("https://github.com/\(Repos.all.first ?? "")/pull/1", link: "slack://channel?team=\(team)&id=\(channel)", send: false)
-    return (r.ok ? "PASS " : "FAIL ") + r.note
-  }
-
   /// Remembers which commit went out, so the row can say "sent, waiting for review" until the branch changes.
   private func markSent(_ pr: PR) {
     var all = UserDefaults.standard.dictionary(forKey: "sentHeads") as? [String: [String: Any]] ?? [:]
@@ -1368,9 +1142,9 @@ echo "RESULT:OK"
       NotificationCenter.default.post(name: .openSettings, object: nil)
       return
     }
-    // No token saved: use the Slack app itself. A token is only for sending without the app.
     guard let token = Keychain.get("slack-token"), !token.isEmpty else {
-      sendThroughSlackApp(pr, channel: channel)
+      flash("Add a Slack token in Settings first")
+      NotificationCenter.default.post(name: .openSettings, object: nil)
       return
     }
     Task {
@@ -1386,12 +1160,12 @@ echo "RESULT:OK"
       }
       if j["ok"] as? Bool == true {
         sent.insert(pr.id)
-      markSent(pr)
+        markSent(pr)
         flash("Sent #\(pr.number) to Slack")
         try? await Task.sleep(nanoseconds: 2_500_000_000)
         sent.remove(pr.id)
       } else {
-        flash("Slack said: \(j["error"] as? String ?? "error")")
+        flash(Slack.plain(j["error"] as? String ?? "error"))
       }
     }
   }
@@ -1406,6 +1180,27 @@ echo "RESULT:OK"
 }
 
 extension Notification.Name { static let merged = Notification.Name("merged"); static let openSettings = Notification.Name("openSettings") }
+
+/// Slack is reached with the user's own token and nothing else: Perch never opens or drives the Slack app.
+enum Slack {
+  static let steps = "1. Press Get a token, then Create.\n2. Press Install to Workspace, then Allow.\n3. Open OAuth & Permissions, copy the User OAuth Token and paste it here."
+  /// Slack's own page for a new app, already filled in: an app named Perch that may only send messages as you.
+  static var tokenPage: String {
+    let manifest = #"{"display_information":{"name":"Perch"},"oauth_config":{"scopes":{"user":["chat:write"]}}}"#
+    var ok = CharacterSet.alphanumerics; ok.insert(charactersIn: "-._~")
+    return "https://api.slack.com/apps?new_app=1&manifest_json=" + (manifest.addingPercentEncoding(withAllowedCharacters: ok) ?? "")
+  }
+  /// Slack's error codes, in words.
+  static func plain(_ code: String) -> String {
+    switch code {
+    case "invalid_auth", "not_authed", "token_revoked", "account_inactive", "token_expired": "The Slack token does not work. Paste a new one in Settings"
+    case "channel_not_found": "Slack cannot find that channel. Check the link in Settings"
+    case "not_in_channel": "Join the channel in Slack first"
+    case "missing_scope": "The Slack token may not send messages. It needs chat:write"
+    default: "Slack said: \(code)"
+    }
+  }
+}
 
 enum Keychain {
   static let service = "Perch"

@@ -139,11 +139,14 @@ struct SetupView: View {
         }
         Section {
           field("Channel link", "right-click a channel, Copy link", $channel.v)
-          SecureField("User token", text: $token.v, prompt: Text("optional"))
+          HStack {
+            SecureField("Token", text: $token.v, prompt: Text("xoxp-"))
+            Button("Get a token") { openLink(Slack.tokenPage) }
+          }
         } header: {
           head("Slack", "paperplane.fill", Color(red: 0.98, green: 0.47, blue: 0.68))
         } footer: {
-          note("A token is only for sending without opening Slack.")
+          note("Send a pull request for review in one click, as you.\n" + Slack.steps)
         }
         Section {
           AssistantPicker(choice: $assistant.v)

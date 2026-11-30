@@ -243,15 +243,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     if let i = args.firstIndex(of: "--snapshot"), args.count > i + 1 { return snapshot(to: args[i + 1]) }
     if args.contains("--selftest") { return selfTest() }
     if let i = args.firstIndex(of: "--runtest"), args.count > i + 2 { return runTest(args[i + 1], args[i + 2]) }
-    if let i = args.firstIndex(of: "--slacktest"), args.count > i + 1 {
-      let file = args[i + 1]
-      Task { @MainActor in
-        let r = args.contains("--probe") ? await prs.slackProbe() : await prs.slackDryRun()
-        try? r.write(toFile: file, atomically: true, encoding: .utf8)
-        exit(0)
-      }
-      return
-    }
     if let i = args.firstIndex(of: "--windowtest"), args.count > i + 1 { return windowTest(args[i + 1]) }
     if let i = args.firstIndex(of: "--detailtest"), args.count > i + 1 { return detailTest(args[i + 1]) }
     if let i = args.firstIndex(of: "--heraldtest"), args.count > i + 1 {
@@ -407,6 +398,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         try? await Task.sleep(nanoseconds: 800_000_000)
         openSettings()
         try? await Task.sleep(nanoseconds: 2_000_000_000)
+        // A third value scrolls the page down that many points first, to picture a section further down.
+        if args.count > i + 2, let y = Double(args[i + 2]), let root = settings?.contentView {
+          func all(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(all) }
+          for sv in all(root) { sv.contentView.scroll(to: NSPoint(x: 0, y: y)); sv.reflectScrolledClipView(sv.contentView) }
+          try? await Task.sleep(nanoseconds: 600_000_000)
+        }
         typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         if let w = settings, let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
            let shot = unsafeBitCast(sym, to: Fn.self)(.null, 1 << 3, UInt32(w.windowNumber), 1 << 0)?.takeRetainedValue(),

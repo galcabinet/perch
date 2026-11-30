@@ -31,7 +31,7 @@ Free and open source. macOS 14 or later, Apple silicon and Intel. The first star
 
 - [GitHub CLI](https://cli.github.com), signed in. The welcome screen helps with both.
 - Optional: [Claude Code](https://claude.com/claude-code). With it, Perch reads each review to decide between amber and red, and gives stacks and PRs short names. Without it, Perch uses GitHub's own review state.
-- Optional: the Slack app, to send links as you.
+- Optional: a Slack token, to send links as you. Settings shows how to get one.
 - Optional: [T3 Code](https://t3.codes). If you write your pull requests with agents there, Perch shows a chat button on each pull request and opens the chat that made it. It reads T3 Code's records on your Mac and changes nothing.
 
 ## Your data
