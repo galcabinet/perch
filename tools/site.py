@@ -8,7 +8,7 @@ When the site moves to its own domain, change BASE below, put the domain in docs
 """
 import datetime, html, json, pathlib, re, subprocess
 
-BASE = "https://galshichrur.github.io/perch"   # no slash at the end
+BASE = "https://perchgit.com"   # no slash at the end
 REPO = "galshichrur/perch"
 DOCS = pathlib.Path(__file__).resolve().parent.parent / "docs"
 TODAY = datetime.date.today().isoformat()

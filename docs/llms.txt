@@ -2,17 +2,17 @@
 
 > Perch is a free, open source Mac menu bar app for GitHub pull requests. It shows every pull request you opened and every one that waits for your review, opens them inside the app, merges them (a whole stack in one click) and runs your local dev servers. It needs macOS 14 or later and the GitHub CLI. Current version: 1.5.6. License: MIT. Price: free.
 
-Install: `curl -fsSL https://galshichrur.github.io/perch/install.sh | sh`
+Install: `curl -fsSL https://perchgit.com/install.sh | sh`
 
 ## Guides
-- [GitHub pull requests in your Mac menu bar](https://galshichrur.github.io/perch/github-menu-bar-app/): Perch puts your GitHub pull requests in the Mac menu bar. Three dots show what is approved, waiting or blocked. Free and open source, macOS 14 or later.
-- [Review pull requests without opening GitHub](https://galshichrur.github.io/perch/code-review/): Perch lists every pull request that waits for your review, tells you when it is your turn, and lets you approve or request changes without the browser.
-- [Stacked pull requests, in order, merged in one click](https://galshichrur.github.io/perch/stacked-pull-requests/): Perch shows stacked pull requests in the order they land and merges a whole approved stack in one click, so the rest of the stack keeps its approvals.
-- [Every dev server on your Mac, in one place](https://galshichrur.github.io/perch/dev-servers/): Perch finds every local dev server on your Mac, shows its project, branch and port, and starts or stops it in one click. Free and open source.
-- [Perch works with Claude Code, Codex and Gemini](https://galshichrur.github.io/perch/ai/): Perch uses the AI tool already signed in on your Mac (Claude Code, Codex or Gemini) to name stacks, sum up each pull request and read reviews. No key needed.
-- [Install Perch on your Mac](https://galshichrur.github.io/perch/install/): Install Perch with one Terminal command. If macOS says "Apple could not verify Perch", here is the fix: Open Anyway in Privacy & Security.
-- [Mac menu bar apps for GitHub, compared](https://galshichrur.github.io/perch/alternatives/): An honest look at four free Mac menu bar apps for GitHub: Perch, Gitify, Trailer and PullBar. What each one is for, and when to pick which.
-- [Changelog](https://galshichrur.github.io/perch/changelog/): every release, newest first
+- [GitHub pull requests in your Mac menu bar](https://perchgit.com/github-menu-bar-app/): Perch puts your GitHub pull requests in the Mac menu bar. Three dots show what is approved, waiting or blocked. Free and open source, macOS 14 or later.
+- [Review pull requests without opening GitHub](https://perchgit.com/code-review/): Perch lists every pull request that waits for your review, tells you when it is your turn, and lets you approve or request changes without the browser.
+- [Stacked pull requests, in order, merged in one click](https://perchgit.com/stacked-pull-requests/): Perch shows stacked pull requests in the order they land and merges a whole approved stack in one click, so the rest of the stack keeps its approvals.
+- [Every dev server on your Mac, in one place](https://perchgit.com/dev-servers/): Perch finds every local dev server on your Mac, shows its project, branch and port, and starts or stops it in one click. Free and open source.
+- [Perch works with Claude Code, Codex and Gemini](https://perchgit.com/ai/): Perch uses the AI tool already signed in on your Mac (Claude Code, Codex or Gemini) to name stacks, sum up each pull request and read reviews. No key needed.
+- [Install Perch on your Mac](https://perchgit.com/install/): Install Perch with one Terminal command. If macOS says "Apple could not verify Perch", here is the fix: Open Anyway in Privacy & Security.
+- [Mac menu bar apps for GitHub, compared](https://perchgit.com/alternatives/): An honest look at four free Mac menu bar apps for GitHub: Perch, Gitify, Trailer and PullBar. What each one is for, and when to pick which.
+- [Changelog](https://perchgit.com/changelog/): every release, newest first
 
 ## Facts
 - Platform: macOS 14 or later, Apple silicon and Intel. Not available for Windows or Linux.

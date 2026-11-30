@@ -1,14 +1,14 @@
 <p align="center"><img src="docs/img/icon-128.png" width="96" alt="Perch"></p>
 <h1 align="center">Perch</h1>
 <p align="center">Your pull requests and local dev servers in one quiet Mac window.<br>
-<a href="https://galshichrur.github.io/perch">Website</a> · <a href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip">Download for Mac</a></p>
+<a href="https://perchgit.com">Website</a> · <a href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip">Download for Mac</a></p>
 
 <p align="center"><img src="docs/img/app.webp" width="560" alt="The Perch window"></p>
 
 ## Install
 
 ```sh
-curl -fsSL https://galshichrur.github.io/perch/install.sh | sh
+curl -fsSL https://perchgit.com/install.sh | sh
 ```
 
 Paste that in Terminal. It downloads Perch, puts it in Applications and opens it.

@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Install Perch on Mac, and fix &quot;Apple could not verify&quot;</title>
 <meta name="description" content="Install Perch with one Terminal command. If macOS says &quot;Apple could not verify Perch&quot;, here is the fix: Open Anyway in Privacy &amp; Security.">
-<link rel="canonical" href="https://galshichrur.github.io/perch/install/">
+<link rel="canonical" href="https://perchgit.com/install/">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Perch">
 <meta property="og:title" content="Install Perch on Mac, and fix &quot;Apple could not verify&quot;">
 <meta property="og:description" content="Install Perch with one Terminal command. If macOS says &quot;Apple could not verify Perch&quot;, here is the fix: Open Anyway in Privacy &amp; Security.">
-<meta property="og:url" content="https://galshichrur.github.io/perch/install/">
-<meta property="og:image" content="https://galshichrur.github.io/perch/share.jpg">
+<meta property="og:url" content="https://perchgit.com/install/">
+<meta property="og:image" content="https://perchgit.com/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../favicon.png">
 <link rel="preload" href="../fonts/OpenRunde-Semibold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../site.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://galshichrur.github.io/perch/install/","url":"https://galshichrur.github.io/perch/install/","name":"Install Perch on Mac, and fix \"Apple could not verify\"","description":"Install Perch with one Terminal command. If macOS says \"Apple could not verify Perch\", here is the fix: Open Anyway in Privacy & Security.","isPartOf":{"@id":"https://galshichrur.github.io/perch/#site"},"about":{"@id":"https://galshichrur.github.io/perch/#app"},"dateModified":"2026-11-30"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Perch","item":"https://galshichrur.github.io/perch/"},{"@type":"ListItem","position":2,"name":"Install Perch on your Mac","item":"https://galshichrur.github.io/perch/install/"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is the install command safe?","acceptedAnswer":{"@type":"Answer","text":"It is a short script you can read first at galshichrur.github.io/perch/install.sh. It downloads the release from GitHub and copies the app to Applications."}},{"@type":"Question","name":"Does Perch open at login?","acceptedAnswer":{"@type":"Answer","text":"You choose. There is a switch in Settings."}},{"@type":"Question","name":"Can I build it myself?","acceptedAnswer":{"@type":"Answer","text":"Yes. The source is on GitHub and builds with the Swift tools that come with Xcode's Command Line Tools."}}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://perchgit.com/install/","url":"https://perchgit.com/install/","name":"Install Perch on Mac, and fix \"Apple could not verify\"","description":"Install Perch with one Terminal command. If macOS says \"Apple could not verify Perch\", here is the fix: Open Anyway in Privacy & Security.","isPartOf":{"@id":"https://perchgit.com/#site"},"about":{"@id":"https://perchgit.com/#app"},"dateModified":"2026-11-30"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Perch","item":"https://perchgit.com/"},{"@type":"ListItem","position":2,"name":"Install Perch on your Mac","item":"https://perchgit.com/install/"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is the install command safe?","acceptedAnswer":{"@type":"Answer","text":"It is a short script you can read first at perchgit.com/install.sh. It downloads the release from GitHub and copies the app to Applications."}},{"@type":"Question","name":"Does Perch open at login?","acceptedAnswer":{"@type":"Answer","text":"You choose. There is a switch in Settings."}},{"@type":"Question","name":"Can I build it myself?","acceptedAnswer":{"@type":"Answer","text":"Yes. The source is on GitHub and builds with the Swift tools that come with Xcode's Command Line Tools."}}]}]}</script>
 </head>
 <body>
 <header class="top">
@@ -31,7 +31,7 @@
   <div class="prose">
 <h2 id="install-from-terminal">Install from Terminal</h2>
 <p>Open Terminal, paste this line and press Return:</p>
-<pre><code>curl -fsSL https://galshichrur.github.io/perch/install.sh | sh</code></pre>
+<pre><code>curl -fsSL https://perchgit.com/install.sh | sh</code></pre>
 <p>It downloads the latest release, puts Perch in your Applications folder and opens it. This is the way to use, because a copy installed like this is not stopped by macOS.</p>
 <h2 id="first-start">First start</h2>
 <ol><li><b>Connect GitHub.</b> Perch looks for the GitHub CLI, helps you install it if it is missing, and signs you in with a code in the browser.</li><li><b>Pick your repositories.</b> Perch lists the repositories where you have open pull requests. Tick every one you work in.</li><li><b>Pick your AI tool.</b> Claude Code, Codex or Gemini, if one is on your Mac. You can skip this.</li><li><b>Done.</b> Three dots appear in the menu bar.</li></ol>
@@ -47,14 +47,14 @@
 <p>Perch updates itself. It checks for a new release, verifies that it has the same signature, and swaps itself in while its window is out of sight. Settings shows your version and the last check.</p>
 <p>To remove Perch, quit it from the menu bar dots and drag it from Applications to the Trash.</p>
   <h2 id="questions">Questions</h2>
-  <div class="faq"><details><summary>Is the install command safe?</summary><p>It is a short script you can read first at <a href="https://galshichrur.github.io/perch/install.sh">galshichrur.github.io/perch/install.sh</a>. It downloads the release from GitHub and copies the app to Applications.</p></details><details><summary>Does Perch open at login?</summary><p>You choose. There is a switch in Settings.</p></details><details><summary>Can I build it myself?</summary><p>Yes. The source is on <a href="https://github.com/galshichrur/perch">GitHub</a> and builds with the Swift tools that come with Xcode's Command Line Tools.</p></details></div>
+  <div class="faq"><details><summary>Is the install command safe?</summary><p>It is a short script you can read first at <a href="https://perchgit.com/install.sh">perchgit.com/install.sh</a>. It downloads the release from GitHub and copies the app to Applications.</p></details><details><summary>Does Perch open at login?</summary><p>You choose. There is a switch in Settings.</p></details><details><summary>Can I build it myself?</summary><p>Yes. The source is on <a href="https://github.com/galshichrur/perch">GitHub</a> and builds with the Swift tools that come with Xcode's Command Line Tools.</p></details></div>
   </div>
 </article>
 <section class="more"><h2>Keep reading</h2><div class="cards"><a class="card" href="../github-menu-bar-app/"><b>GitHub pull requests in your Mac menu bar</b><span>Perch puts your GitHub pull requests in the Mac menu bar. Three dots show what is approved, waiting or blocked. Free and open source, macOS 14 or later.</span></a><a class="card" href="../ai/"><b>Perch works with Claude Code, Codex and Gemini</b><span>Perch uses the AI tool already signed in on your Mac (Claude Code, Codex or Gemini) to name stacks, sum up each pull request and read reviews. No key needed.</span></a><a class="card" href="../changelog/"><b>Changelog</b><span>Every release of Perch, newest first.</span></a></div></section>
 <section class="get">
   <h2>Get Perch</h2>
   <p>Free and open source. macOS 14 or later.</p>
-  <pre><code>curl -fsSL https://galshichrur.github.io/perch/install.sh | sh</code></pre>
+  <pre><code>curl -fsSL https://perchgit.com/install.sh | sh</code></pre>
   <p class="fine">Paste it in Terminal and Perch opens. Version 1.5.6. <a href="../install/">Other ways to install</a></p>
 </section>
 </main>

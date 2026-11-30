@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs Perch, a small Mac app: https://galshichrur.github.io/perch
+# Installs Perch, a small Mac app: https://perchgit.com
 set -e
 [ "$(uname)" = "Darwin" ] || { echo "Perch is a Mac app." >&2; exit 1; }
 TMP="$(mktemp -d)"
