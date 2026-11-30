@@ -67,7 +67,7 @@ struct ClosedCard: View {
   private let tint = Palette.colors[Palette.graphite].color
 
   var body: some View {
-    if Settings.isSetUp {
+    if Settings.isSetUp, store.blocked == nil || !store.prs.isEmpty {
       SectionHead(title: "Closed", count: store.closedOpen && store.closedTotal > 0 ? store.closedTotal : nil, open: store.closedOpen,
                   help: store.closedOpen ? "Hide the closed PRs" : "Show the closed PRs") {
         withAnimation(.snappy(duration: 0.22)) { store.closedOpen.toggle() }
@@ -79,12 +79,13 @@ struct ClosedCard: View {
       } tail: {
         if store.closedLoading { ProgressView().controlSize(.small) }
       }
-      if store.closedOpen {
+      if store.closedOpen, store.closed.isEmpty {
+        if !store.closedLoading {
+          Text("No closed PRs").font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, z(14))
+        }
+      } else if store.closedOpen {
         Card(tint: tint) {
           ForEach(store.closed) { ClosedRow(pr: $0, store: store) }
-          if store.closed.isEmpty, !store.closedLoading {
-            Text("No closed PRs").font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary).padding(.vertical, z(12))
-          }
           if store.closedCursor != nil {
             Button { Task { await store.loadClosed(more: true) } } label: {
               Text("Show more").font(.system(size: Zoom.s * 11, weight: .semibold))
