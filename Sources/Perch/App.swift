@@ -908,16 +908,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     (w.contentView as? NSHostingView<SetupView>)?.sizingOptions = []
     w.setContentSize(SetupView.size)
     w.center()
-    // Next to the main window when it shows, so it reads as part of Perch.
+    // On top of the main window when it shows, centered on it and a little above its middle.
     if window.showing, let v = window.screen?.visibleFrame {
       var f = w.frame
-      f.origin.x = window.frame.minX - f.width - 12 >= v.minX ? window.frame.minX - f.width - 12 : min(window.frame.maxX + 12, v.maxX - f.width)
-      f.origin.y = max(v.minY, window.frame.maxY - f.height)
+      f.origin.x = min(max(window.frame.midX - f.width / 2, v.minX), v.maxX - f.width)
+      f.origin.y = min(max(window.frame.midY - f.height / 2 + min(window.frame.height * 0.08, 60), v.minY), v.maxY - f.height)
       w.setFrame(f, display: false)
     }
     settings = w
+    // A short fade in place of the system's zoom, so it is there at once.
+    w.animationBehavior = .none
+    w.alphaValue = 0
     NSApp.activate(ignoringOtherApps: true)
     w.makeKeyAndOrderFront(nil)
+    NSAnimationContext.runAnimationGroup { c in c.duration = 0.12; w.animator().alphaValue = 1 }
     // Nothing is selected when Settings opens, so keys typed before a click on a field do not land in the
     // repository name. A field takes the keys once it is clicked.
     for delay in [0.0, 0.15] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak w] in w?.makeFirstResponder(nil) } }

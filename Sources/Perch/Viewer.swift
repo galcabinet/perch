@@ -331,13 +331,20 @@ extension EnvironmentValues {
 /// whatever the Mac's own setting says.
 struct QuietScroller: NSViewRepresentable {
   final class Probe: NSView {
+    static func scrolls(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrolls) }
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); apply() }
     func apply() {
-      DispatchQueue.main.async { [weak self] in
-        guard let s = self?.enclosingScrollView else { return }
-        s.scrollerStyle = .overlay
-        s.autohidesScrollers = true
-        s.verticalScroller?.controlSize = .mini
+      for delay in [0.0, 0.2] {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+          guard let self else { return }
+          // Inside a scroll view, that one. Behind one (a Form), the scroll views next to it.
+          let found = self.enclosingScrollView.map { [$0] } ?? self.superview?.superview.map(Self.scrolls) ?? []
+          for s in found {
+            s.scrollerStyle = .overlay
+            s.autohidesScrollers = true
+            s.verticalScroller?.controlSize = .mini
+          }
+        }
       }
     }
   }
