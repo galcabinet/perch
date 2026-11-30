@@ -293,6 +293,8 @@ final class Pages: ObservableObject {
   @Published var busy: Set<Int> = []
 }
 
+struct Blocked: Equatable { var text: String; var link: String }
+
 @MainActor
 final class PRStore: ObservableObject {
   @Published var prs: [PR] = []
@@ -309,6 +311,9 @@ final class PRStore: ObservableObject {
   var viewer: String { get { UserDefaults.standard.string(forKey: "viewer") ?? Config.author } set { UserDefaults.standard.set(newValue, forKey: "viewer") } }
   @Published var loading = false
   @Published var error: String?
+  /// GitHub refuses a repository (two-step login, single sign-on, no access). A search does not say so: it answers with an empty list.
+  @Published var blocked: Blocked?
+  var accessAsked = Date.distantPast
   @Published var updated: Date?
   @Published var sent: Set<Int> = []
   var pulse: Task<Void, Never>?
@@ -454,7 +459,7 @@ final class PRStore: ObservableObject {
   func settingsChanged() {
     closed = []; closedTotal = 0; closedCursor = nil; details = [:]; parsed = [:]; opened = nil
     nav.focus = nil; nav.objectWillChange.send()
-    lastList = []; prs = []; askList = []; asks = []; askUpdated = nil; askLoaded = false; knownAsk = [:]; clashes = [:]; stackOf = [:]; stacksSig = ""; error = nil; updated = nil
+    lastList = []; prs = []; askList = []; asks = []; askUpdated = nil; askLoaded = false; knownAsk = [:]; clashes = [:]; stackOf = [:]; stacksSig = ""; error = nil; blocked = nil; accessAsked = .distantPast; updated = nil
     Task { await refresh() }
   }
 
@@ -474,6 +479,29 @@ final class PRStore: ObservableObject {
     } else if visible, Date().timeIntervalSince(updated!) > Config.pollSeconds {
       // Coming back to the app: let the window come up first, then read.
       Task { try? await Task.sleep(nanoseconds: 600_000_000); await refresh() }
+    }
+  }
+
+  /// Asks GitHub for each repository by name, which is the one call that says why it is refused.
+  func checkAccess() async {
+    accessAsked = Date()
+    let repos = Repos.all.filter { $0.split(separator: "/").count == 2 }
+    guard !repos.isEmpty else { blocked = nil; return }
+    let q = "query{" + repos.enumerated().map { i, r in
+      let p = r.split(separator: "/")
+      return "r\(i):repository(owner:\"\(p[0])\",name:\"\(p[1])\"){id}"
+    }.joined() + "}"
+    let r = await run(Config.gh, ["api", "graphql", "-f", "query=\(q)"])
+    guard let root = try? JSONSerialization.jsonObject(with: Data(r.out.utf8)) as? [String: Any], root["data"] != nil else { return }
+    guard let e = (root["errors"] as? [[String: Any]])?.first, let key = (e["path"] as? [Any])?.first as? String,
+          let i = Int(key.dropFirst()), repos.indices.contains(i) else { blocked = nil; return }
+    let repo = repos[i], org = String(repo.split(separator: "/")[0]), why = e["message"] as? String ?? ""
+    if (e["extensions"] as? [String: Any])?["saml_failure"] as? Bool == true {
+      blocked = Blocked(text: "Sign in to \(org) with SSO", link: "https://github.com/orgs/\(org)/sso")
+    } else if why.contains("two-factor") {
+      blocked = Blocked(text: "\(org) needs two-step login", link: "https://github.com/settings/security")
+    } else {
+      blocked = Blocked(text: "GitHub does not show \(repo)", link: "https://github.com/\(repo)")
     }
   }
 
@@ -504,6 +532,7 @@ final class PRStore: ObservableObject {
       return
     }
     error = nil
+    if arr.isEmpty || blocked != nil || Date().timeIntervalSince(accessAsked) > 600 { Task { await checkAccess() } }
     let iso = ISO8601DateFormatter()
     func nodes(_ o: [String: Any], _ k: String) -> [[String: Any]] { (o[k] as? [String: Any])?["nodes"] as? [[String: Any]] ?? [] }
     func byReviewer(_ x: [String: Any]) -> Bool {

@@ -450,7 +450,12 @@ struct PRList: View {
           }
         }
         if shown.isEmpty {
-          if store.error == nil, (review ? store.askUpdated : store.updated) == nil, Settings.isSetUp { Skeleton() } else {
+          if store.error == nil, (review ? store.askUpdated : store.updated) == nil, Settings.isSetUp { Skeleton() } else if store.error == nil, let b = store.blocked {
+            VStack(spacing: z(10)) {
+              Text(b.text).font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary)
+              Button("Fix on GitHub") { if let u = URL(string: b.link) { NSWorkspace.shared.open(u) } }.controlSize(.small)
+            }.frame(maxWidth: .infinity).padding(.vertical, z(40))
+          } else {
             Text(store.error ?? (review ? "Nothing waits for your review" : "No open PRs"))
               .font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, z(40))
           }
@@ -517,7 +522,7 @@ struct PRFooter: View {
   var focus: String? = nil
   var body: some View {
     HStack {
-      Text(store.toast ?? store.error ?? (store.updated.map { "Updated \($0.formatted(date: .omitted, time: .shortened))" } ?? ""))
+      Text(store.toast ?? store.error ?? store.blocked?.text ?? (store.updated.map { "Updated \($0.formatted(date: .omitted, time: .shortened))" } ?? ""))
         .lineLimit(1)
       Spacer()
       Text(review ? "\(store.asks.filter { $0.ask?.yours == true && (focus == nil || $0.repo == focus) }.count) for you" : "\(store.prs.filter { focus == nil || $0.repo == focus }.count) open")
