@@ -81,7 +81,11 @@ final class MainWindow: NSWindow {
     ignoresMouseEvents = true
     // Out of Mission Control and the window cycle while it is clear.
     collectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary]
+    policy()
   }
+
+  /// After this turn, so the window is on screen first and the shortcut stays instant.
+  private func policy() { DispatchQueue.main.async { (NSApp.delegate as? AppDelegate)?.syncPolicy() } }
 
   private func unveil() {
     guard veiled else { return }
@@ -93,10 +97,20 @@ final class MainWindow: NSWindow {
     alphaValue = 1
   }
 
-  override func makeKeyAndOrderFront(_ sender: Any?) { unveil(); super.makeKeyAndOrderFront(sender) }
-  override func orderFront(_ sender: Any?) { unveil(); super.orderFront(sender) }
-  override func orderFrontRegardless() { unveil(); super.orderFrontRegardless() }
-  override func orderOut(_ sender: Any?) { super.orderOut(sender); unveil() }
+  override func makeKeyAndOrderFront(_ sender: Any?) { unveil(); super.makeKeyAndOrderFront(sender); policy() }
+  override func orderFront(_ sender: Any?) { unveil(); super.orderFront(sender); policy() }
+  override func orderFrontRegardless() { unveil(); super.orderFrontRegardless(); policy() }
+  override func orderOut(_ sender: Any?) { super.orderOut(sender); unveil(); policy() }
+  override func close() { super.close(); policy() }
+
+  // Glass has a dimmer look for a window that is not in front. This window often is not, and at start it
+  // shows before the app is active, so its panes changed their look a moment later. It always draws as the
+  // window in front. These are the questions AppKit asks itself before it draws; they are not in its headers.
+  @objc func _hasActiveAppearance() -> Bool { true }
+  @objc func _hasKeyAppearance() -> Bool { true }
+  @objc func _hasMainAppearance() -> Bool { true }
+  @objc func hasKeyAppearance() -> Bool { true }
+  @objc func hasMainAppearance() -> Bool { true }
 
   override func becomeKey() {
     super.becomeKey()
@@ -757,7 +771,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     updateVisibility()
   }
 
+  /// While the window is open, Perch is a normal app: it is in Command-Tab and the Dock, also when another
+  /// app covers it. Once the window is closed it is only the dots in the menu bar again.
+  func syncPolicy() {
+    guard CommandLine.arguments.count == 1 else { return }
+    let want: NSApplication.ActivationPolicy = window.showing || window.isMiniaturized ? .regular : .accessory
+    if NSApp.activationPolicy() != want { NSApp.setActivationPolicy(want) }
+  }
+
   private func updateVisibility() {
+    syncPolicy()
     let now = window.showing && window.occlusionState.contains(.visible)
     guard now != visible else { return }
     visible = now

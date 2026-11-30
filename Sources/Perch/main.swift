@@ -107,7 +107,7 @@ MainActor.assumeIsolated {
   let app = NSApplication.shared
   let delegate = AppDelegate()
   app.delegate = delegate
-  // No Dock icon: Perch is opened from its dots in the menu bar. Checks run from the command line keep a normal app.
+  // It starts as the dots in the menu bar only, and is a normal app while its window is open (syncPolicy). Checks run from the command line keep a normal app.
   app.setActivationPolicy(testing ? .regular : .accessory)
   app.run()
 }
