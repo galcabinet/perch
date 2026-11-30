@@ -75,8 +75,9 @@ extension AppDelegate {
       UserDefaults.standard.set(true, forKey: "placedOnce")
     }
     if window.isMiniaturized { window.deminiaturize(nil) }
-    NSApp.activate(ignoringOtherApps: true)
+    // The window first, so it is on screen before the app has finished coming forward.
     window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
   }
 
   /// Option-Space, from any app: the same as a click on the dots. Registered with the system, so it needs
@@ -84,7 +85,8 @@ extension AppDelegate {
   func installHotKey() {
     var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
     InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-      DispatchQueue.main.async { (NSApp.delegate as? AppDelegate)?.hotKeyPressed() }
+      // The key arrives on the main thread. No hop to a later turn: every millisecond counts here.
+      MainActor.assumeIsolated { (NSApp.delegate as? AppDelegate)?.hotKeyPressed() }
       return noErr
     }, 1, &spec, nil, nil)
     let keys: [(Int, Int)] = [(kVK_Space, optionKey), (kVK_ANSI_P, controlKey | optionKey)]
@@ -97,7 +99,7 @@ extension AppDelegate {
 
   @objc func hotKeyPressed() {
     guard Settings.isSetUp else { showWindow(); return }
-    if windowInSight, NSApp.isActive { window.orderOut(nil); summoned = false; return }
+    if windowInSight, NSApp.isActive { dismissSummoned(); return }
     // Remember who had the keys, so Esc can hand them back.
     let front = NSWorkspace.shared.frontmostApplication
     before = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
@@ -107,7 +109,7 @@ extension AppDelegate {
     summoned = true
     // Things may have changed while the window was away. Once it has drawn, take the height again.
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-      guard let self, self.summoned, self.window.isVisible else { return }
+      guard let self, self.summoned, self.window.showing else { return }
       Fit.summon(self.window, list: self.prs.opened == nil, animate: true)
     }
   }
@@ -115,14 +117,14 @@ extension AppDelegate {
   /// Esc after the shortcut: the window goes away and the app that was in front gets the keys back.
   func dismissSummoned() {
     summoned = false
-    window.orderOut(nil)
-    before?.activate()
+    // With an app to hand the keys to, the window stays drawn and only turns clear. Otherwise it goes for real.
+    if let b = before, !b.isTerminated { window.veil(); b.activate() } else { window.orderOut(nil) }
     before = nil
   }
 
   /// True when the window is showing on the desktop in view, with nothing from another app lying over it.
   var windowInSight: Bool {
-    guard window.isVisible, window.isOnActiveSpace, !window.isMiniaturized else { return false }
+    guard window.showing, window.isOnActiveSpace, !window.isMiniaturized else { return false }
     let mine = ProcessInfo.processInfo.processIdentifier
     let above = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow, .excludeDesktopElements], CGWindowID(window.windowNumber)) as? [[String: Any]] ?? []
     // Screen coordinates here count from the top of the main screen.

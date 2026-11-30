@@ -67,6 +67,37 @@ final class MainWindow: NSWindow {
     }
   }
 
+  /// Away, but still drawn. A window that is ordered out throws its picture away and takes 50 to 100 ms to
+  /// draw again. Veiled, it only turns clear and lets clicks through, so the shortcut shows it at once.
+  private(set) var veiled = false
+  private var keptBehavior: NSWindow.CollectionBehavior = []
+  var showing: Bool { isVisible && !veiled }
+
+  func veil() {
+    guard isVisible, !veiled else { return }
+    veiled = true
+    keptBehavior = collectionBehavior
+    alphaValue = 0
+    ignoresMouseEvents = true
+    // Out of Mission Control and the window cycle while it is clear.
+    collectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary]
+  }
+
+  private func unveil() {
+    guard veiled else { return }
+    veiled = false
+    collectionBehavior = keptBehavior
+    ignoresMouseEvents = false
+    // On another desktop it has to come over the normal way.
+    if !isOnActiveSpace { super.orderOut(nil) }
+    alphaValue = 1
+  }
+
+  override func makeKeyAndOrderFront(_ sender: Any?) { unveil(); super.makeKeyAndOrderFront(sender) }
+  override func orderFront(_ sender: Any?) { unveil(); super.orderFront(sender) }
+  override func orderFrontRegardless() { unveil(); super.orderFrontRegardless() }
+  override func orderOut(_ sender: Any?) { super.orderOut(sender); unveil() }
+
   override func becomeKey() {
     super.becomeKey()
     // Play the click back only once the button is up, so the down and the up arrive in order.
@@ -182,6 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     window.isOpaque = false
     window.backgroundColor = .clear
     window.minSize = minWindow
+    window.animationBehavior = .none  // no grow-in: it is simply there
     // It opens on the desktop in view, and next to a full screen app, without throwing the user to another desktop.
     window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
     window.tabbingMode = .disallowed
@@ -727,7 +759,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   }
 
   private func updateVisibility() {
-    let now = window.isVisible && window.occlusionState.contains(.visible)
+    let now = window.showing && window.occlusionState.contains(.visible)
     guard now != visible else { return }
     visible = now
     runs.setVisible(now)
@@ -877,7 +909,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     w.setContentSize(SetupView.size)
     w.center()
     // Next to the main window when it shows, so it reads as part of Perch.
-    if window.isVisible, let v = window.screen?.visibleFrame {
+    if window.showing, let v = window.screen?.visibleFrame {
       var f = w.frame
       f.origin.x = window.frame.minX - f.width - 12 >= v.minX ? window.frame.minX - f.width - 12 : min(window.frame.maxX + 12, v.maxX - f.width)
       f.origin.y = max(v.minY, window.frame.maxY - f.height)

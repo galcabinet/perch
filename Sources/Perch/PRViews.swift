@@ -547,12 +547,14 @@ enum Fit {
     if fits, let chrome, listHeight > 0 {
       f.size.height = min(max(chrome + listHeight + z(6), w.minSize.height), area.height * 0.9)
     }
+    // One width that shows every row in full, whatever it was dragged to before.
+    f.size.width = max(z(680), w.minSize.width)
     f.size.height = min(f.height, area.height)
     f.size.width = min(f.width, area.width)
     f.origin.x = (area.midX - f.width / 2).rounded()
     // A little above the middle, where the eye rests.
     f.origin.y = min(area.midY - f.height / 2 + area.height * 0.04, area.maxY - f.height).rounded()
-    if abs(f.height - w.frame.height) > 2 || abs(f.minX - w.frame.minX) > 2 || abs(f.minY - w.frame.minY) > 2 { w.setFrame(f, display: true, animate: animate) }
+    if abs(f.height - w.frame.height) > 2 || abs(f.width - w.frame.width) > 2 || abs(f.minX - w.frame.minX) > 2 || abs(f.minY - w.frame.minY) > 2 { w.setFrame(f, display: true, animate: animate) }
   }
 
   static func seen(room: CGFloat, list: CGFloat, real: Bool) {
@@ -571,7 +573,7 @@ enum Fit {
       let want = f.height - room + list + z(6)
       f.size.height = min(max(want, w.minSize.height), screen.visibleFrame.height)
       f.origin.y = max(top - f.size.height, screen.visibleFrame.minY)
-      if abs(f.height - w.frame.height) > 2 { w.setFrame(f, display: true, animate: w.isVisible) }
+      if abs(f.height - w.frame.height) > 2 { w.setFrame(f, display: true, animate: (w as? MainWindow)?.showing ?? w.isVisible) }
     }
     pending = work
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
