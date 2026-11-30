@@ -62,6 +62,7 @@ extension AppDelegate {
     // One click opens, one click closes. "Open" means the user can see it: on this desktop and with no other
     // app's window over it. Whether Perch is the active app says nothing here, because a click on a menu bar
     // icon does not make its app active, and that is what made the window show twice.
+    summoned = false
     if windowInSight { window.orderOut(nil); return }
     bringBack()
   }
@@ -96,7 +97,20 @@ extension AppDelegate {
 
   @objc func hotKeyPressed() {
     guard Settings.isSetUp else { showWindow(); return }
-    if windowInSight, NSApp.isActive { window.orderOut(nil) } else { bringBack() }
+    if windowInSight, NSApp.isActive { window.orderOut(nil); summoned = false; return }
+    // Remember who had the keys, so Esc can hand them back.
+    let front = NSWorkspace.shared.frontmostApplication
+    before = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
+    bringBack()
+    summoned = true
+  }
+
+  /// Esc after the shortcut: the window goes away and the app that was in front gets the keys back.
+  func dismissSummoned() {
+    summoned = false
+    window.orderOut(nil)
+    before?.activate()
+    before = nil
   }
 
   /// True when the window is showing on the desktop in view, with nothing from another app lying over it.

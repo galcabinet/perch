@@ -150,6 +150,9 @@ enum Confetti {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
   var window: MainWindow!
+  /// True while the window is up because of the shortcut. Then Esc closes it. Another app in front ends it.
+  var summoned = false
+  var before: NSRunningApplication?
   var settings: NSWindow?
   var onboard: Onboard?
   var statusItem: NSStatusItem?
@@ -629,9 +632,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         self.prs.opened = nil
         return nil
       }
-      guard let self, e.keyCode == 53, e.window === self.window, self.prs.opened != nil, !(self.window.firstResponder is NSTextView) else { return e }
-      self.prs.opened = nil
+      guard let self, e.keyCode == 53, e.window === self.window, !(self.window.firstResponder is NSTextView) else { return e }
+      // With the list showing, Esc closes a window that the shortcut opened.
+      if self.prs.opened != nil { self.prs.opened = nil } else if self.summoned { self.dismissSummoned() } else { return e }
       return nil
+    }
+    NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+      Task { @MainActor in self?.summoned = false }
     }
     NotificationCenter.default.addObserver(forName: .merged, object: nil, queue: .main) { _ in
       Task { @MainActor in Confetti.fire() }
