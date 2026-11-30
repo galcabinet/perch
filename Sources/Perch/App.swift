@@ -413,6 +413,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
            let png = NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:]) {
           try? png.write(to: URL(fileURLWithPath: args[i + 1]))
           print("settings window \(Int(w.frame.width))x\(Int(w.frame.height)), a text field has the keys: \(w.firstResponder is NSTextView)")
+          func scrolls(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrolls) }
+          for sv in scrolls(w.contentView!) { print("scroll view \(type(of: sv)) style \(sv.scrollerStyle.rawValue) scroller \(type(of: sv.verticalScroller as Any)) hides \(sv.autohidesScrollers)") }
         }
         exit(0)
       }
@@ -925,6 +927,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     // Nothing is selected when Settings opens, so keys typed before a click on a field do not land in the
     // repository name. A field takes the keys once it is clicked.
     for delay in [0.0, 0.15] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak w] in w?.makeFirstResponder(nil) } }
+    // A thin scroll bar over the list, shown only while it scrolls, whatever the Mac's scroll bar setting is.
+    for delay in [0.0, 0.1, 0.5] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak w] in w.map(Self.quietScrollers) } }
+  }
+
+  static func quietScrollers(_ w: NSWindow) {
+    func scrolls(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrolls) }
+    for s in w.contentView.map(scrolls) ?? [] where s.scrollerStyle != .overlay {
+      s.scrollerStyle = .overlay
+      s.autohidesScrollers = true
+    }
   }
 
   // MARK: Checks without a screen
