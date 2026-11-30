@@ -6,9 +6,10 @@ Run it from the repository root:   python3 tools/site.py
 
 When the site moves to its own domain, change BASE below, put the domain in docs/CNAME and run it again.
 """
-import datetime, html, json, pathlib, re, subprocess
+import sys, datetime, html, json, pathlib, re, subprocess
 
 BASE = "https://perchgit.com"   # no slash at the end
+INDEXNOW = "2c90abc5ab896d957ca94081f3f211cb"
 REPO = "galshichrur/perch"
 DOCS = pathlib.Path(__file__).resolve().parent.parent / "docs"
 TODAY = datetime.date.today().isoformat()
@@ -550,7 +551,17 @@ def write(rel, text):
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(text)
 
+def ping():
+    """Tells Bing, Yandex and the other IndexNow engines that every page changed. Run after the push is live."""
+    import urllib.request
+    slugs = [p["slug"] for p in PAGES] + ["changelog"]
+    body = json.dumps({"host": BASE.split("//")[1], "key": INDEXNOW, "keyLocation": f"{BASE}/{INDEXNOW}.txt",
+                       "urlList": [f"{BASE}/"] + [f"{BASE}/{s}/" for s in slugs]}).encode()
+    r = urllib.request.urlopen(urllib.request.Request("https://api.indexnow.org/indexnow", body, {"Content-Type": "application/json; charset=utf-8"}))
+    print("IndexNow:", r.status)
+
 def main():
+    if "--ping" in sys.argv: return ping()
     write("site.css", CSS)
     for p in PAGES: write(f"{p['slug']}/index.html", page(p))
     write("changelog/index.html", changelog())
@@ -562,6 +573,7 @@ def main():
         "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
                   {"src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}, indent=1) + "\n")
     write("robots.txt", f"User-agent: *\nAllow: /\n\nSitemap: {BASE}/sitemap.xml\n")
+    write(INDEXNOW + ".txt", INDEXNOW + "\n")   # proves to Bing and the other IndexNow engines that the site is ours
     write("llms.txt", f"""# Perch
 
 > Perch is a free, open source Mac menu bar app for GitHub pull requests. It shows every pull request you opened and every one that waits for your review, opens them inside the app, merges them (a whole stack in one click) and runs your local dev servers. It needs macOS 14 or later and the GitHub CLI. Current version: {VERSION}. License: MIT. Price: free.
