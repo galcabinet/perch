@@ -45,7 +45,8 @@ if let i = CommandLine.arguments.firstIndex(of: "--chats"), CommandLine.argument
 // `--asktest` asks each AI tool on this Mac the same review question and prints what came back and how long it took.
 if CommandLine.arguments.contains("--asktest") {
   let cases = [("blocked", "REVIEW CHANGES_REQUESTED:\ntldr: close, one thing left. Please add a test for the retry path, then I approve."),
-               ("waiting", "COMMENT:\nNothing left for you to change. I will give it a final look for size tomorrow and approve.")]
+               ("waiting", "COMMENT:\nNothing left for you to change. I will give it a final look for size tomorrow and approve."),
+               ("waiting", "REVIEW COMMENTED:\ntldr: the last blocker is fixed on 3fa91c20, and this one is big enough that it needs Sam's yes before approval.\n\nfor agents:\n- the picker now loads through a load-only hook that returns nothing, so the ignored-return blocker is cleared. CI is green on this head.\n- real code is about +566/-547, over the 500-line limit for auto-approving, so Sam has to say yes first.\n- non-blocking: the doc comment that belonged to `useItems` in `queries/items.ts:296-300` now sits above the new hook; move it back.\n- the earlier request-changes review applies to the old head, not this one.")]
   let sem = DispatchSemaphore(value: 0)
   Task.detached {
     for a in Assistant.allCases {

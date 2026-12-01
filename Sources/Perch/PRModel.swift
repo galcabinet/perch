@@ -270,7 +270,7 @@ Read the NEWEST message. The OLDER one only explains what the newest one refers 
 
 "todo": a change the reviewer requires from the author before approval: fix, add, remove, restore, split, rebase or reword something (code, tests, title, body or changelog). Empty when the newest message says the asks are fixed or that nothing needs to change.
 Never a todo:
-- items called optional, soft, nit, not a blocker, "if you touch it again", "while you're there" or "meanwhile"
+- items called optional, soft, nit, non-blocking, not a blocker, "if you touch it again", "while you're there" or "meanwhile". This holds even when the item is worded as an order ("move it back", "rename it").
 - CI that did not run, is held by a budget, or has to run again. Only a code fix the reviewer names is a todo.
 - the reviewer's own final look, size check, stamp, sign-off or product decision
 The formal state (CHANGES_REQUESTED or COMMENTED) does not decide it.
@@ -282,6 +282,7 @@ Examples of newest messages and answers:
 "basically approved, waits on my stamp. CI did not run because of the actions budget; it has to go green before merge." -> {"todo":"","owed":"Final stamp once CI runs"}
 "the code is fine but this waits on my product call. small cleanups while you're there: a stale comment." -> {"todo":"","owed":"Product call on the new default"}
 "the crash is fixed, but the changelog still claims every page, and the dead export has to go." -> {"todo":"Narrow the changelog and drop the dead export","owed":""}
+"the last blocker is fixed, and this one is big enough that it needs Dana's yes before approval. over the size limit for auto-approving, so Dana has to say yes first. non-blocking: a doc comment sits above the wrong hook; move it back." -> {"todo":"","owed":"Dana's yes on the size"}
 "still waiting on my yes for the redesign, and the error copy also needs a fix." -> {"todo":"Fix the error copy","owed":"Yes on the redesign"}
 
 Answer with one line of JSON and nothing else:
@@ -440,7 +441,7 @@ final class PRStore: ObservableObject {
   private var stacksSig = ""
   var lastList: [PR] = []
   private let namingURL = Config.supportDir.appendingPathComponent("names.json")
-  private let cacheURL = Config.supportDir.appendingPathComponent("verdicts-v4.json")
+  private let cacheURL = Config.supportDir.appendingPathComponent("verdicts-v5.json")
   private var timer: Timer?
 
   init() {
