@@ -16,7 +16,7 @@ final class Onboard: ObservableObject {
   @Published var reviewer = Settings.reviewer
   @Published var projects = Projects.load()
   @Published var channel = UserDefaults.standard.string(forKey: "slackChannel") ?? ""
-  @Published var token = Keychain.get("slack-token") ?? ""
+  @Published var token = Secret.get("slack-token") ?? ""
   @Published var assistant = Assistant.current
   @Published var atLogin = true
   private var watching = false
@@ -173,7 +173,7 @@ final class Onboard: ObservableObject {
     d.set(clean(reviewer), forKey: "reviewer")
     Projects.save(projects.map { p in var p = p; p.runs = p.runs.filter { !clean($0.command).isEmpty }; return p })
     d.set(clean(channel), forKey: "slackChannel")
-    Keychain.set("slack-token", clean(token))
+    Secret.save("slack-token", clean(token))
     Assistant.choose(assistant)
     LoginItem.set(atLogin)
   }

@@ -45,7 +45,8 @@ struct SetupView: View {
   @StateObject private var changelog = Box(Settings.changelog)
   @StateObject private var projects = Box(Projects.load())
   @StateObject private var channel = Box(UserDefaults.standard.string(forKey: "slackChannel") ?? "")
-  @StateObject private var token = Box(Keychain.get("slack-token") ?? "")
+  @StateObject private var token = Box(Secret.get("slack-token") ?? "")
+  @StateObject private var oldToken = Box(Secret.hasOld("slack-token"))  // one left in the keychain by an earlier version
   @StateObject private var login = Box(LoginItem.isOn || !Settings.isSetUp)
   @StateObject private var newest = Box<String?>(nil)  // the latest released version, once asked
   @StateObject private var updating = Box("")
@@ -140,13 +141,13 @@ struct SetupView: View {
         Section {
           field("Channel link", "right-click a channel, Copy link", $channel.v)
           HStack {
-            SecureField("Token", text: $token.v, prompt: Text("xoxp-"))
+            SecureField("Token", text: $token.v, prompt: Text(oldToken.v ? "Saved. Paste a new one to replace it" : "xoxp-"))
             Button("Get a token") { openLink(Slack.tokenPage) }
           }
         } header: {
           head("Slack", "paperplane.fill", Color(red: 0.98, green: 0.47, blue: 0.68))
         } footer: {
-          note("Send a pull request for review in one click, as you.\n" + Slack.steps)
+          note("Send a pull request for review in one click, as you.\n" + Slack.steps + "\nThe token stays on this Mac, in a file only you can read.")
         }
         Section {
           AssistantPicker(choice: $assistant.v)
@@ -322,7 +323,7 @@ struct SetupView: View {
       return p
     })
     d.set(clean(channel.v), forKey: "slackChannel")
-    Keychain.set("slack-token", clean(token.v))
+    Secret.save("slack-token", clean(token.v))
     Assistant.choose(assistant.v)
     if links.v != (Links.wanted && Links.active) {
       Links.wanted = links.v

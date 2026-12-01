@@ -1191,12 +1191,19 @@ echo "RESULT:OK"
       NotificationCenter.default.post(name: .openSettings, object: nil)
       return
     }
-    guard let token = Keychain.get("slack-token"), !token.isEmpty else {
-      flash("Add a Slack token in Settings first")
-      NotificationCenter.default.post(name: .openSettings, object: nil)
-      return
-    }
     Task {
+      var token = Secret.get("slack-token") ?? ""
+      if token.isEmpty, Secret.hasOld("slack-token") {
+        // Say why before macOS asks: a password prompt with no reason looks like something is wrong.
+        flash("Moving your Slack token out of the keychain. macOS may ask for your password one last time", for: 10)
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        token = await Task.detached { Secret.moveOld("slack-token") ?? "" }.value
+      }
+      guard !token.isEmpty else {
+        flash("Add a Slack token in Settings first")
+        NotificationCenter.default.post(name: .openSettings, object: nil)
+        return
+      }
       var req = URLRequest(url: URL(string: "https://slack.com/api/chat.postMessage")!)
       req.httpMethod = "POST"
       req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -1251,22 +1258,52 @@ enum Slack {
   }
 }
 
-enum Keychain {
-  static let service = "Perch"
-  static func get(_ account: String) -> String? {
-    let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                            kSecAttrAccount as String: account, kSecReturnData as String: true]
-    var out: AnyObject?
-    guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
-    return String(data: d, encoding: .utf8)
+/// Where the Slack token is kept: a file in Perch's own folder that only this user can read.
+/// It was in the macOS keychain before. The keychain ties an item to the exact build that saved it, so after
+/// every update macOS stopped the app with a password prompt, out of nowhere, and Settings hung until it was answered.
+enum Secret {
+  private static var dir: URL { Config.supportDir.appendingPathComponent("secrets") }
+  private static func file(_ name: String) -> URL { dir.appendingPathComponent(name) }
+
+  static func get(_ name: String) -> String? {
+    guard let s = try? String(contentsOf: file(name), encoding: .utf8) else { return nil }
+    let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+    return t.isEmpty ? nil : t
   }
-  static func set(_ account: String, _ value: String) {
-    let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                            kSecAttrAccount as String: account]
-    SecItemDelete(q as CFDictionary)
-    guard !value.isEmpty else { return }
-    var add = q
-    add[kSecValueData as String] = Data(value.utf8)
-    SecItemAdd(add as CFDictionary, nil)
+  static func set(_ name: String, _ value: String) {
+    let fm = FileManager.default
+    guard !value.isEmpty else { try? fm.removeItem(at: file(name)); return }
+    try? fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    fm.createFile(atPath: file(name).path, contents: Data(value.utf8), attributes: [.posixPermissions: 0o600])
+    try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file(name).path)
+  }
+
+  // The old keychain item, for people who saved a token with an earlier version.
+  private static func old(_ name: String) -> [String: Any] {
+    [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Perch", kSecAttrAccount as String: name]
+  }
+  /// True when an earlier version left a token in the keychain. Asks only whether it is there, which never prompts.
+  static func hasOld(_ name: String) -> Bool {
+    var q = old(name); q[kSecReturnAttributes as String] = true
+    return SecItemCopyMatching(q as CFDictionary, nil) == errSecSuccess
+  }
+  /// Reads the old token, moves it to the file and removes it from the keychain. macOS may ask for the
+  /// password here, one last time, so call it only right after telling the user why. Not on the main thread.
+  static func moveOld(_ name: String) -> String? {
+    var q = old(name); q[kSecReturnData as String] = true
+    var out: AnyObject?
+    guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data,
+          let t = String(data: d, encoding: .utf8), !t.isEmpty else { return nil }
+    set(name, t)
+    SecItemDelete(old(name) as CFDictionary)
+    return t
+  }
+  static func dropOld(_ name: String) { SecItemDelete(old(name) as CFDictionary) }
+  /// Saves what the token field holds, when it changed. An empty field that was empty before changes nothing,
+  /// so a token still waiting in the keychain is not lost by opening and closing Settings.
+  static func save(_ name: String, _ value: String) {
+    guard value != (get(name) ?? "") else { return }
+    set(name, value)
+    if !value.isEmpty { dropOld(name) }
   }
 }

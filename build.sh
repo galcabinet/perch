@@ -7,7 +7,7 @@
 # Needs the Xcode Command Line Tools (xcode-select --install). No Xcode.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION="${VERSION:-1.5.13}"
+VERSION="${VERSION:-1.5.14}"
 APP="dist/Perch.app"
 
 # One binary for Apple silicon and Intel. If this Mac cannot build both, build for this Mac only.
@@ -48,6 +48,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSHandlerRank</key><string>Alternate</string>
     <key>LSItemContentTypes</key><array><string>public.html</string><string>public.xhtml</string></array>
   </dict></array>
+  <!-- macOS asks before an app reads these folders. Without a reason here, it asks with no explanation at all. -->
+  <key>NSDesktopFolderUsageDescription</key><string>Your projects are in your Desktop folder. Perch reads their git branch and runs their dev servers there. It touches nothing else.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Your projects are in your Documents folder. Perch reads their git branch and runs their dev servers there. It touches nothing else.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Your projects are in your Downloads folder. Perch reads their git branch and runs their dev servers there. It touches nothing else.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>Your projects are in a removable disk. Perch reads their git branch and runs their dev servers there. It touches nothing else.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>Your projects are in a network disk. Perch reads their git branch and runs their dev servers there. It touches nothing else.</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticTermination</key><false/>
   <key>NSSupportsSuddenTermination</key><false/>
