@@ -13,7 +13,7 @@ extension PRStore {
     }
     var list: [PR] = []
     let blurbs = [412: "Keeps the editor usable with no connection", 413: "Stores changes locally until the network returns", 398: "Lets people sign in without a password",
-                  430: "Adds a print-ready export for sharing boards", 431: "Stops the empty state from crashing on launch"]
+                  430: "Adds a print-ready export for sharing boards", 442: "Stores changes locally until the network returns", 431: "Stops the empty state from crashing on launch"]
     func add(_ id: Int, _ title: String, _ status: Status, note: String = "", group: Int, kind: GroupKind, name: String,
              order: Int = 0, of count: Int = 0, stack: Int? = nil, rounds r: [(Double, Status)] = [],
              pending: Double? = nil, sent: Double? = nil, clash: Bool = false, picture: Int? = nil) {
@@ -26,6 +26,11 @@ extension PRStore {
       if status == .approved, kind == .stack, order > 1 { p.base = "b\(id - 1)" }
       list.append(p)
       if let picture { thumbs[id] = Self.demoPicture(picture) }
+    }
+    // `--story` puts one pull request first: built by one agent, sent back twice by another, and now waiting for a person.
+    if CommandLine.arguments.contains("--story") {
+      add(442, "Queue edits while offline", .waiting, note: "A human's yes", group: 9, kind: .other, name: "On their own",
+          rounds: [(39.0 / 60, .blocked), (29.0 / 60, .blocked), (0.4 / 60, .waiting)])
     }
     add(412, "Offline mode for the editor", .approved, group: 1, kind: .stack, name: "Offline sync", order: 1, of: 4, stack: 410, rounds: [(26, .blocked), (5, .approved)], picture: 0)
     add(413, "Queue edits while offline", .approved, group: 1, kind: .stack, name: "Offline sync", order: 2, of: 4, stack: 410, rounds: [(25, .blocked), (20, .waiting), (4, .approved)], picture: 1)
@@ -151,6 +156,30 @@ extension PRStore {
     +
     """.replacingOccurrences(of: "\n    ", with: "\n")
     let rounds = pr?.rounds ?? []
+    if id == 442 {
+      func ago(_ m: Double) -> Date { now.addingTimeInterval(-m * 60) }
+      let said = ["Not approved. Three blockers: `flush` can run twice, the retry has no test, and the changelog overclaims.",
+                  "Still not approved. One blocker left: the new test never drops the connection.",
+                  "The last blocker is fixed. This one needs **a human's yes**."]
+      var ev: [PRDetail.Event] = rounds.enumerated().map { i, r in
+        .init(id: "e\(i)", review: true, author: "review-agent", state: i == 2 ? "COMMENTED" : "CHANGES_REQUESTED", body: said[i], at: r.at, key: r.key, threads: [])
+      }
+      ev.append(.init(id: "f1", review: false, author: "build-agent", state: "COMMENTED", body: "Fixed all three. Pushed.", at: ago(36), key: "f1", threads: []))
+      ev.append(.init(id: "f2", review: false, author: "build-agent", state: "COMMENTED", body: "Fixed. Pushed.", at: ago(6), key: "f2", threads: []))
+      ev.sort { $0.at < $1.at }
+      let d = PRDetail(number: id, nodeId: "", title: title, url: "https://github.com/acme/atlas/pull/442", state: "OPEN", isDraft: false,
+                       body: "Keeps edits in a local queue while offline.", author: "build-agent",
+                       createdAt: ago(59), stamp: "", additions: 762, deletions: 571, changedFiles: 24, head: "offline-queue", base: "main",
+                       commitCount: 3, commits: [
+                        .init(id: "a1b2c3d4e5", message: "Keep edits in a queue while offline", author: "build-agent", at: ago(59), state: "SUCCESS"),
+                        .init(id: "b2c3d4e5f6", message: "Guard flush, test the retry, narrow the changelog", author: "build-agent", at: ago(36), state: "SUCCESS"),
+                        .init(id: "c3d4e5f6a7", message: "Drop the connection between two edits in the test", author: "build-agent", at: ago(6), state: "SUCCESS")],
+                       checks: [.init(id: "0", name: "unit tests", state: "SUCCESS", url: "", seconds: 94), .init(id: "1", name: "build", state: "SUCCESS", url: "", seconds: 212)],
+                       events: ev, diff: diff, diffNote: nil, fetched: now)
+      parsed[id] = Parsed.make(d)
+      details[id] = d
+      return
+    }
     var events: [PRDetail.Event] = rounds.enumerated().map { i, r in
       .init(id: "e\(i)", review: true, author: "sam", state: r.status == .approved ? "APPROVED" : "CHANGES_REQUESTED",
             body: r.status == .approved ? "Looks good now. Thank you for the test." : review, at: r.at, key: r.key,
