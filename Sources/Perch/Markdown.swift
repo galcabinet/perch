@@ -291,6 +291,9 @@ struct SelectableText: NSViewRepresentable {
   final class Coordinator: NSObject, NSTextViewDelegate {
     var key = ""
     var open: ((URL) -> Void)?
+    /// Heights already measured for this text, by width. SwiftUI asks again on every scroll step when the text
+    /// sits on glass, and measuring a long text each time made a big page scroll at a few frames a second.
+    var heights: [CGFloat: CGFloat] = [:]
     func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
       guard let url = (link as? URL) ?? (link as? String).flatMap(URL.init(string:)) else { return false }
       open?(url)
@@ -329,6 +332,7 @@ struct SelectableText: NSViewRepresentable {
     let text = Self.build(blocks)
     if context.coordinator.key != key || v.string != text.string {
       context.coordinator.key = key
+      context.coordinator.heights = [:]
       v.textStorage?.setAttributedString(text)
     }
   }
@@ -339,8 +343,12 @@ struct SelectableText: NSViewRepresentable {
     guard let text = v.textStorage else { return nil }
     var w = proposal.width ?? 400
     if !w.isFinite || w < 40 { w = 400 }
+    if let h = context.coordinator.heights[w] { return CGSize(width: w, height: h) }
     let r = text.boundingRect(with: NSSize(width: w, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading])
-    return CGSize(width: w, height: ceil(r.height))
+    let h = ceil(r.height)
+    if context.coordinator.heights.count > 24 { context.coordinator.heights = [:] }
+    context.coordinator.heights[w] = h
+    return CGSize(width: w, height: h)
   }
 
   private static func rounded(_ size: CGFloat) -> NSFont {

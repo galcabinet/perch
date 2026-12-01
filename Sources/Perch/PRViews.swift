@@ -138,7 +138,8 @@ struct PRRow: View, Equatable {
     .contentShape(Rectangle())
     .help(pr.title)
     // Pointing at a row with news is looking at it.
-    .onHover { hoverBox.v = $0; if $0 { store.seen(pr.id) } }
+    // Pointing at a row is the moment before a click: the page is read now, if it is not current, so it opens ready.
+    .onHover { hoverBox.v = $0; if $0 { store.seen(pr.id); store.warm(pr.id, stamp: pr.stamp, first: true) } }
     .onTapGesture {
       // The pull request opens here, in the window. With Command held it opens on GitHub.
       if NSEvent.modifierFlags.contains(.command) { openLink(pr.url) } else { store.open(pr.id) }

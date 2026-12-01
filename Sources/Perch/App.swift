@@ -294,6 +294,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     window.tabbingMode = .disallowed
     window.delegate = self
     window.contentView = NSHostingView(rootView: RootView(runs: runs, prs: prs, nav: prs.nav))
+    // The window's size is the window's, not the page's: without this, every scroll step asked the whole page
+    // how big it wanted to be, and measured every line of it.
+    (window.contentView as? NSHostingView<RootView>)?.sizingOptions = []
     if !testing { window.setFrameAutosaveName("Main") }
     NotificationCenter.default.addObserver(forName: .zoomChanged, object: nil, queue: .main) { [weak self] _ in
       MainActor.assumeIsolated { self?.zoomChanged() }
@@ -854,6 +857,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   /// as the new smallest size.
   private func zoomChanged() {
     window.contentView = NSHostingView(rootView: RootView(runs: runs, prs: prs, nav: prs.nav))
+    // The window's size is the window's, not the page's: without this, every scroll step asked the whole page
+    // how big it wanted to be, and measured every line of it.
+    (window.contentView as? NSHostingView<RootView>)?.sizingOptions = []
     window.minSize = minWindow
     var f = window.frame
     if f.width < minWindow.width || f.height < minWindow.height {
@@ -1215,6 +1221,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
              let png = NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:]) {
             try? png.write(to: URL(fileURLWithPath: dir + "/\(tab.rawValue).png"))
           }
+        }
+      }
+      // Scrolling: the biggest pull request, each tab, from top to bottom in steps of 120 points, each step drawn.
+      if let big = prs.prs.max(by: { (prs.parsed[$0.id]?.files.reduce(0) { $0 + $1.lines.count } ?? 0) < (prs.parsed[$1.id]?.files.reduce(0) { $0 + $1.lines.count } ?? 0) }) {
+        @MainActor func scrolls(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrolls) }
+        for tab in [DetailTab.talk, .files] {
+          prs.opened = nil; draw()
+          prs.opened = Opened(id: big.id, tab: tab)
+          try? await Task.sleep(nanoseconds: 1_500_000_000)
+          // Every file unfolded, so the diff is all there.
+          guard let sv = scrolls(window.contentView!).max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) else { continue }
+          var times: [Double] = []
+          var y: CGFloat = 0
+          let tall = { sv.documentView?.frame.height ?? 0 }
+          while y < tall() - sv.contentView.bounds.height, times.count < 600 {
+            y += 120
+            let t = ProcessInfo.processInfo.systemUptime
+            sv.contentView.scroll(to: NSPoint(x: 0, y: min(y, tall())))
+            sv.reflectScrolledClipView(sv.contentView)
+            draw()
+            times.append((ProcessInfo.processInfo.systemUptime - t) * 1000)
+          }
+          let sorted = times.sorted()
+          report.append(String(format: "scroll #%d %@: %d steps, page %.0f pt, median %.1f ms, worst %.1f ms, over 16 ms: %d", big.id, tab.rawValue, times.count, tall(),
+                               sorted.isEmpty ? 0 : sorted[sorted.count / 2], sorted.last ?? 0, times.filter { $0 > 16 }.count))
         }
       }
       try? report.joined(separator: "\n").write(toFile: dir + "/report.txt", atomically: true, encoding: .utf8)

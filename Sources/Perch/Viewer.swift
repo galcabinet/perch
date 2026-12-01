@@ -423,6 +423,7 @@ struct QuietScroller: NSViewRepresentable {
             s.scrollerStyle = .overlay
             s.autohidesScrollers = true
             s.verticalScroller?.controlSize = .mini
+            WheelGlide.add(s)
           }
         }
       }
@@ -434,4 +435,52 @@ struct QuietScroller: NSViewRepresentable {
     return v
   }
   func updateNSView(_ v: Probe, context: Context) { v.apply() }
+}
+
+/// A mouse wheel moves in notches, and a scroll view jumps a block of lines at each one. In the scroll views
+/// of the window, a notch glides there instead, and notches that come quickly add up into one smooth move.
+/// A trackpad and a Magic Mouse keep the system's own scrolling.
+@MainActor
+enum WheelGlide {
+  private final class Weak { weak var view: NSScrollView?; init(_ v: NSScrollView) { view = v } }
+  private static var views: [Weak] = []
+  private static var monitor: Any?
+  private static var target: [ObjectIdentifier: CGFloat] = [:]
+  private static var round: [ObjectIdentifier: Int] = [:]
+
+  static func add(_ s: NSScrollView) {
+    views.removeAll { $0.view == nil }
+    if !views.contains(where: { $0.view === s }) { views.append(Weak(s)) }
+    guard monitor == nil else { return }
+    monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in glide(e) ? nil : e }
+  }
+
+  /// True when the wheel was taken here.
+  private static func glide(_ e: NSEvent) -> Bool {
+    guard !e.hasPreciseScrollingDeltas, e.scrollingDeltaY != 0, abs(e.scrollingDeltaY) >= abs(e.scrollingDeltaX),
+          let w = e.window, let hit = w.contentView?.hitTest(e.locationInWindow) else { return false }
+    // The nearest of our scroll views around the pointer.
+    var v: NSView? = hit
+    var found: NSScrollView?
+    while let x = v { if let s = x as? NSScrollView, views.contains(where: { $0.view === s }) { found = s; break }; v = x.superview }
+    guard let s = found, let doc = s.documentView else { return false }
+    let clip = s.contentView
+    let room = max(0, doc.frame.height - clip.bounds.height)
+    let key = ObjectIdentifier(s)
+    let from = target[key] ?? clip.bounds.origin.y
+    let step = e.scrollingDeltaY * z(46)
+    let to = min(max(doc.isFlipped ? from - step : from + step, 0), room)
+    target[key] = to
+    let mine = (round[key] ?? 0) + 1
+    round[key] = mine
+    NSAnimationContext.runAnimationGroup { c in
+      c.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.2
+      c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.3, 1)
+      clip.animator().setBoundsOrigin(NSPoint(x: clip.bounds.origin.x, y: to))
+    } completionHandler: {
+      MainActor.assumeIsolated { if round[key] == mine { target[key] = nil } }
+    }
+    s.reflectScrolledClipView(clip)
+    return true
+  }
 }

@@ -155,7 +155,9 @@ extension View {
     if plainMode {
       self.background(wash).background(shape.fill(Color.white.opacity(0.07))).overlay(shape.stroke(Color.white.opacity(0.09), lineWidth: 1))
     } else if #available(macOS 26.0, *) {
-      self.background(wash).glassEffect(tint.map { SwiftUI.Glass.regular.tint($0.opacity(0.09)) } ?? SwiftUI.Glass.regular, in: shape)
+      // The glass is drawn by an empty shape behind the content, not around it. Glass around the content had
+      // SwiftUI lay out everything inside the pane again on every scroll step, to know where the glass is.
+      self.background(wash).background { shape.fill(.clear).glassEffect(tint.map { SwiftUI.Glass.regular.tint($0.opacity(0.09)) } ?? SwiftUI.Glass.regular, in: shape) }
     } else {
       self.background(wash).background(shape.fill(Color.primary.opacity(0.05)))
     }
