@@ -27,11 +27,7 @@ struct RootView: View {
       .background(WindowDragArea())
       // The list stays alive under an open pull request, so going back is instant and lands where you were.
       ZStack(alignment: .top) {
-        VStack(spacing: 0) {
-          RunPanel(store: runs)
-          SideSwitch(store: prs, nav: nav)
-          PRList(store: prs, nav: nav, review: nav.side == .review)
-        }
+        Home(runs: runs, prs: prs, nav: nav)
         .opacity(nav.opened == nil ? 1 : 0)
         .allowsHitTesting(nav.opened == nil)
         if let o = nav.opened { DetailView(store: prs, opened: o).id(o.id) }
@@ -41,6 +37,59 @@ struct RootView: View {
     .frame(minWidth: minWindow.width, maxWidth: .infinity, minHeight: minWindow.height, maxHeight: .infinity, alignment: .top)
     .background(WindowGlass())
     .ignoresSafeArea()
+  }
+}
+
+/// The first page: what runs, and the pull requests. In the window they stack, and the servers never take
+/// more than about four tenths of the height: past that they scroll in place, so the pull requests stay in view.
+/// In a wide window, such as full screen, the servers stand in a column at the side and the pull requests
+/// keep a width that reads well, the two centered together. Nothing is stretched from edge to edge.
+struct Home: View {
+  let runs: RunStore
+  let prs: PRStore
+  @ObservedObject var nav: Nav
+
+  var body: some View {
+    GeometryReader { g in
+      let wide = g.size.width >= z(1040)
+      // One layout value that changes shape keeps the list alive across the change: its scroll place and open sections stay.
+      let shape = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+      shape {
+        ServerShelf(store: runs, wide: wide, room: g.size.height)
+        VStack(spacing: 0) {
+          SideSwitch(store: prs, nav: nav)
+          PRList(store: prs, nav: nav, review: nav.side == .review)
+        }
+        .frame(maxWidth: wide ? z(980) : .infinity)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+  }
+}
+
+/// The run panel in its place: whole when it fits, scrolling in place when it does not.
+struct ServerShelf: View {
+  @ObservedObject var store: RunStore
+  let wide: Bool
+  let room: CGFloat
+
+  var body: some View {
+    if !store.projects.isEmpty || !store.others.isEmpty {
+      if wide {
+        ScrollView(showsIndicators: true) { RunPanel(store: store, columns: 1).padding(.top, z(2)) }
+          .background(QuietScroller())
+          .frame(width: z(350))
+      } else {
+        ViewThatFits(in: .vertical) {
+          RunPanel(store: store)
+          // The last rows thin out at the bottom edge: the sign that the panel goes on and scrolls.
+          ScrollView(showsIndicators: true) { RunPanel(store: store).padding(.bottom, z(14)) }.background(QuietScroller())
+            .mask(VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: z(26)) })
+        }
+        .frame(maxHeight: max(z(150), room * 0.42))
+        .fixedSize(horizontal: false, vertical: true)
+      }
+    }
   }
 }
 

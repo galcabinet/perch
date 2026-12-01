@@ -191,5 +191,15 @@ extension RunStore {
     ]
     jobs = ["api": Job(option: "demo", name: "Latest, web", since: Date().addingTimeInterval(-14), stage: "Installing packages", expect: 30, before: [])]
     others = [Server(root: "/demo/notes-app", branch: "main", ports: [5173], pids: [])]
+    // `--many` fills it the way a busy day does: a dozen worktrees serving at once, and more projects.
+    if CommandLine.arguments.contains("--many") {
+      let names = ["offline-sync", "passkeys", "billing-portal-redesign", "fix/login-loop", "search-v2", "perf/list-virtualize", "onboarding-copy", "dark-mode", "team-invites", "export-csv", "webhooks", "audit-log"]
+      servers["web"] = [Server(root: web.folder, branch: "main", ports: [3000], pids: [])] + names.enumerated().map { Server(root: "/demo/wt-\($0.offset)", branch: $0.element, ports: [3010 + $0.offset * 10], pids: []) }
+      let more = ["atlas-docs", "atlas-mobile", "atlas-admin"].map { Project(id: $0, name: $0, folder: "/demo/" + $0, command: "pnpm dev") }
+      projects += more
+      servers["atlas-docs"] = [Server(root: "/demo/atlas-docs", branch: "main", ports: [4000], pids: [])]
+      servers["atlas-admin"] = (0..<4).map { Server(root: "/demo/admin-\($0)", branch: ["main", "roles", "sso", "usage-page"][$0], ports: [4100 + $0], pids: []) }
+      others += (0..<5).map { Server(root: "/demo/side-\($0)", branch: "main", ports: [5200 + $0], pids: []) }
+    }
   }
 }

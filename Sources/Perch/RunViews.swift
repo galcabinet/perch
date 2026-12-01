@@ -144,45 +144,136 @@ struct RunButton: View {
   }
 }
 
-/// The projects, two to a row, and under them whatever else serves from a folder of the user's.
+/// Which long lists of servers the user opened. Kept apart from the store, so opening one redraws only the panel.
+final class RunFold: ObservableObject {
+  static let shared = RunFold()
+  @Published var open: Set<String> = []
+  /// A list this long or shorter shows whole. A longer one shows `keep` rows and a row that opens the rest.
+  static let whole = 5, keep = 4
+}
+
+/// The row under a folded list: how many more there are. A click shows them, a second click folds them again.
+struct MoreRow: View {
+  let hidden: Int
+  let open: Bool
+  let action: () -> Void
+  @StateObject private var h = Box(false)
+
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: z(7)) {
+        Image(systemName: "chevron.down").font(.system(size: Zoom.s * 8, weight: .bold)).rotationEffect(.degrees(open ? 180 : 0)).frame(width: z(12))
+        Text(open ? "Show fewer" : "\(hidden) more running").font(.system(size: Zoom.s * 11.5, weight: .medium))
+        Spacer(minLength: 0)
+      }
+      .foregroundStyle(.secondary)
+      .padding(.leading, z(6)).padding(.trailing, z(4)).frame(height: z(28))
+      .background(RoundedRectangle(cornerRadius: z(9), style: .continuous).fill(Color.primary.opacity(h.v ? 0.07 : 0)))
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .onHover { h.v = $0 }
+  }
+}
+
+/// The projects in columns, each card as tall as what runs in it, and whatever else serves from a folder of the user's.
+/// `columns` is how many fit side by side: two in the window, one when the panel stands at the side of a wide window.
 struct RunPanel: View {
   @ObservedObject var store: RunStore
+  var columns = 2
+  @ObservedObject private var fold = RunFold.shared
+
+  private enum Item: Identifiable {
+    case project(Project), others
+    var id: String { if case .project(let p) = self { return p.id } else { return "\u{1}others" } }
+  }
+
+  private func all(_ item: Item) -> [Server] {
+    if case .project(let p) = item { return store.servers[p.id] ?? [] } else { return store.others }
+  }
+  private func shown(_ item: Item) -> [Server] {
+    let a = all(item)
+    return a.count <= RunFold.whole || fold.open.contains(item.id) ? a : Array(a.prefix(RunFold.keep))
+  }
+  /// How tall a card is, in rows. Close enough to deal the cards so the columns end near each other.
+  private func rows(_ item: Item) -> Int {
+    let a = all(item)
+    return 1 + max(1, shown(item).count) + (a.count > RunFold.whole ? 1 : 0)
+  }
+  /// The cards dealt into columns: each one goes to the column that is shortest so far, so no card
+  /// leaves a hole beside a tall neighbour.
+  private var dealt: [[Item]] {
+    let items = store.projects.map(Item.project) + (store.others.isEmpty ? [] : [.others])
+    let n = max(1, min(columns, items.count))
+    var cols = Array(repeating: [Item](), count: n), tall = Array(repeating: 0, count: n)
+    for it in items {
+      let c = tall.indices.min { tall[$0] < tall[$1] } ?? 0
+      cols[c].append(it); tall[c] += rows(it)
+    }
+    return cols
+  }
 
   var body: some View {
     if !store.projects.isEmpty || !store.others.isEmpty {
-      LazyVGrid(columns: [GridItem(.flexible(), spacing: z(8), alignment: .top), GridItem(.flexible(), spacing: z(8), alignment: .top)], spacing: z(8)) {
-        ForEach(store.projects) { p in
-          Card {
-            HStack(spacing: z(6)) {
-              Text(p.name).font(.system(size: Zoom.s * 12.5, weight: .bold, design: .rounded)).lineLimit(1)
-              Spacer(minLength: z(4))
-              if !p.runs.isEmpty { RunButton(store: store, project: p) }
-            }
-            .padding(.leading, z(8)).padding(.trailing, z(4)).frame(height: z(32))
-            ForEach(store.servers[p.id] ?? []) { ServerRow(store: store, project: p, server: $0) }
-            if let job = store.jobs[p.id] { JobRow(store: store, project: p, job: job) }
-            else if store.failed.contains(p.id) {
-              Button { store.openLog(p) } label: {
-                Label("It did not start. Open the log", systemImage: "exclamationmark.triangle.fill").font(.system(size: Zoom.s * 11.5, weight: .medium))
-                  .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, z(8)).frame(height: rowHeight).contentShape(Rectangle())
-              }
-              .buttonStyle(.plain).foregroundStyle(.secondary)
-            } else if (store.servers[p.id] ?? []).isEmpty {
-              Text("Not running").font(.system(size: Zoom.s * 11.5)).foregroundStyle(.tertiary)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, z(8)).frame(height: rowHeight)
-            }
-          }
-        }
-        if !store.others.isEmpty {
-          Card {
-            Text("Other servers").font(.system(size: Zoom.s * 12.5, weight: .bold, design: .rounded))
-              .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, z(8)).frame(height: z(32))
-              .help("Dev servers running on this Mac from folders that are in no project here")
-            ForEach(store.others) { ServerRow(store: store, project: nil, server: $0) }
-          }
+      HStack(alignment: .top, spacing: z(8)) {
+        ForEach(Array(dealt.enumerated()), id: \.offset) { _, col in
+          VStack(spacing: z(8)) { ForEach(col) { card($0) } }.frame(maxWidth: .infinity)
         }
       }
       .padding(.horizontal, z(10)).padding(.bottom, z(8))
+    }
+  }
+
+  @ViewBuilder private func card(_ item: Item) -> some View {
+    let every = all(item), list = shown(item), isOpen = fold.open.contains(item.id)
+    Card {
+      switch item {
+      case .project(let p):
+        HStack(spacing: z(6)) {
+          Text(p.name).font(.system(size: Zoom.s * 12.5, weight: .bold, design: .rounded)).lineLimit(1)
+          if every.count > 1 { count(every.count) }
+          Spacer(minLength: z(4))
+          if !p.runs.isEmpty { RunButton(store: store, project: p) }
+        }
+        .padding(.leading, z(8)).padding(.trailing, z(4)).frame(height: z(32))
+        ForEach(list) { ServerRow(store: store, project: p, server: $0) }
+        more(item, every.count - list.count, isOpen)
+        if let job = store.jobs[p.id] { JobRow(store: store, project: p, job: job) }
+        else if store.failed.contains(p.id) {
+          Button { store.openLog(p) } label: {
+            Label("It did not start. Open the log", systemImage: "exclamationmark.triangle.fill").font(.system(size: Zoom.s * 11.5, weight: .medium))
+              .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, z(8)).frame(height: rowHeight).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain).foregroundStyle(.secondary)
+        } else if every.isEmpty {
+          Text("Not running").font(.system(size: Zoom.s * 11.5)).foregroundStyle(.tertiary)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, z(8)).frame(height: rowHeight)
+        }
+      case .others:
+        HStack(spacing: z(6)) {
+          Text("Other servers").font(.system(size: Zoom.s * 12.5, weight: .bold, design: .rounded)).lineLimit(1)
+          if every.count > 1 { count(every.count) }
+          Spacer(minLength: 0)
+        }
+        .padding(.leading, z(8)).frame(height: z(32))
+        .help("Dev servers running on this Mac from folders that are in no project here")
+        ForEach(list) { ServerRow(store: store, project: nil, server: $0) }
+        more(item, every.count - list.count, isOpen)
+      }
+    }
+  }
+
+  /// How many run, next to the name: with a folded list it is the only place that says so.
+  private func count(_ n: Int) -> some View {
+    Text("\(n)").font(.system(size: Zoom.s * 11, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(.secondary)
+      .help("\(n) running")
+  }
+
+  @ViewBuilder private func more(_ item: Item, _ hidden: Int, _ isOpen: Bool) -> some View {
+    if hidden > 0 || (isOpen && all(item).count > RunFold.whole) {
+      MoreRow(hidden: hidden, open: isOpen) {
+        withAnimation(.snappy(duration: 0.2)) { if isOpen { fold.open.remove(item.id) } else { fold.open.insert(item.id) } }
+      }
     }
   }
 }
