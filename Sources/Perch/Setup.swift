@@ -147,7 +147,7 @@ struct SetupView: View {
         } header: {
           head("Slack", "paperplane.fill", Color(red: 0.98, green: 0.47, blue: 0.68))
         } footer: {
-          note("Send a pull request for review in one click, as you.\n" + Slack.steps + "\nThe token stays on this Mac, in a file only you can read.")
+          note("Send a pull request for review, as you: right-click it and choose Send to Slack.\n" + Slack.steps + "\nThe token stays on this Mac, in a file only you can read.")
         }
         Section {
           AssistantPicker(choice: $assistant.v)

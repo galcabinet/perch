@@ -342,7 +342,7 @@ struct OnboardView: View {
         }
         big("Add a project folder", "plus") { m.addFolder() }
       }
-      extra("paperplane.fill", "Slack", "Send a pull request for review in one click, as you.\n" + Slack.steps) {
+      extra("paperplane.fill", "Slack", "Send a pull request for review, as you: right-click it and choose Send to Slack.\n" + Slack.steps) {
         HStack(spacing: 8) {
           slot { TextField("", text: $m.channel, prompt: Text("Channel link")).textFieldStyle(.plain).font(.system(size: 12.5)) }
           slot { SecureField("", text: $m.token, prompt: Text("Token")).textFieldStyle(.plain).font(.system(size: 12.5)) }

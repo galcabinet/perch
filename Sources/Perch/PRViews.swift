@@ -24,7 +24,6 @@ struct PRRow: View, Equatable {
   }
   @StateObject private var hoverBox = Box(false)
   private var hover: Bool { hoverBox.v }
-  private var needsSend: Bool { pr.pendingSince != nil && pr.sentAt == nil }
 
   /// One quiet line under the title: what is going on, in words.
   private var line: String {
@@ -44,8 +43,9 @@ struct PRRow: View, Equatable {
       ZStack {
         // The line that ties a stack together.
         VStack(spacing: z(0)) {
-          Rectangle().fill(pr.hasParent && !first ? pr.tint.opacity(0.45) : .clear).frame(width: z(2))
-          Rectangle().fill(pr.hasChild && !last ? pr.tint.opacity(0.45) : .clear).frame(width: z(2))
+          // One unbroken line down a stack, also past two pull requests that sit on the same parent.
+          Rectangle().fill((pr.kind == .stack || pr.hasParent) && !first ? pr.tint.opacity(0.45) : .clear).frame(width: z(2))
+          Rectangle().fill((pr.kind == .stack || pr.hasChild) && !last ? pr.tint.opacity(0.45) : .clear).frame(width: z(2))
         }
         if pr.kind == .stack {
           // The number is the PR's place in the stack: 1 lands first.
@@ -57,8 +57,9 @@ struct PRRow: View, Equatable {
             .opacity(pr.status == .checking ? 0.45 : 1)
         }
       }
+      // Every row of a stack starts on the same line. Two pull requests on the same parent used to step in,
+      // which broke the line that ties the stack together and pushed their titles out of column.
       .frame(width: z(18))
-      .padding(.leading, z(CGFloat(pr.indent) * 16))
 
       VStack(alignment: .leading, spacing: z(3)) {
         HStack(alignment: .firstTextBaseline, spacing: z(6)) {
@@ -117,7 +118,7 @@ struct PRRow: View, Equatable {
           .help(pr.videos.isEmpty ? "Click to see it big" : "Click to play the film")
       }
 
-      // One button at most: the next thing this pull request needs from you. The rest is in the right-click menu.
+      // One button at most, and only for the two things that finish a pull request: merge it, or review it.
       if merged {
         MergedPill()
       } else if pr.canMerge || (merging != nil && !pr.inStack) {
@@ -126,9 +127,9 @@ struct PRRow: View, Equatable {
              help: pr.conflicting ? "Bring main in, keep both sides of \(Settings.changelog), then squash and merge" : "Squash and merge into main") { store.merge(pr) }
       } else if let a = pr.ask {
         if a.yours { pill("eye.fill", "Review", a.color, help: a == .new ? "Open it and review" : "The author changed it since your review") { store.open(pr.id) } }
-      } else if needsSend {
-        pill(sent ? "checkmark" : "paperplane.fill", "Send", nil, help: "Send the link to Slack for review") { store.sendToSlack(pr) }
       }
+      // Sending for review has no button: it made rows with and without it line up differently.
+      // It is in the right-click menu, where it says when the link is already sent.
     }
     .padding(.horizontal, z(10))
     .frame(height: z(54))
@@ -150,7 +151,7 @@ struct PRRow: View, Equatable {
         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(pr.url, forType: .string)
       }
       Divider()
-      if pr.ask == nil { Button("Send to Slack") { store.sendToSlack(pr) } }
+      if pr.ask == nil { Button(pr.sentAt != nil || sent ? "Send to Slack again" : "Send to Slack for review") { store.sendToSlack(pr) } }
       if pr.ciFailed { Button("See the failed checks") { store.open(pr.id, tab: .checks) } }
       if pr.canMerge { Button("Squash and merge") { store.merge(pr) } }
     }
