@@ -57,10 +57,19 @@ details p{margin-top:.5rem!important}
 .btn:active{transform:scale(.97)}
 .top nav a,footer a{transition:color .15s ease}
 @media (prefers-reduced-motion:reduce){.head h1,.head .lead{animation:none}.btn{transition:none}}
+.stamp{color:var(--soft);font-size:.9375rem;margin-top:3rem;padding-top:1.5rem;border-top:1px solid var(--line)}
+.stamp a{text-decoration:underline;text-underline-offset:.2em}
+.posts{display:grid;gap:.75rem}
+.post{background:var(--card);border-radius:1.25rem;padding:1.5rem;display:flex;flex-direction:column;gap:.375rem;transition:transform .15s ease}
+.post:hover{transform:translateY(-2px)}
+.post time{color:var(--soft);font-size:.875rem}
+.post b{font-size:1.25rem;font-weight:600;line-height:1.25}
+.post span{color:var(--soft);line-height:1.45}
+@media (prefers-reduced-motion:reduce){.post{transition:none}.post:hover{transform:none}}
 .rel{border-top:1px solid var(--line);padding:1.75rem 0}
 .rel h2{margin:0;font-size:1.5rem}
 .rel time{color:var(--soft);font-size:.9375rem}
-footer{max-width:62rem;margin:5rem auto 0;padding:2.5rem 1.5rem 3.5rem;display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:2rem;border-top:1px solid var(--line);color:var(--soft);font-size:.9375rem}
+footer{max-width:62rem;margin:5rem auto 0;padding:2.5rem 1.5rem 3.5rem;display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:2rem;border-top:1px solid var(--line);color:var(--soft);font-size:.9375rem}
 footer .brand{color:#fff}
 footer p{margin-top:.75rem}
 footer p a{text-decoration:underline;text-underline-offset:.2em}

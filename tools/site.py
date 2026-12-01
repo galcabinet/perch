@@ -392,6 +392,7 @@ def shell(slug, title, desc, body, extra_ld=None, h1=None):
 <footer>
   <div><a class="brand" href="../"><img src="../img/icon-128.png" width="24" height="24" alt="">Perch</a><p>A free, open source app for Mac. Made by <a href="https://github.com/galshichrur">galshichrur</a>.</p></div>
   <div><h3>Guides</h3><ul>{guides}</ul></div>
+  <div><h3>Perch</h3><ul><li><a href="../blog/">Blog</a></li><li><a href="../careers/">Careers</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../terms/">Terms</a></li></ul></div>
   <div><h3>Open source</h3><ul><li><a href="https://github.com/{REPO}">Source on GitHub</a></li><li><a href="https://github.com/{REPO}/releases">Releases</a></li><li><a href="https://github.com/{REPO}/issues">Report a bug</a></li><li><a href="https://github.com/{REPO}/blob/main/LICENSE">MIT license</a></li></ul></div>
 </footer>
 </body>
@@ -411,6 +412,131 @@ def page(p):
 </article>
 <section class="more"><h2>Keep reading</h2><div class="cards">{rel}</div></section>"""
     return shell(p["slug"], p["title"], p["desc"], body, [faq_ld(p["faq"])], p["h1"])
+
+# ---------------------------------------------------------------------------------------------------------
+# The plain pages: privacy, terms, careers and the blog. Same look as the guides, with no questions and no cards.
+# ---------------------------------------------------------------------------------------------------------
+ISSUES = f"https://github.com/{REPO}/issues"
+SIMPLE = [
+  dict(
+    slug="privacy", nav="Privacy", tok="privacy", updated="1 December 2026",
+    title="Privacy: Perch", h1="Privacy",
+    desc="Perch the app collects nothing: no account, no tracking and no server of ours. This page says what the app and this website do with data.",
+    lead="The short version: the app collects nothing. There is no account, no tracking in the app, and no server of ours.",
+    blocks=[
+      ("h2", "The app"),
+      ("p", "Perch runs on your Mac. It has no account and it sends nothing to us. What it does over the network is this:"),
+      ("ul", ["<b>GitHub.</b> Perch reads and changes your pull requests through the GitHub CLI you signed in to. It also asks GitHub whether a newer Perch exists, and downloads it from there.",
+              "<b>Slack, if you set it up.</b> When you press Send, Perch posts the link of the pull request to the channel you chose, with your own token. The token stays on your Mac, in a file only you can read.",
+              "<b>An AI tool, if one is on your Mac.</b> Perch can ask Claude Code, Codex or Gemini to read a review and to give pull requests short names. The tool runs on your Mac under your own account, and the text it reads goes to its maker under your agreement with them, not ours."]),
+      ("p", "Settings, cached pictures and logs stay in a folder on your Mac. Delete the app and that folder, and nothing is left."),
+      ("h2", "This website"),
+      ("ul", ["<b>Counting visits.</b> The site uses Umami to count page views and a few clicks, such as a copy of the install command. It sets no cookies and does not identify you.",
+              "<b>Hosting.</b> GitHub Pages serves the site. Like every web host, GitHub sees the address your request comes from. Its own privacy statement covers that.",
+              "<b>Nothing else.</b> No ads, no trackers from ad networks, no sign-up form."]),
+      ("h2", "What we never do"),
+      ("ul", ["Sell or share data about you. There is none to sell.", "Read your code or your pull requests on a server. Perch has no server."]),
+      ("h2", "Changes"),
+      ("p", f"If this page changes, the new text and the date go here. The site is in the public repository, so every past version can be read in <a href=\"https://github.com/{REPO}/commits/main/docs/privacy\">its history</a>."),
+      ("h2", "Questions"),
+      ("p", f"Open <a href=\"{ISSUES}\">an issue on GitHub</a>. Issues are public, so leave private details out."),
+    ]),
+  dict(
+    slug="terms", nav="Terms", tok="terms", updated="1 December 2026",
+    title="Terms: Perch", h1="Terms",
+    desc="Perch is free software under the MIT license. These short terms say what that means for the app and for this website.",
+    lead="Perch is free, open source software. These are the few rules that come with it.",
+    blocks=[
+      ("h2", "The license"),
+      ("p", f"The app and its source are under the <a href=\"https://github.com/{REPO}/blob/main/LICENSE\">MIT license</a>. You may use, copy, change and share Perch, also at work and for money, as long as the license text stays with it. Where this page and the license disagree, the license wins."),
+      ("h2", "No warranty"),
+      ("p", "Perch comes as it is, with no warranty of any kind. To the extent the law allows, its authors are not liable for any damage or loss from using it."),
+      ("h2", "What you are responsible for"),
+      ("ul", ["<b>Your actions.</b> A merge, a review or a comment made in Perch is made by you, on your account.",
+              "<b>Your commands.</b> Perch runs the dev server commands you give it, on your Mac, as you.",
+              "<b>Your accounts.</b> Using GitHub, Slack or an AI tool through Perch stays under your agreements with those services."]),
+      ("h2", "Names"),
+      ("p", "Perch is not made by, and has no tie to, GitHub, Slack, Anthropic, OpenAI or Google. Their names and marks belong to them."),
+      ("h2", "This website"),
+      ("p", "You may read and link to this site freely. The words and pictures on it are under the same MIT license as the app."),
+      ("h2", "Changes"),
+      ("p", "If these terms change, the new text and the date go here."),
+    ]),
+  dict(
+    slug="careers", nav="Careers", tok="team",
+    title="Careers: Perch", h1="Work on Perch",
+    desc="Perch is a small open source Mac app. This page says who we look for. Applications are not open yet.",
+    lead="Perch is small on purpose. We are not hiring today, and this is who we will look for when we do.",
+    blocks=[
+      ("h2", "Who we look for"),
+      ("ul", ["<b>You finish things.</b> Small, done and shipped beats big and almost.",
+              "<b>You care how software feels.</b> Fast, quiet, and clear at a glance.",
+              "<b>You work with agents and check their work.</b> You know the code can be right while the idea is wrong.",
+              "<b>You write in plain words.</b> In the app, in a pull request and in a message.",
+              "<b>Swift and macOS are a plus.</b> Taste matters more."]),
+      ("h2", "How we work"),
+      ("ul", ["Every change is a pull request, reviewed before it lands.", "We ship many small releases, not a few large ones.", "Everything is in the open, in one public repository."]),
+      ("h2", "How to apply"),
+      ("p", f"Applications are not open yet. This page will say when they are. Until then, the best hello is a pull request on <a href=\"https://github.com/{REPO}\">GitHub</a>."),
+    ]),
+]
+
+POSTS = [
+  dict(
+    slug="why-i-built-perch", date="2026-12-01", title="Why I built Perch",
+    desc="Coding agents opened pull requests faster than I could follow them. Perch is the small Mac app I built to keep up.",
+    blocks=[
+      ("p", "I thought a coding agent would build my project and it would all be fine. It was not."),
+      ("p", "The code ran. The tests passed. And again and again the result was not what I meant. Nothing was broken, so nothing told me."),
+      ("h2", "The fix was a rule"),
+      ("p", "Every change is a pull request, and a pull request is reviewed before it lands. An agent writes it, a reviewer reads it, and a person says yes at the end. That rule worked."),
+      ("h2", "Then the rule became the problem"),
+      ("p", "Agents open pull requests faster than a person can follow them. At one point I had nine open at once. I could not tell which one was approved, which one had a failed check and which one was waiting for me."),
+      ("p", "The answer was spread over nine browser tabs."),
+      ("h2", "So I built a small app"),
+      ("p", "Perch sits in the Mac menu bar. Each pull request is one dot. <b>Green can merge. Amber waits for the reviewer. Red needs me.</b> I can read the review, answer it, merge a whole stack and start the dev server of any branch from one small window."),
+      ("p", f"It is free and open source. If you work the same way, <a href=\"../install/\">try it</a> and <a href=\"{ISSUES}\">tell me what breaks</a>."),
+    ]),
+]
+
+def simple(p):
+    stamp = f"<p class=\"stamp\">Last updated {p['updated']}</p>" if p.get("updated") else ""
+    body = f"""<article>
+  <div class="head"><span class="tok">{p['tok']}</span><h1>{p['h1']}</h1><p class="lead">{p['lead']}</p></div>
+  <div class="prose plain">
+{chr(10).join(block(b) for b in p['blocks'])}
+  {stamp}
+  </div>
+</article>"""
+    return shell(p["slug"], p["title"], p["desc"], body, None, p["h1"])
+
+def nice(d):
+    d = datetime.date.fromisoformat(d)
+    return f"{d.day} {d.strftime('%B %Y')}"
+
+def blog():
+    rows = "".join(f"<a class=\"post\" href=\"{p['slug']}/\"><time datetime=\"{p['date']}\">{nice(p['date'])}</time><b>{E(p['title'])}</b><span>{E(p['desc'])}</span></a>" for p in POSTS)
+    body = f"""<article>
+  <div class="head"><span class="tok">notes</span><h1>Blog</h1><p class="lead">Short notes on building Perch, and on working with coding agents.</p></div>
+  <div class="prose posts">{rows}</div>
+</article>"""
+    return shell("blog", "Blog: Perch", "Short notes on building Perch, the Mac menu bar app for GitHub pull requests, and on working with coding agents.", body, None, "Blog")
+
+def post(p):
+    url = f"{BASE}/blog/{p['slug']}/"
+    body = f"""<article>
+  <div class="head"><span class="tok">notes</span><h1>{E(p['title'])}</h1><p class="lead"><time datetime="{p['date']}">{nice(p['date'])}</time></p></div>
+  <div class="prose plain">
+{chr(10).join(block(b) for b in p['blocks'])}
+  <p class="stamp"><a href="../">All posts</a></p>
+  </div>
+</article>"""
+    article = {"@type": "BlogPosting", "headline": p["title"], "description": p["desc"], "datePublished": p["date"], "dateModified": p["date"], "url": url,
+               "mainEntityOfPage": url, "author": {"@type": "Person", "name": "galshichrur", "url": "https://github.com/galshichrur"}}
+    # One folder deeper than the other pages: links to the rest of the site climb one more step.
+    return shell(f"blog/{p['slug']}", f"{p['title']}: Perch", p["desc"], body, [article], p["title"]) \
+        .replace("href=\"../", "href=\"../../").replace("src=\"../", "src=\"../../")\
+        .replace("<p class=\"stamp\"><a href=\"../../\">", "<p class=\"stamp\"><a href=\"../\">")
 
 def notes(md):
     out, items = [], []
@@ -497,10 +623,19 @@ details p{margin-top:.5rem!important}
 .btn:active{transform:scale(.97)}
 .top nav a,footer a{transition:color .15s ease}
 @media (prefers-reduced-motion:reduce){.head h1,.head .lead{animation:none}.btn{transition:none}}
+.stamp{color:var(--soft);font-size:.9375rem;margin-top:3rem;padding-top:1.5rem;border-top:1px solid var(--line)}
+.stamp a{text-decoration:underline;text-underline-offset:.2em}
+.posts{display:grid;gap:.75rem}
+.post{background:var(--card);border-radius:1.25rem;padding:1.5rem;display:flex;flex-direction:column;gap:.375rem;transition:transform .15s ease}
+.post:hover{transform:translateY(-2px)}
+.post time{color:var(--soft);font-size:.875rem}
+.post b{font-size:1.25rem;font-weight:600;line-height:1.25}
+.post span{color:var(--soft);line-height:1.45}
+@media (prefers-reduced-motion:reduce){.post{transition:none}.post:hover{transform:none}}
 .rel{border-top:1px solid var(--line);padding:1.75rem 0}
 .rel h2{margin:0;font-size:1.5rem}
 .rel time{color:var(--soft);font-size:.9375rem}
-footer{max-width:62rem;margin:5rem auto 0;padding:2.5rem 1.5rem 3.5rem;display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:2rem;border-top:1px solid var(--line);color:var(--soft);font-size:.9375rem}
+footer{max-width:62rem;margin:5rem auto 0;padding:2.5rem 1.5rem 3.5rem;display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:2rem;border-top:1px solid var(--line);color:var(--soft);font-size:.9375rem}
 footer .brand{color:#fff}
 footer p{margin-top:.75rem}
 footer p a{text-decoration:underline;text-underline-offset:.2em}
@@ -551,10 +686,13 @@ def write(rel, text):
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(text)
 
+def all_slugs():
+    return [p["slug"] for p in PAGES] + ["changelog", "blog"] + [f"blog/{p['slug']}" for p in POSTS] + [p["slug"] for p in SIMPLE]
+
 def ping():
     """Tells Bing, Yandex and the other IndexNow engines that every page changed. Run after the push is live."""
     import urllib.request
-    slugs = [p["slug"] for p in PAGES] + ["changelog"]
+    slugs = all_slugs()
     body = json.dumps({"host": BASE.split("//")[1], "key": INDEXNOW, "keyLocation": f"{BASE}/{INDEXNOW}.txt",
                        "urlList": [f"{BASE}/"] + [f"{BASE}/{s}/" for s in slugs]}).encode()
     r = urllib.request.urlopen(urllib.request.Request("https://api.indexnow.org/indexnow", body, {"Content-Type": "application/json; charset=utf-8"}))
@@ -565,7 +703,10 @@ def main():
     write("site.css", CSS)
     for p in PAGES: write(f"{p['slug']}/index.html", page(p))
     write("changelog/index.html", changelog())
-    slugs = [p["slug"] for p in PAGES] + ["changelog"]
+    for p in SIMPLE: write(f"{p['slug']}/index.html", simple(p))
+    write("blog/index.html", blog())
+    for p in POSTS: write(f"blog/{p['slug']}/index.html", post(p))
+    slugs = all_slugs()
     write("sitemap.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n" +
           "".join(f"  <url><loc>{BASE}/{s + '/' if s else ''}</loc><lastmod>{TODAY}</lastmod></url>\n" for s in [""] + slugs) + "</urlset>\n")
     write("site.webmanifest", json.dumps({"name": "Perch", "short_name": "Perch", "description": "GitHub pull requests in your Mac menu bar.",
