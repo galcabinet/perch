@@ -98,6 +98,19 @@ struct PR: Identifiable, Equatable, Codable {
   var reviewDecision: String
   var failedChecks: String
   var ciFailed: Bool { !failedChecks.isEmpty }
+  /// What GitHub itself says about merging now: CLEAN, UNSTABLE, BLOCKED, BEHIND, DIRTY or UNKNOWN.
+  var mergeState = ""
+  /// Checks that have not finished yet.
+  var runningChecks = ""
+  /// How this repository lets a pull request land. Not every repository allows a squash.
+  var mergeMethod = "--squash"
+  /// Approved, but GitHub will refuse the merge for now: a required check has not finished, or the branch is behind.
+  var held: Bool { mergeState == "BLOCKED" || mergeState == "BEHIND" }
+  /// Why, in a few words, for the line under the title.
+  var heldWhy: String {
+    if mergeState == "BEHIND" { return "Behind \(base), update the branch" }
+    return runningChecks.isEmpty ? "GitHub is holding the merge" : "Checks still running"
+  }
   var isDraft: Bool
   var status: Status
   var note: String
@@ -137,7 +150,7 @@ struct PR: Identifiable, Equatable, Codable {
   /// One click can land it: approved, aimed at main, and no blocking check failed.
   /// A pull request of a GitHub stack is never merged alone: squashing the bottom one forces the rest to be
   /// rebased and pushed again, and that push throws away their approvals. A stack merges as one, from its header.
-  var canMerge: Bool { ask == nil && status == .approved && base == Config.mainBranch && !isDraft && !ciFailed && !(inStack && PRStore.hasStackTool) }
+  var canMerge: Bool { ask == nil && status == .approved && base == Config.mainBranch && !isDraft && !ciFailed && !held && !(inStack && PRStore.hasStackTool) }
   var inStack: Bool { kind == .stack && stackNumber != nil }
   /// Approved, with nothing failing: ready to go in as part of its stack.
   /// True when the next move on this pull request is yours: merge it, fix it, send it, or review it.
@@ -145,7 +158,7 @@ struct PR: Identifiable, Equatable, Codable {
     if let a = ask { return a.yours }
     return status == .approved || status == .blocked || (pendingSince != nil && sentAt == nil)
   }
-  var ready: Bool { ask == nil && status == .approved && !isDraft && !ciFailed }
+  var ready: Bool { ask == nil && status == .approved && !isDraft && !ciFailed && !held }
 }
 
 enum GroupKind: String, Codable { case stack, group, other }
@@ -516,9 +529,9 @@ final class PRStore: ObservableObject {
     // One query that asks only for what the app shows: no review text, no comment text.
     let query = """
     query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{... on PullRequest{
-    number title url updatedAt headRefName baseRefName headRefOid baseRefOid reviewDecision isDraft mergeable body additions deletions changedFiles repository{nameWithOwner}
+    number title url updatedAt headRefName baseRefName headRefOid baseRefOid reviewDecision isDraft mergeable mergeStateStatus body additions deletions changedFiles repository{nameWithOwner squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed}
     commits(last:80){nodes{commit{committedDate authoredDate parents{totalCount}}}}
-    last:commits(last:1){nodes{commit{statusCheckRollup{contexts(first:60){nodes{__typename ... on CheckRun{name conclusion} ... on StatusContext{context state}}}}}}}
+    last:commits(last:1){nodes{commit{statusCheckRollup{contexts(first:60){nodes{__typename ... on CheckRun{name conclusion status} ... on StatusContext{context state}}}}}}}
     reviews(last:50){nodes{author{login} state submittedAt}}
     comments(last:80){nodes{author{login} createdAt}}
     timelineItems(last:60,itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT]){nodes{... on HeadRefForcePushedEvent{createdAt}}}
@@ -559,6 +572,15 @@ final class PRStore: ObservableObject {
                   status: .unreviewed, note: "")
       pr.repo = repo
       pr.conflicting = (o["mergeable"] as? String) == "CONFLICTING"
+      pr.mergeState = o["mergeStateStatus"] as? String ?? ""
+      pr.runningChecks = nodes(rollup, "contexts").compactMap { c -> String? in
+        let name = (c["name"] as? String) ?? (c["context"] as? String) ?? "check"
+        if let st = c["status"] as? String { return st == "COMPLETED" ? nil : name }
+        return ["PENDING", "EXPECTED"].contains(c["state"] as? String ?? "") ? name : nil
+      }.joined(separator: ", ")
+      if let r = o["repository"] as? [String: Any], r["squashMergeAllowed"] as? Bool == false {
+        pr.mergeMethod = r["mergeCommitAllowed"] as? Bool == false ? "--rebase" : "--merge"
+      }
       pr.baseOid = o["baseRefOid"] as? String ?? ""
       if pr.conflicting { pr.conflictFiles = clashes[n]?.key == pr.headOid + pr.baseOid ? clashes[n]?.files : nil }
       let found = pictures(o["body"] as? String ?? "")
@@ -990,8 +1012,18 @@ final class PRStore: ObservableObject {
       for attempt in 0..<12 {
         // Demo pull requests are made up: their merge is too, so the button can be tried and pictured.
         let m: (out: String, ok: Bool) = demo ? await { try? await Task.sleep(nanoseconds: 900_000_000); return ("", true) }()
-          : await run(Config.gh, ["pr", "merge", "\(pr.number)", "--repo", pr.repo, "--squash"], mergeErr: true)
+          : await run(Config.gh, ["pr", "merge", "\(pr.number)", "--repo", pr.repo, pr.mergeMethod], mergeErr: true)
         if m.ok {
+          // A repository with a merge queue answers "fine" and only queues it. Say Merged only when GitHub does.
+          if !demo {
+            let now = await run(Config.gh, ["pr", "view", "\(pr.number)", "--repo", pr.repo, "--json", "state", "-q", ".state"], timeout: 20)
+            if now.ok, now.out.trimmingCharacters(in: .whitespacesAndNewlines) == "OPEN" {
+              merging[pr.id] = nil
+              flash("#\(pr.number) is queued. GitHub merges it when its checks pass", for: 7)
+              await refresh()
+              return
+            }
+          }
           // The button turns into "Merged" with a sound and confetti. A moment later the row folds away.
           merging[pr.id] = nil
           withAnimation(.spring(response: 0.32, dampingFraction: 0.6)) { merged.insert(pr.id) }
@@ -1014,11 +1046,28 @@ final class PRStore: ObservableObject {
           return
         }
         last = m.out.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !pr.conflicting || attempt == 11 { break }
+        // A rule of the repository (a required check, a review the push threw away) does not clear in a minute: stop waiting.
+        if !pr.conflicting || attempt == 11 || last.lowercased().contains("base branch policy") { break }
         try? await Task.sleep(nanoseconds: 5_000_000_000)
       }
-      flash("#\(pr.number) not merged: \(last.split(separator: "\n").last.map(String.init) ?? "GitHub refused")")
+      flash("#\(pr.number) not merged: \(Self.mergeProblem(last))", for: 8)
+      // GitHub knows something the list does not yet: read again so the button matches.
+      if !demo { await refresh() }
     }
+  }
+
+  /// GitHub's refusal in plain words. Its own last line is often advice about a flag, which says nothing to the reader.
+  static func mergeProblem(_ out: String) -> String {
+    let t = out.lowercased()
+    if t.contains("base branch policy") || t.contains("required status check") { return "GitHub is waiting for a required check or review" }
+    if t.contains("not allowed on this repository") || t.contains("merge method") { return "this repository does not allow that kind of merge" }
+    if t.contains("not mergeable") || t.contains("conflict") { return "it clashes with the base branch" }
+    if t.contains("head branch was modified") || t.contains("head branch is out of date") || t.contains("not up to date") { return "the branch changed, try again" }
+    if t.contains("draft") { return "it is still a draft" }
+    if t.contains("must have admin") || t.contains("permission") || t.contains("not authorized") || t.contains("403") { return "you may not merge in this repository" }
+    if t.contains("could not resolve") || t.contains("timeout") || t.contains("connection") { return "GitHub could not be reached" }
+    let lines = out.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.lowercased().hasPrefix("to ") }
+    return lines.first.map { String($0.prefix(110)) } ?? "GitHub refused"
   }
 
   /// True when the GitHub CLI has the stack tool, which merges a whole stack in one all-or-nothing step.
@@ -1056,8 +1105,8 @@ final class PRStore: ObservableObject {
         : await run(Config.gh, ["stack", "merge", "\(top.number)", "--yes", "--squash"], timeout: 300, mergeErr: true,
                     cwd: Config.localRepo(top.repo).isEmpty ? nil : Config.localRepo(top.repo), env: ["GH_REPO": top.repo])
       guard m.ok else {
-        let why = m.out.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty } ?? "GitHub refused"
-        flash("Stack not merged: \(why)")
+        flash("Stack not merged: \(Self.mergeProblem(m.out))", for: 8)
+        if !demo { await refresh() }
         return
       }
       for p in part { merging[p.id] = nil }
@@ -1170,10 +1219,10 @@ echo "RESULT:OK"
     }
   }
 
-  func flash(_ s: String) {
+  func flash(_ s: String, for seconds: Double = 2.5) {
     toast = s
     Task {
-      try? await Task.sleep(nanoseconds: 2_500_000_000)
+      try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9))
       if toast == s { toast = nil }
     }
   }

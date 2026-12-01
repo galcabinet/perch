@@ -34,6 +34,7 @@ struct PRRow: View, Equatable {
     else if let since = pr.pendingSince { parts.append(pr.rounds.isEmpty ? "Updated \(agoWords(since)), no review yet" : "Updated \(agoWords(since)), needs a new review") }
     else if pr.status == .waiting || pr.status == .blocked { parts.append(pr.note.isEmpty ? pr.status.label : pr.note) }
     if pr.ciFailed { parts.append("Checks failed") }
+    else if pr.status == .approved, pr.held, pr.ask == nil { parts.append(pr.heldWhy) }
     if pr.conflicting, !pr.canMerge { parts.append(pr.onlyChangelogClash ? "Clashes in \(Settings.changelog)" : "Clashes with \(pr.base)") }
     return parts.joined(separator: " · ")
   }
