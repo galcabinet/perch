@@ -77,7 +77,7 @@ final class MainWindow: NSWindow {
     guard isVisible, !veiled else { return }
     veiled = true
     keptBehavior = collectionBehavior
-    alphaValue = 0
+    leave()
     ignoresMouseEvents = true
     // Out of Mission Control and the window cycle while it is clear.
     collectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary]
@@ -94,6 +94,8 @@ final class MainWindow: NSWindow {
     ignoresMouseEvents = false
     // On another desktop it has to come over the normal way.
     if !isOnActiveSpace { super.orderOut(nil) }
+    // A leaving that is still on its way stops here: the window is wanted again.
+    frameLayer?.removeAnimation(forKey: "leave")
     alphaValue = 1
   }
 
@@ -106,14 +108,42 @@ final class MainWindow: NSWindow {
   /// It runs on the graphics card, on the layer that holds the whole window, so nothing is laid out again.
   /// With "Reduce motion" on, the window is simply there, as before.
   static var landing = true
-  private func land() {
-    guard Self.landing, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-          let layer = (contentView?.superview ?? contentView)?.layer else { return }
+  private var frameLayer: CALayer? { (contentView?.superview ?? contentView)?.layer }
+  /// The layer, scaled around its middle.
+  private func scaled(_ layer: CALayer, _ k: CGFloat) -> CATransform3D {
     let b = layer.bounds, a = layer.anchorPoint
     let cx = (0.5 - a.x) * b.width, cy = (0.5 - a.y) * b.height
-    func scaled(_ k: CGFloat) -> CATransform3D {
-      CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(cx, cy, 0), k, k, 1), -cx, -cy, 0)
+    return CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(cx, cy, 0), k, k, 1), -cx, -cy, 0)
+  }
+
+  /// The window leaves the way it came, shorter: it thins out and draws in a little over a few frames, then is clear.
+  /// Clicks pass through it from the first moment, so the app behind is usable at once.
+  private func leave() {
+    guard Self.landing, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let layer = frameLayer else { alphaValue = 0; return }
+    let shrink = CABasicAnimation(keyPath: "transform")
+    shrink.toValue = NSValue(caTransform3D: scaled(layer, 0.978))
+    let fade = CABasicAnimation(keyPath: "opacity")
+    fade.toValue = 0
+    let both = CAAnimationGroup()
+    both.animations = [shrink, fade]
+    both.duration = 0.09
+    both.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.4, 1)  // moves at once: a leaving that waits feels like lag
+    // Held at its end until the window itself is made clear, so there is no frame of the full window in between.
+    both.fillMode = .forwards
+    both.isRemovedOnCompletion = false
+    CATransaction.begin()
+    CATransaction.setCompletionBlock { [weak self] in
+      guard let self else { return }
+      if self.veiled { self.alphaValue = 0 }
+      layer.removeAnimation(forKey: "leave")
     }
+    layer.add(both, forKey: "leave")
+    CATransaction.commit()
+  }
+
+  private func land() {
+    guard Self.landing, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let layer = frameLayer else { return }
+    func scaled(_ k: CGFloat) -> CATransform3D { self.scaled(layer, k) }
     // A curve that moves most in its first frames and then eases to rest. A spring starts from standing still,
     // which reads as a small wait: measured, it had covered a twentieth of the way after 25 ms.
     let grow = CABasicAnimation(keyPath: "transform")
@@ -420,11 +450,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       window.makeKeyAndOrderFront(nil)
       Task { @MainActor in
         try? await Task.sleep(nanoseconds: 2_000_000_000)
+        let layer0 = (window.contentView?.superview ?? window.contentView)?.layer
+        let tv = ProcessInfo.processInfo.systemUptime
         window.veil()
-        try? await Task.sleep(nanoseconds: 500_000_000)
+        var leaving: [String] = []
+        for _ in 0..<22 {
+          let p = layer0?.presentation()
+          leaving.append("leave \(String(format: "%3.0f", (ProcessInfo.processInfo.systemUptime - tv) * 1000)) ms: size \(String(format: "%.4f", p?.transform.m11 ?? -1)), ink \(String(format: "%.2f", p?.opacity ?? -1)), window \(window.alphaValue)")
+          try? await Task.sleep(nanoseconds: 7_000_000)
+        }
+        try? await Task.sleep(nanoseconds: 350_000_000)
         let t0 = ProcessInfo.processInfo.systemUptime
         window.makeKeyAndOrderFront(nil)
-        var log = ["shown after \(String(format: "%.1f", (ProcessInfo.processInfo.systemUptime - t0) * 1000)) ms"]
+        var log = leaving + ["shown after \(String(format: "%.1f", (ProcessInfo.processInfo.systemUptime - t0) * 1000)) ms"]
         // A picture of the screen takes 100 ms, far too slow to see this. Read where the layer is on screen instead.
         let layer = (window.contentView?.superview ?? window.contentView)?.layer
         for _ in 0..<40 {
