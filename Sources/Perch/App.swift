@@ -657,6 +657,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
              let png = NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:]) {
             try? png.write(to: URL(fileURLWithPath: args[i + 1]))
           }
+          // And once more zoomed in on a spot left of and above the middle, as a wheel or a pinch there would leave it.
+          PhotoViewer.model.zoom(3, at: CGPoint(x: -150, y: -80))
+          try? await Task.sleep(nanoseconds: 600_000_000)
+          report += "zoomed: \(Int(PhotoViewer.model.scale * 100))%, offset \(Int(PhotoViewer.model.offset.width)),\(Int(PhotoViewer.model.offset.height))\n"
+          if let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"), let w = PhotoViewer.window,
+             let shot = unsafeBitCast(sym, to: Fn.self)(.null, 1 << 3, UInt32(w.windowNumber), 1 << 0)?.takeRetainedValue(),
+             let png = NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: args[i + 1] + ".zoom.png"))
+          }
         }
         try? report.write(toFile: args[i + 1] + ".txt", atomically: true, encoding: .utf8)
         exit(0)

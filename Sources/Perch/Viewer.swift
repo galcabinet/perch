@@ -11,6 +11,8 @@ final class ViewerModel: ObservableObject {
   @Published var scale: CGFloat = 1
   @Published var offset: CGSize = .zero
   var held: CGSize = .zero  // where the picture rested before the drag in hand
+  /// True for one change that should glide (a button, a key, a wheel notch) and not jump.
+  var glide = false
   /// The small copy the list already holds. It stands in for the first moment, so the window never opens empty.
   var preview: (url: String, image: NSImage)?
   private var players: [String: AVPlayer] = [:]
@@ -99,33 +101,18 @@ enum PhotoViewer {
     closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
       Task { @MainActor in model.stop() }
     }
-    monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .magnify]) { e in
-      guard let w = window, e.window === w, let view = w.contentView else { return e }
-      // Where the pointer is, from the middle of the picture's place, to the right and down.
-      let at = CGPoint(x: e.locationInWindow.x - view.bounds.width / 2, y: (view.bounds.height - e.locationInWindow.y) - (view.bounds.height / 2 - 12))
-      switch e.type {
-      case .magnify:
-        model.zoom(1 + e.magnification, at: at)
-      case .scrollWheel:
-        if e.modifierFlags.contains(.command) || !e.hasPreciseScrollingDeltas {
-          // A mouse wheel, or Command with two fingers on a trackpad: zoom on the pointer.
-          let d = e.hasPreciseScrollingDeltas ? e.scrollingDeltaY * 0.012 : max(-6, min(6, e.scrollingDeltaY)) * 0.11
-          if d != 0 { model.zoom(exp(d), at: at) }
-        } else if model.scale > 1 {
-          // Two fingers on a trackpad move a zoomed picture.
-          model.move(by: CGSize(width: e.scrollingDeltaX, height: e.scrollingDeltaY))
-        } else { return e }
-      default:
-        switch e.keyCode {
-        case 53: close()
-        case 123: model.step(-1)
-        case 124: model.step(1)
-        case 49: model.toggle()
-        case 24, 69: withAnimation(.easeOut(duration: 0.12)) { model.zoom(1.5) }
-        case 27, 78: withAnimation(.easeOut(duration: 0.12)) { model.zoom(1 / 1.5) }
-        case 29, 82: withAnimation(.easeOut(duration: 0.12)) { model.zoom(0) }
-        default: return e
-        }
+    // Keys only. Pinch, wheel and drag go straight to the picture's own view.
+    monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { e in
+      guard let w = window, e.window === w else { return e }
+      switch e.keyCode {
+      case 53: close()
+      case 123: model.step(-1)
+      case 124: model.step(1)
+      case 49: model.toggle()
+      case 24, 69: model.glide = true; model.zoom(1.5)
+      case 27, 78: model.glide = true; model.zoom(1 / 1.5)
+      case 29, 82: model.glide = true; model.zoom(0)
+      default: return e
       }
       return nil
     }
@@ -185,24 +172,12 @@ struct ViewerView: View {
           let fit = min(sharp ? 1 : 10, (g.size.width - 40) / max(natural.width, 1), (g.size.height - 116) / max(natural.height, 1))
           let size = CGSize(width: natural.width * fit, height: natural.height * fit)
           let _ = { model.fitted = size; model.room = CGSize(width: g.size.width, height: g.size.height - 24) }()
-          if let file = pictures.videos[url] {
-            Film(player: model.player(url, file: file), toggle: { model.toggle() })
-              .frame(width: size.width, height: size.height)
-              .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-              .offset(y: -12)
-              .id(url)
-          } else {
-            Image(nsImage: img).resizable().interpolation(.high)
-              .frame(width: size.width, height: size.height)
-              .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-              .scaleEffect(model.scale).offset(model.offset).offset(y: -12)
-              .gesture(DragGesture(minimumDistance: 1).onChanged { d in
-                guard model.scale > 1 else { return }
-                let from = model.held
-                model.offset = CGSize(width: from.width + d.translation.width, height: from.height + d.translation.height)
-              }.onEnded { _ in model.settle() })
-              .onTapGesture(count: 2) { withAnimation(.easeOut(duration: 0.14)) { model.zoom(model.scale > 1 ? 0 : 2.5) } }
-              .id(url)
+          let film = pictures.videos[url].map { model.player(url, file: $0) }
+          // One native view takes the pinch, the wheel and the drag, and moves the picture on the graphics card.
+          ZoomCanvas(model: model, image: film == nil ? img : nil, player: film, size: size, scale: model.scale, offset: model.offset)
+            .id(url)
+          if let film, model.scale == 1 {
+            FilmBar(player: film).frame(width: size.width, height: size.height, alignment: .bottom).offset(y: -12)
           }
         } else if pictures.failed.contains(url) {
           Text("This could not be read").font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))
@@ -225,14 +200,10 @@ struct ViewerView: View {
                 .foregroundStyle(.white).padding(.horizontal, 10)
               Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 18).padding(.horizontal, 2)
             }
-            if pictures.videos[url] == nil {
-              tool("minus", "Zoom out") { withAnimation(.easeOut(duration: 0.12)) { model.zoom(1 / 1.5) } }
-              Text("\(Int(model.scale * 100))%").font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(.white).frame(width: 46)
-              tool("plus", "Zoom in") { withAnimation(.easeOut(duration: 0.12)) { model.zoom(1.5) } }
-            } else {
-              Text("Click or Space to play and pause").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.75)).padding(.horizontal, 10)
-            }
+            tool("minus", "Zoom out") { model.glide = true; model.zoom(1 / 1.5) }
+            Text("\(Int(model.scale * 100))%").font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+              .foregroundStyle(.white).frame(width: 46)
+            tool("plus", "Zoom in") { model.glide = true; model.zoom(1.5) }
           }
           .padding(5)
           .plate(Capsule())
@@ -263,59 +234,171 @@ struct ViewerView: View {
   }
 }
 
-/// A film, drawn straight by the system's video layer: no player chrome to build, so it is on screen at once.
-/// A click plays and pauses. The line under it shows how far it is, and a drag on it moves through the film.
-struct Film: View {
-  let player: AVPlayer
-  let toggle: () -> Void
+/// The picture or film, in a native view. It takes the pinch, the mouse wheel and the drag itself, and moves one
+/// layer on the graphics card: no redraw of the picture per frame, so it follows the hand at the screen's own rate.
+struct ZoomCanvas: NSViewRepresentable {
+  let model: ViewerModel
+  let image: NSImage?
+  let player: AVPlayer?
+  let size: CGSize
+  // Passed only so a change (a button, a key, another picture) reaches the view.
+  let scale: CGFloat
+  let offset: CGSize
 
-  var body: some View {
-    FilmLayer(player: player)
-      .contentShape(Rectangle())
-      .onTapGesture(perform: toggle)
-      .overlay(alignment: .bottom) {
-        TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
-          let total = player.currentItem?.duration.seconds ?? 0
-          let at = total.isFinite && total > 0 ? min(1, max(0, player.currentTime().seconds / total)) : 0
-          GeometryReader { g in
-            ZStack(alignment: .leading) {
-              Color.white.opacity(0.22)
-              Color.white.frame(width: g.size.width * at)
-            }
-            .contentShape(Rectangle().inset(by: -8))
-            .gesture(DragGesture(minimumDistance: 0).onChanged { d in
-              guard total.isFinite, total > 0 else { return }
-              let to = min(1, max(0, d.location.x / max(g.size.width, 1))) * total
-              player.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-            })
-          }
-          .frame(height: 4)
-        }
-      }
+  func makeNSView(context: Context) -> Canvas { Canvas() }
+  func updateNSView(_ v: Canvas, context: Context) {
+    v.model = model
+    v.show(image: image, player: player, size: size)
+    v.apply(glide: model.glide)
+    model.glide = false
   }
-}
 
-struct FilmLayer: NSViewRepresentable {
-  let player: AVPlayer
-  final class Host: NSView {
-    let film = AVPlayerLayer()
+  final class Canvas: NSView {
+    weak var model: ViewerModel?
+    private let content = CALayer()
+    private var film: AVPlayerLayer?
+    private var shown: AnyObject?
+    private var size = CGSize.zero
+    private var dragged = false
+
     override init(frame: NSRect) {
       super.init(frame: frame)
       wantsLayer = true
-      film.videoGravity = .resizeAspect
-      film.backgroundColor = NSColor.black.cgColor
-      layer?.addSublayer(film)
+      content.cornerRadius = 10
+      content.cornerCurve = .continuous
+      content.masksToBounds = true
+      content.contentsGravity = .resize
+      content.minificationFilter = .trilinear
+      content.magnificationFilter = .linear
+      layer?.addSublayer(content)
     }
     required init?(coder: NSCoder) { nil }
-    override func layout() {
-      super.layout()
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    func show(image: NSImage?, player: AVPlayer?, size: CGSize) {
+      self.size = size
       CATransaction.begin(); CATransaction.setDisableActions(true)
-      film.frame = bounds
+      if let player {
+        if film?.player !== player {
+          film?.removeFromSuperlayer()
+          let l = AVPlayerLayer(player: player)
+          l.videoGravity = .resizeAspect
+          l.backgroundColor = NSColor.black.cgColor
+          content.addSublayer(l)
+          film = l
+          content.contents = nil
+          shown = player
+        }
+      } else if let image, shown !== image {
+        film?.removeFromSuperlayer(); film = nil
+        content.contents = image
+        shown = image
+      }
+      content.bounds = CGRect(origin: .zero, size: size)
+      film?.frame = content.bounds
       CATransaction.commit()
     }
+
+    /// Puts the layer where the model says. A glide starts from where the layer is on screen right now.
+    func apply(glide: Bool = false) {
+      guard let m = model else { return }
+      let to = CGPoint(x: bounds.midX + m.offset.width, y: bounds.midY + 12 - m.offset.height)
+      let t = CATransform3DMakeScale(m.scale, m.scale, 1)
+      CATransaction.begin(); CATransaction.setDisableActions(true)
+      if glide, let now = content.presentation() {
+        for (key, from, end) in [("position", NSValue(point: now.position), NSValue(point: to)),
+                                 ("transform", NSValue(caTransform3D: now.transform), NSValue(caTransform3D: t))] {
+          let a = CABasicAnimation(keyPath: key)
+          a.fromValue = from; a.toValue = end
+          a.duration = 0.16
+          a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+          content.add(a, forKey: key)
+        }
+      } else {
+        content.removeAllAnimations()
+      }
+      content.position = to
+      content.transform = t
+      CATransaction.commit()
+      window?.invalidateCursorRects(for: self)
+    }
+    override func layout() { super.layout(); apply() }
+
+    /// Where the pointer is, from the middle of the picture's place, to the right and down.
+    private func point(_ e: NSEvent) -> CGPoint {
+      let p = convert(e.locationInWindow, from: nil)
+      return CGPoint(x: p.x - bounds.midX, y: bounds.midY + 12 - p.y)
+    }
+
+    override func magnify(with e: NSEvent) {
+      model?.zoom(1 + e.magnification, at: point(e)); apply()
+    }
+    /// A two-finger double tap: in on the spot, or back out.
+    override func smartMagnify(with e: NSEvent) { flip(at: point(e)) }
+    override func scrollWheel(with e: NSEvent) {
+      guard let m = model else { return }
+      let fine = e.hasPreciseScrollingDeltas
+      if e.modifierFlags.contains(.command) || !fine {
+        // A mouse wheel, or Command with two fingers on a trackpad: zoom on the pointer.
+        let d = fine ? e.scrollingDeltaY * 0.012 : max(-6, min(6, e.scrollingDeltaY)) * 0.14
+        guard d != 0 else { return }
+        m.zoom(exp(d), at: point(e)); apply(glide: !fine)
+      } else if m.scale > 1 {
+        // Two fingers on a trackpad move a zoomed picture.
+        m.move(by: CGSize(width: e.scrollingDeltaX, height: e.scrollingDeltaY)); apply()
+      }
+    }
+
+    override func mouseDown(with e: NSEvent) {
+      dragged = false
+      if (model?.scale ?? 1) > 1 { NSCursor.closedHand.push() }
+    }
+    override func mouseDragged(with e: NSEvent) {
+      guard let m = model, m.scale > 1 else { return }
+      dragged = true
+      m.move(by: CGSize(width: e.deltaX, height: e.deltaY)); apply()
+    }
+    override func mouseUp(with e: NSEvent) {
+      if (model?.scale ?? 1) > 1 || dragged { NSCursor.pop() }
+      guard !dragged, let m = model else { return }
+      let p = point(e), s = m.scale
+      let inside = abs(p.x - m.offset.width) <= size.width * s / 2 && abs(p.y - m.offset.height) <= size.height * s / 2
+      if film != nil { if inside { m.toggle() } }
+      else if e.clickCount == 2, inside { flip(at: p) }
+    }
+    private func flip(at p: CGPoint) {
+      guard let m = model else { return }
+      m.zoom(m.scale > 1 ? 0 : 2.5, at: p); apply(glide: true)
+    }
+    override func resetCursorRects() {
+      if (model?.scale ?? 1) > 1 { addCursorRect(bounds, cursor: .openHand) }
+    }
   }
-  func makeNSView(context: Context) -> Host { let v = Host(); v.film.player = player; return v }
-  func updateNSView(_ v: Host, context: Context) { if v.film.player !== player { v.film.player = player } }
+}
+
+/// The line under a film: how far it is, and a drag on it moves through the film.
+struct FilmBar: View {
+  let player: AVPlayer
+
+  var body: some View {
+    TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+      let total = player.currentItem?.duration.seconds ?? 0
+      let at = total.isFinite && total > 0 ? min(1, max(0, player.currentTime().seconds / total)) : 0
+      GeometryReader { g in
+        ZStack(alignment: .leading) {
+          Color.white.opacity(0.22)
+          Color.white.frame(width: g.size.width * at)
+        }
+        .contentShape(Rectangle().inset(by: -8))
+        .gesture(DragGesture(minimumDistance: 0).onChanged { d in
+          guard total.isFinite, total > 0 else { return }
+          let to = min(1, max(0, d.location.x / max(g.size.width, 1))) * total
+          player.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        })
+      }
+      .frame(height: 4)
+    }
+  }
 }
 
 /// The pictures of the page a picture belongs to, so the viewer can step through them.
