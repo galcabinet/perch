@@ -335,18 +335,15 @@ struct ZoomCanvas: NSViewRepresentable {
     }
     /// A two-finger double tap: in on the spot, or back out.
     override func smartMagnify(with e: NSEvent) { flip(at: point(e)) }
+    /// Scrolling zooms on the pointer, with a wheel, a Magic Mouse or two fingers, and no key held.
+    /// Moving the picture is the drag. The glide a trackpad adds after the fingers lift is left out:
+    /// a zoom that keeps going by itself overshoots.
     override func scrollWheel(with e: NSEvent) {
-      guard let m = model else { return }
+      guard let m = model, e.momentumPhase == [] else { return }
       let fine = e.hasPreciseScrollingDeltas
-      if e.modifierFlags.contains(.command) || !fine {
-        // A mouse wheel, or Command with two fingers on a trackpad: zoom on the pointer.
-        let d = fine ? e.scrollingDeltaY * 0.012 : max(-6, min(6, e.scrollingDeltaY)) * 0.14
-        guard d != 0 else { return }
-        m.zoom(exp(d), at: point(e)); apply(glide: !fine)
-      } else if m.scale > 1 {
-        // Two fingers on a trackpad move a zoomed picture.
-        m.move(by: CGSize(width: e.scrollingDeltaX, height: e.scrollingDeltaY)); apply()
-      }
+      let d = fine ? e.scrollingDeltaY * 0.01 : max(-6, min(6, e.scrollingDeltaY)) * 0.14
+      guard d != 0 else { return }
+      m.zoom(exp(d), at: point(e)); apply(glide: !fine)
     }
 
     override func mouseDown(with e: NSEvent) {
