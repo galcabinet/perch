@@ -97,9 +97,40 @@ final class MainWindow: NSWindow {
     alphaValue = 1
   }
 
-  override func makeKeyAndOrderFront(_ sender: Any?) { unveil(); super.makeKeyAndOrderFront(sender); policy() }
-  override func orderFront(_ sender: Any?) { unveil(); super.orderFront(sender); policy() }
-  override func orderFrontRegardless() { unveil(); super.orderFrontRegardless(); policy() }
+  override func makeKeyAndOrderFront(_ sender: Any?) { let was = showing; unveil(); super.makeKeyAndOrderFront(sender); if !was { land() }; policy() }
+  override func orderFront(_ sender: Any?) { let was = showing; unveil(); super.orderFront(sender); if !was { land() }; policy() }
+  override func orderFrontRegardless() { let was = showing; unveil(); super.orderFrontRegardless(); if !was { land() }; policy() }
+
+  /// The window lands. It is on screen on the very first frame, a little small and a little thin, and it comes
+  /// to full size in about a tenth of a second, fastest at the start: nothing to wait for, only a small settle.
+  /// It runs on the graphics card, on the layer that holds the whole window, so nothing is laid out again.
+  /// With "Reduce motion" on, the window is simply there, as before.
+  static var landing = true
+  private func land() {
+    guard Self.landing, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+          let layer = (contentView?.superview ?? contentView)?.layer else { return }
+    let b = layer.bounds, a = layer.anchorPoint
+    let cx = (0.5 - a.x) * b.width, cy = (0.5 - a.y) * b.height
+    func scaled(_ k: CGFloat) -> CATransform3D {
+      CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(cx, cy, 0), k, k, 1), -cx, -cy, 0)
+    }
+    // A curve that moves most in its first frames and then eases to rest. A spring starts from standing still,
+    // which reads as a small wait: measured, it had covered a twentieth of the way after 25 ms.
+    let grow = CABasicAnimation(keyPath: "transform")
+    grow.fromValue = NSValue(caTransform3D: scaled(0.972))
+    grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+    grow.duration = 0.16
+    grow.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+    let fade = CABasicAnimation(keyPath: "opacity")
+    fade.fromValue = 0.55
+    fade.toValue = 1
+    fade.duration = 0.09
+    fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+    layer.add(grow, forKey: "land")
+    layer.add(fade, forKey: "landFade")
+    // A light tap on a trackpad that can give one.
+    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+  }
   override func orderOut(_ sender: Any?) { super.orderOut(sender); unveil(); policy() }
   override func close() { super.close(); policy() }
 
@@ -379,6 +410,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
           shot(window, "9-pr")
         }
         try? report.joined(separator: "\n").write(toFile: dir + "/report.txt", atomically: true, encoding: .utf8)
+        exit(0)
+      }
+      return
+    }
+    if let i = args.firstIndex(of: "--landtest"), args.count > i + 1 {
+      // Hides the window, shows it again, and writes down the size and ink of its landing, moment by moment.
+      let dir = args[i + 1]
+      window.makeKeyAndOrderFront(nil)
+      Task { @MainActor in
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        window.veil()
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        let t0 = ProcessInfo.processInfo.systemUptime
+        window.makeKeyAndOrderFront(nil)
+        var log = ["shown after \(String(format: "%.1f", (ProcessInfo.processInfo.systemUptime - t0) * 1000)) ms"]
+        // A picture of the screen takes 100 ms, far too slow to see this. Read where the layer is on screen instead.
+        let layer = (window.contentView?.superview ?? window.contentView)?.layer
+        for _ in 0..<40 {
+          let p = layer?.presentation()
+          log.append("\(String(format: "%3.0f", (ProcessInfo.processInfo.systemUptime - t0) * 1000)) ms: size \(String(format: "%.4f", p?.transform.m11 ?? -1)), ink \(String(format: "%.2f", p?.opacity ?? -1))")
+          try? await Task.sleep(nanoseconds: 7_000_000)
+        }
+        try? log.joined(separator: "\n").write(toFile: dir + "/log.txt", atomically: true, encoding: .utf8)
         exit(0)
       }
       return
