@@ -270,23 +270,27 @@ Read the NEWEST message. The OLDER one only explains what the newest one refers 
 
 "todo": a change the reviewer requires from the author before approval: fix, add, remove, restore, split, rebase or reword something (code, tests, title, body or changelog). Empty when the newest message says the asks are fixed or that nothing needs to change.
 Never a todo:
-- items called optional, soft, nit, non-blocking, not a blocker, "if you touch it again", "while you're there" or "meanwhile". This holds even when the item is worded as an order ("move it back", "rename it").
+- an item the reviewer labels non-blocking, optional, soft, nit, not a blocker, "if you touch it again", "while you're there" or "meanwhile". The label decides, not the wording: "non-blocking: the comment sits above the wrong hook; move it back" is NOT a todo, although it says "move it back".
 - CI that did not run, is held by a budget, or has to run again. Only a code fix the reviewer names is a todo.
 - the reviewer's own final look, size check, stamp, sign-off or product decision
+How to decide: first cross out every item with one of those labels. If no required change is left, "todo" is empty, even when the crossed-out items ask for something. A summary that says the blockers are fixed and it only needs someone's yes means "todo" is empty.
 The formal state (CHANGES_REQUESTED or COMMENTED) does not decide it.
 
 "owed": what the reviewer still has to do or decide.
 
+"extra": the items the reviewer labels non-blocking, optional or nit. They go here and never into "todo".
+
 Examples of newest messages and answers:
-"both blockers are fixed. it's big, so I'm taking a final look before I approve. optional: rename foo." -> {"todo":"","owed":"Final look before approving"}
-"basically approved, waits on my stamp. CI did not run because of the actions budget; it has to go green before merge." -> {"todo":"","owed":"Final stamp once CI runs"}
-"the code is fine but this waits on my product call. small cleanups while you're there: a stale comment." -> {"todo":"","owed":"Product call on the new default"}
-"the crash is fixed, but the changelog still claims every page, and the dead export has to go." -> {"todo":"Narrow the changelog and drop the dead export","owed":""}
-"the last blocker is fixed, and this one is big enough that it needs Dana's yes before approval. over the size limit for auto-approving, so Dana has to say yes first. non-blocking: a doc comment sits above the wrong hook; move it back." -> {"todo":"","owed":"Dana's yes on the size"}
-"still waiting on my yes for the redesign, and the error copy also needs a fix." -> {"todo":"Fix the error copy","owed":"Yes on the redesign"}
+"both blockers are fixed. it's big, so I'm taking a final look before I approve. optional: rename foo." -> {"extra":"Rename foo","todo":"","owed":"Final look before approving"}
+"basically approved, waits on my stamp. CI did not run because of the actions budget; it has to go green before merge." -> {"extra":"","todo":"","owed":"Final stamp once CI runs"}
+"the code is fine but this waits on my product call. small cleanups while you're there: a stale comment." -> {"extra":"Stale comment","todo":"","owed":"Product call on the new default"}
+"the crash is fixed, but the changelog still claims every page, and the dead export has to go." -> {"extra":"","todo":"Narrow the changelog and drop the dead export","owed":""}
+"tldr: the last blocker is fixed, and it is big enough that it needs my yes before approval.\n- the leak is closed. CI is green.\n- over the size limit, so I have to say yes first.\n- non-blocking: a doc comment sits above the wrong function; move it back." -> {"extra":"Move the doc comment back","todo":"","owed":"Yes on the size"}
+"tldr: one blocker left.\n- the retry path still has no test; add one.\n- non-blocking: rename foo." -> {"extra":"Rename foo","todo":"Add a test for the retry path","owed":""}
+"still waiting on my yes for the redesign, and the error copy also needs a fix." -> {"extra":"","todo":"Fix the error copy","owed":"Yes on the redesign"}
 
 Answer with one line of JSON and nothing else:
-{"todo":"<at most 9 plain words, or empty>","owed":"<at most 9 plain words, or empty>"}
+{"extra":"<at most 9 plain words, or empty>","todo":"<at most 9 plain words, or empty>","owed":"<at most 9 plain words, or empty>"}
 """
 
 final class Nav: ObservableObject {
@@ -441,7 +445,7 @@ final class PRStore: ObservableObject {
   private var stacksSig = ""
   var lastList: [PR] = []
   private let namingURL = Config.supportDir.appendingPathComponent("names.json")
-  private let cacheURL = Config.supportDir.appendingPathComponent("verdicts-v5.json")
+  private let cacheURL = Config.supportDir.appendingPathComponent("verdicts-v6.json")
   private var timer: Timer?
 
   init() {
