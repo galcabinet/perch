@@ -78,7 +78,12 @@ document.readyState==="loading"?document.addEventListener("DOMContentLoaded",rea
 def release():
     try:
         out = subprocess.run(["gh", "api", f"repos/{REPO}/releases?per_page=100"], capture_output=True, text=True, timeout=60).stdout
-        return json.loads(out)
+        rs = json.loads(out)
+        # The list can be minutes behind a release that was just published. The "latest" answer is not.
+        top = json.loads(subprocess.run(["gh", "api", f"repos/{REPO}/releases/latest"], capture_output=True, text=True, timeout=60).stdout or "{}")
+        if top.get("tag_name") and all(r["tag_name"] != top["tag_name"] for r in rs):
+            rs.insert(0, top)
+        return rs
     except Exception:
         return []
 
@@ -268,7 +273,7 @@ PAGES = [
       ("h2", "Download the zip"),
       ("p", f"If you prefer a file: <a href=\"https://github.com/{REPO}/releases/latest/download/Perch.zip\">download Perch.zip</a>, open it and drag Perch to Applications."),
       ("h2", "What Perch needs"),
-      ("ul", ["macOS 14 or later. The glass look needs macOS 26. Older systems get the same app with plain panels.",
+      ("ul", ["macOS 14 or later.",
               "An Apple silicon or Intel Mac", "The GitHub CLI, signed in to github.com"]),
       ("h2", "Updates and removal"),
       ("p", "Perch updates itself. It checks for a new release, verifies that it has the same signature, and swaps itself in while its window is out of sight. Settings shows your version and the last check."),
