@@ -42,7 +42,6 @@ struct SetupView: View {
   @StateObject private var found = Box<[(name: String, open: Int)]>([])
   @StateObject private var author = Box(Settings.author)
   @StateObject private var reviewer = Box(Settings.reviewer)
-  @StateObject private var changelog = Box(Settings.changelog)
   @StateObject private var projects = Box(Projects.load())
   @StateObject private var channel = Box(UserDefaults.standard.string(forKey: "slackChannel") ?? "")
   @StateObject private var token = Box(Secret.get("slack-token") ?? "")
@@ -98,11 +97,10 @@ struct SetupView: View {
         Section {
           field("Your GitHub name", "login", $author.v)
           field("Reviewer", "optional", $reviewer.v)
-          field("Changelog file", "optional", $changelog.v)
         } header: {
           head("Pull requests", "arrow.triangle.pull", Color(red: 0.30, green: 0.60, blue: 1.00))
         } footer: {
-          note(gh.v.isEmpty ? "The reviewer is whose approval counts. Conflicts in the changelog file can be settled in one click." : gh.v)
+          note(gh.v.isEmpty ? "The reviewer is whose approval counts." : gh.v)
         }
         Section {
           ForEach($projects.v) { $p in
@@ -316,7 +314,7 @@ struct SetupView: View {
     Repos.save(repos.v)
     d.set(clean(author.v), forKey: "author")
     d.set(clean(reviewer.v), forKey: "reviewer")
-    d.set(clean(changelog.v), forKey: "changelog")
+    d.removeObject(forKey: "changelog")
     Projects.save(projects.v.filter { !clean($0.name).isEmpty }.map { p in
       var p = p
       p.runs = p.runs.filter { !clean($0.command).isEmpty }.map { RunOption(id: $0.id, name: clean($0.name).isEmpty ? "Run" : clean($0.name), command: clean($0.command)) }

@@ -185,7 +185,7 @@ PAGES = [
       ("p", "Without the extension Perch still shows stacks in order. It merges pull requests one at a time and tells you when that would cost approvals."),
     ],
     faq=[("How does Perch know which pull requests are a stack?", "From the branches. A pull request whose base is the branch of another open pull request is stacked on it. Perch also reads GitHub's own stack numbers."),
-         ("Does Perch rebase or change my branches?", "No. The merge is done by GitHub's stack tool. Perch only settles a clash in your changelog file when you merge, if you named one in Settings."),
+         ("Does Perch rebase or change my branches?", "No. The merge is done by GitHub's stack tool. Perch does not change your branches."),
          ("What merge method does it use?", "Squash and merge.")],
     related=["code-review", "github-menu-bar-app", "dev-servers"],
   ),

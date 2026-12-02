@@ -34,7 +34,7 @@ struct PRRow: View, Equatable {
     else if pr.status == .waiting || pr.status == .blocked { parts.append(pr.note.isEmpty ? pr.status.label : pr.note) }
     if pr.ciFailed { parts.append("Checks failed") }
     else if pr.status == .approved, pr.held, pr.ask == nil { parts.append(pr.heldWhy) }
-    if pr.conflicting, !pr.canMerge { parts.append(pr.onlyChangelogClash ? "Clashes in \(Settings.changelog)" : "Clashes with \(pr.base)") }
+    if pr.conflicting, !pr.canMerge { parts.append("Clashes with \(pr.base)") }
     return parts.joined(separator: " · ")
   }
 
@@ -124,7 +124,7 @@ struct PRRow: View, Equatable {
       } else if pr.canMerge || (merging != nil && !pr.inStack) {
         // While it merges the button stays where it is and says what it is doing, so nothing jumps.
         pill(merging != nil ? nil : "arrow.triangle.merge", merging.map { $0 == "Merging" ? "Merging" : $0 } ?? "Merge", Status.approved.color,
-             help: pr.conflicting ? "Bring main in, keep both sides of \(Settings.changelog), then squash and merge" : "Squash and merge into main") { store.merge(pr) }
+             help: pr.conflicting ? "Clashes with \(pr.base). Rebase it first" : "Squash and merge into main") { store.merge(pr) }
       } else if let a = pr.ask {
         if a.yours { pill("eye.fill", "Review", a.color, help: a == .new ? "Open it and review" : "The author changed it since your review") { store.open(pr.id) } }
       }

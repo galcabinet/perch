@@ -8,7 +8,6 @@ enum Settings {
   static var repo: String { text("repo") }                    // owner/name on GitHub
   static var author: String { text("author") }                // whose pull requests to show
   static var reviewer: String { text("reviewer") }            // part of the login whose reviews count; empty means anyone's
-  static var changelog: String { demo ? "CHANGELOG.md" : text("changelog") }        // a file whose conflicts can be settled by keeping both sides
   static var isSetUp: Bool { demo || (!Repos.all.isEmpty && !author.isEmpty) }
 }
 
@@ -22,7 +21,7 @@ enum Config {
   static let pollSeconds: TimeInterval = 60
   static let hiddenPollSeconds: TimeInterval = 300
   /// The repository's folder on this Mac, when one of the local projects is a checkout of it.
-  /// Used only to look at conflicts and to settle the changelog.
+  /// Used only to look at conflicts.
   static func localRepo(_ repo: String) -> String {
     let want = repo.lowercased()
     guard !want.isEmpty else { return "" }
@@ -142,8 +141,6 @@ struct PR: Identifiable, Equatable, Codable {
   var conflicting = false
   var conflictFiles: [String]?  // the files that clash with the base, once known
   var baseOid = ""
-  /// The clash is only the changelog, which the app can settle by keeping both sides.
-  var onlyChangelogClash: Bool { conflicting && !Settings.changelog.isEmpty && conflictFiles == [Settings.changelog] }
   var rounds: [Round] = []     // one per review, oldest first
   var pendingSince: Date?      // set when the branch changed after the last review, or was never reviewed
   var sentAt: Date?            // set when this exact commit was sent on Slack
@@ -835,20 +832,6 @@ final class PRStore: ObservableObject {
     }
   }
 
-  /// Runs the script that keeps both sides of the changelog. Returns what went wrong, or nil.
-  private func settle(_ pr: PR) async -> String? {
-    let script = Config.supportDir.appendingPathComponent("resolve.sh")
-    try? Self.resolveScript.write(to: script, atomically: true, encoding: .utf8)
-    let work = Config.supportDir.appendingPathComponent("merge-work-\(pr.id)").path
-    let r = await run("/bin/zsh", [script.path, Config.localRepo(pr.repo), pr.head, work, "push", pr.base, Settings.changelog], timeout: 180, mergeErr: true)
-    let lines = r.out.split(separator: "\n").map(String.init)
-    guard let result = lines.last(where: { $0.hasPrefix("RESULT:") }) else {
-      return "Could not update #\(pr.number): \(lines.last ?? "git failed")"
-    }
-    if result.hasPrefix("RESULT:OTHER") { return "#\(pr.number) clashes in \(result.dropFirst(13)). Nothing changed." }
-    return nil
-  }
-
   /// GitHub's stack numbers, asked for only when the set of open PRs changes.
   func loadStacks(_ list: [PR]) {
     let sig = (lastList + askList).map { String($0.id) }.sorted().joined(separator: ",")
@@ -1000,18 +983,13 @@ final class PRStore: ObservableObject {
     }
   }
 
-  /// Squash-merges an approved PR. When the branch clashes with main, it first brings main in
-  /// and keeps both sides of the changelog. A clash in any other file stops the merge.
+  /// Squash-merges an approved PR. A branch that clashes with main is not merged: the author rebases it.
   func merge(_ pr: PR) {
     guard pr.canMerge, merging[pr.id] == nil else { return }
     merging[pr.id] = "Merging"
     Task {
       defer { merging[pr.id] = nil }
-      if pr.conflicting {
-        merging[pr.id] = "Fixing \(Settings.changelog)"
-        if let problem = await settle(pr) { flash(problem); return }
-        merging[pr.id] = "Merging"
-      }
+      if pr.conflicting, !demo { flash("#\(pr.number) clashes with \(pr.base). Rebase it first"); return }
       // GitHub needs a moment to see a fresh push as mergeable, so try a few times.
       var last = ""
       for attempt in 0..<12 {
@@ -1133,43 +1111,6 @@ final class PRStore: ObservableObject {
       await refresh()
     }
   }
-
-  static let resolveScript = #"""
-#!/bin/zsh
-# Brings a PR branch up to date with its base when the only clash is one changelog file.
-# Keeps both sides of that file: the base's lines first, then the branch's own lines.
-# Usage: resolve.sh <repo> <head branch> <work folder> <push|dry> [base branch, default main] <changelog file>
-# Last line of output: RESULT:OK, or RESULT:OTHER <files> when another file clashes.
-set -e
-REPO=$1; HEAD=$2; WT=$3; MODE=$4; BASE=${5:-main}; FILE=$6
-G=(git -c core.hooksPath=/dev/null -c rerere.enabled=false)
-$G -C "$REPO" fetch -q origin "$BASE" "$HEAD"
-$G -C "$REPO" worktree remove --force "$WT" 2>/dev/null || true
-rm -rf "$WT"
-$G -C "$REPO" worktree add -q --detach "$WT" "origin/$HEAD"
-cleanup() { $G -C "$REPO" worktree remove --force "$WT" 2>/dev/null || true }
-trap cleanup EXIT
-cd "$WT"
-if ! $G merge -q --no-edit "origin/$BASE" >/dev/null 2>&1; then
-  U=$($G diff --name-only --diff-filter=U)
-  if [ "$U" != "$FILE" ]; then
-    echo "RESULT:OTHER $(echo $U | tr '\n' ' ')"
-    exit 0
-  fi
-  $G show :1:"$FILE" > .p.base; $G show :2:"$FILE" > .p.branch; $G show :3:"$FILE" > .p.theirs
-  git merge-file --union -p .p.theirs .p.base .p.branch > "$FILE"
-  rm -f .p.base .p.branch .p.theirs
-  $G add "$FILE"
-  $G commit -q --no-edit
-fi
-if [ "$MODE" = "push" ]; then
-  $G push -q origin "HEAD:refs/heads/$HEAD"
-else
-  $G diff "origin/$HEAD" --stat -- "$FILE"
-  $G diff "origin/$BASE" -- "$FILE" | grep -E '^[+-][^+-]' | cut -c1-150
-fi
-echo "RESULT:OK"
-"""#
 
   /// The channel's id, taken from a pasted channel link or a bare id.
   private var slackChannel: String? {
