@@ -13,6 +13,8 @@ enum Herald {
     let image: NSImage?
     var tint: Color? = nil   // news for a reviewer has its own color and icon
     var icon: String? = nil
+    var words: String? = nil  // said in place of the number, for news that is more than a state
+    var party = false         // a merge: the little burst and a sound, whatever the color
   }
   static var onOpen: ((Int) -> Void)?
   static var isOn: Bool {
@@ -43,10 +45,11 @@ enum Herald {
     p.contentView = host
     p.orderFrontRegardless()
     panel = p
-    if n.status == .approved {
+    if n.status == .approved || n.party {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { burst(in: host, at: CGPoint(x: size.width / 2, y: size.height - 46)) }
-      NSSound(named: "Glass")?.play()
     }
+    // A merge plays this on top of its own sound: the two together are the party.
+    Feel.play(n.status == .approved ? .approved : n.status == .blocked ? .blocked : n.tint != nil ? .asked : .news)
     DispatchQueue.main.asyncAfter(deadline: .now() + 7) { if panel === p { dismiss() } }
   }
 
@@ -121,7 +124,7 @@ struct HeraldView: View {
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(color, lineWidth: 1.5))
         }
-        Text((Repos.many ? Repos.short(Repos.repo(of: notice.id)) + " " : "") + "#\(String(Repos.number(of: notice.id)))").font(.system(size: 17, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(.white)
+        Text(notice.words ?? (Repos.many ? Repos.short(Repos.repo(of: notice.id)) + " " : "") + "#\(String(Repos.number(of: notice.id)))").font(.system(size: 17, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(.white)
           .padding(.trailing, 6)
       }
       .padding(.vertical, 10).padding(.leading, 12).padding(.trailing, 14)

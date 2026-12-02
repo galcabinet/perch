@@ -198,8 +198,10 @@ final class RunStore: ObservableObject {
       times[job.option] = elapsed
       UserDefaults.standard.set(times, forKey: "runTimes")
       jobs[p.id] = nil; procs[p.id] = nil; failed.remove(p.id)
+      Feel.play(.serverUp)
     } else if let code = job.exit, code != 0 {
       jobs[p.id] = nil; procs[p.id] = nil; failed.insert(p.id)
+      Feel.play(.serverFailed)
     } else if jobs[p.id] != job {
       jobs[p.id] = job
     }
@@ -296,7 +298,8 @@ final class RunStore: ObservableObject {
         self?.jobs[id] = j
         self?.refresh()
       }
-    }) else { failed.insert(p.id); return }
+    }) else { failed.insert(p.id); Feel.play(.serverFailed); return }
+    Feel.play(.tap)
     procs[p.id] = proc
     let last = (UserDefaults.standard.dictionary(forKey: "runTimes") as? [String: Double])?[o.id]
     jobs[p.id] = Job(option: o.id, name: o.name, since: Date(), expect: last, before: Set((servers[p.id] ?? []).flatMap(\.pids)))
@@ -321,6 +324,7 @@ final class RunStore: ObservableObject {
   /// the server back, and its desktop windows. A terminal, an editor or an agent working in the folder stays.
   func stop(_ s: Server, of p: Project? = nil) {
     stopping.insert(s.root)
+    Feel.play(.serverStopped)
     if let p { cancel(p) }
     let root = s.root, pids = s.pids, windows = s.windows
     Task.detached(priority: .userInitiated) {

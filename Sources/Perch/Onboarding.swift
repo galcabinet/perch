@@ -29,9 +29,8 @@ final class Onboard: ObservableObject {
   var canGoOn: Bool { step == 1 ? !login.isEmpty : (step == 2 ? !picked.isEmpty : true) }
 
   func sound(_ name: String, _ volume: Float = 0.5) {
-    guard !still, let s = NSSound(named: name)?.copy() as? NSSound else { return }
-    s.volume = volume
-    s.play()
+    guard !still else { return }
+    Feel.sound(name, volume)
   }
 
   /// Looks for the GitHub CLI and who is signed in, again and again until someone is.

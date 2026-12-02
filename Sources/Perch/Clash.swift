@@ -103,7 +103,9 @@ struct ClashFile: Identifiable {
 /// No assistant takes part: every conflict is kept the way the user picked it.
 @MainActor
 final class Clashes: ObservableObject {
-  enum Step: Equatable { case reading, ready, pushing, failed(String) }
+  /// `clean`: GitHub reports a conflict, but git on this Mac merges with none. A merge driver in the repository's
+  /// git settings settles the file by itself, and GitHub does not run it. The merge is ready to push as it is.
+  enum Step: Equatable { case reading, ready, clean, pushing, failed(String) }
   @Published var files: [ClashFile] = []
   @Published var picks: [String: Pick] = [:]
   @Published var step: Step = .reading
@@ -117,10 +119,10 @@ final class Clashes: ObservableObject {
   var total: Int { files.reduce(0) { $0 + $1.hunks.count } }
   var picked: Int { files.reduce(0) { n, f in n + f.hunks.filter { picks["\(f.path)#\($0.id)"] != nil }.count } }
   var stuck: [ClashFile] { files.filter { $0.why != nil } }
-  var canPush: Bool { step == .ready && total > 0 && picked == total && stuck.isEmpty }
+  var canPush: Bool { step == .clean || (step == .ready && total > 0 && picked == total && stuck.isEmpty) }
 
-  func pick(_ f: ClashFile, _ h: Hunk, _ p: Pick) { picks["\(f.path)#\(h.id)"] = p }
-  func pickAll(_ p: Pick) { for f in files { for h in f.hunks { picks["\(f.path)#\(h.id)"] = p } } }
+  func pick(_ f: ClashFile, _ h: Hunk, _ p: Pick) { picks["\(f.path)#\(h.id)"] = p; Feel.play(.picked) }
+  func pickAll(_ p: Pick) { Feel.play(.picked); for f in files { for h in f.hunks { picks["\(f.path)#\(h.id)"] = p } } }
 
   private func g(_ args: [String], env: [String: String] = [:], timeout: TimeInterval = 60) async -> (out: String, ok: Bool) {
     await run(Self.git, ["-C", folder, "-c", "core.hooksPath=/dev/null"] + args, timeout: timeout, mergeErr: true, env: env)
@@ -157,7 +159,14 @@ final class Clashes: ObservableObject {
         if modes[path] == nil || head[2] == "2" { modes[path] = String(head[0]) }
       }
       guard self.pr?.id == pr.id else { return }
-      if order.isEmpty { step = .failed("No conflicts are left. GitHub may need a moment to see it."); return }
+      if order.isEmpty {
+        let n = await g(["rev-list", "--left-right", "--count", "\(headOid)...\(baseOid)"]).out.split(whereSeparator: { $0 == "\t" || $0 == "\n" }).compactMap { Int($0) }
+        if n.count == 2 { (ahead, behind) = (n[0], n[1]) }
+        guard self.pr?.id == pr.id else { return }
+        // Nothing of the base is missing from the branch: there is nothing to merge, and GitHub is only behind.
+        step = behind == 0 ? .failed("No conflicts are left. GitHub may need a moment to see it.") : .clean
+        return
+      }
       var read: [ClashFile] = []
       for path in order {
         let c = await g(["cat-file", "-p", "\(tree):\(path)"])
@@ -240,7 +249,8 @@ extension PRStore {
   func pushClash() {
     guard let pr = clashPage.pr else { return }
     Task {
-      guard await clashPage.push() else { return }
+      guard await clashPage.push() else { Feel.play(.failed); return }
+      Feel.play(.settled)
       nav.clash = nil
       flash("Conflicts settled in #\(pr.number)", for: 4)
       settledClash(pr.id)
@@ -378,6 +388,7 @@ struct ClashPage: View {
     switch clashes.step {
     case .reading: return "Reading the conflicts"
     case .failed(let s) where clashes.files.isEmpty: return s
+    case .clean: return "Git on this Mac merges \(base) into this branch with no conflict left"
     default:
       let n = clashes.total, f = clashes.files.count
       return "\(n) \(n == 1 ? "conflict" : "conflicts") in \(f) \(f == 1 ? "file" : "files") must be settled before this can merge"
@@ -555,6 +566,9 @@ struct ClashPage: View {
     return HStack(spacing: z(10)) {
       Group {
         if case .failed(let s) = clashes.step, !clashes.files.isEmpty { Text(s).foregroundStyle(Status.blocked.color) }
+        else if clashes.step == .clean {
+          Text("GitHub cannot settle this one, but a merge rule in this repository's git settings on your Mac does. One press adds the merge commit \"Merge branch '\(base)' into \(head)\" to your branch.")
+        }
         else if !clashes.stuck.isEmpty { Text("\(clashes.stuck.count) \(clashes.stuck.count == 1 ? "file" : "files") cannot be settled here") }
         else if clashes.total > 0 {
           Text(clashes.picked == clashes.total ? "Ready. This adds one merge commit, \"Merge branch '\(base)' into \(head)\", to your branch."
@@ -566,13 +580,13 @@ struct ClashPage: View {
       Button { store.pushClash() } label: {
         HStack(spacing: z(6)) {
           if busy { ProgressView().controlSize(.small).scaleEffect(0.7) } else { Image(systemName: "checkmark").font(.system(size: Zoom.s * 11, weight: .bold)) }
-          Text(busy ? "Pushing" : "Resolve and push").font(.system(size: Zoom.s * 12.5, weight: .semibold))
+          Text(busy ? "Pushing" : clashes.step == .clean ? "Merge and push" : "Resolve and push").font(.system(size: Zoom.s * 12.5, weight: .semibold))
         }
         .padding(.horizontal, z(14)).frame(height: z(30)).foregroundStyle(.white)
         .glass(Capsule(), tint: Status.approved.color, plain: Status.approved.color.opacity(0.85)).contentShape(Capsule())
       }
       .buttonStyle(.plain).disabled(!clashes.canPush).opacity(clashes.canPush || busy ? 1 : 0.4)
-      .help(clashes.canPush ? "Push the picked sides to the branch" : "Pick a side in every conflict first")
+      .help(clashes.step == .clean ? "Push the merge to the branch" : clashes.canPush ? "Push the picked sides to the branch" : "Pick a side in every conflict first")
     }
     .padding(.horizontal, z(12)).padding(.vertical, z(8))
   }

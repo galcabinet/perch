@@ -106,6 +106,8 @@ struct PR: Identifiable, Equatable, Codable {
   var runningChecks = ""
   /// How this repository lets a pull request land. Not every repository allows a squash.
   var mergeMethod = "--squash"
+  /// The title as written on GitHub, with its "feat(web):" kind of prefix. The shown title leaves that out.
+  var fullTitle: String?
   /// Approved, but GitHub will refuse the merge for now: a required check has not finished, or the branch is behind.
   var held: Bool { mergeState == "BLOCKED" || mergeState == "BEHIND" }
   /// Why, in a few words, for the line under the title.
@@ -442,6 +444,7 @@ final class PRStore: ObservableObject {
   /// Merged, and gone from the list. GitHub's search still lists a pull request as open for a little while after
   /// it is merged, so a refresh in that time must not bring it back.
   private var gone: [Int: Date] = [:]
+  private(set) var cheered: Set<Int> = []  // merges already celebrated, so none is celebrated twice
 
   private var verdicts: [String: Verdict] = [:]  // keyed by "<PR number>|<review timestamp>"
   private var inFlight: Set<Int> = []
@@ -546,6 +549,20 @@ final class PRStore: ObservableObject {
     }
   }
 
+  /// The numbers of the author's open pull requests, per picked repository, read from the repositories themselves.
+  /// Nil when any of them could not be read.
+  private func openMine() async -> [(repo: String, numbers: [Int])]? {
+    let who = Config.author.lowercased()
+    guard !who.isEmpty, !who.hasPrefix("@") else { return nil }
+    var out: [(repo: String, numbers: [Int])] = []
+    for repo in Repos.all {
+      let r = await run(Config.gh, ["api", "repos/\(repo)/pulls?state=open&per_page=100", "--paginate", "-q", ".[] | select((.user.login | ascii_downcase) == \"\(who)\") | .number"], timeout: 40)
+      guard r.ok else { return nil }
+      out.append((repo, r.out.split(whereSeparator: \.isNewline).compactMap { Int($0) }))
+    }
+    return out
+  }
+
   func refresh() async {
     if loading { return }
     if closedOpen { Task { await loadClosed() } }
@@ -554,23 +571,43 @@ final class PRStore: ObservableObject {
     guard Settings.isSetUp else { prs = []; lastList = []; error = "Choose a repository in Settings"; return }
     loading = true
     defer { loading = false }
-    // One query that asks only for what the app shows: no review text, no comment text.
-    let query = """
-    query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{... on PullRequest{
-    number title url updatedAt headRefName baseRefName headRefOid baseRefOid reviewDecision isDraft mergeable mergeStateStatus body additions deletions changedFiles repository{nameWithOwner squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed}
+    // What the app shows of one pull request: no review text, no comment text.
+    let fields = """
+    number state title url updatedAt headRefName baseRefName headRefOid baseRefOid reviewDecision isDraft mergeable mergeStateStatus body additions deletions changedFiles repository{nameWithOwner squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed}
     commits(last:80){nodes{commit{committedDate authoredDate parents{totalCount}}}}
     last:commits(last:1){nodes{commit{statusCheckRollup{contexts(first:60){nodes{__typename ... on CheckRun{name conclusion status} ... on StatusContext{context state}}}}}}}
     reviews(last:50){nodes{author{login} state submittedAt}}
     comments(last:80){nodes{author{login} createdAt}}
     timelineItems(last:60,itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT]){nodes{... on HeadRefForcePushedEvent{createdAt}}}
-    }}}}
     """
-    let r = await run(Config.gh, ["api", "graphql", "-f", "query=\(query)",
-                                  "-f", "q=\(Repos.query) is:pr is:open author:\(Config.author)"])
-    guard r.ok, let root = try? JSONSerialization.jsonObject(with: Data(r.out.utf8)) as? [String: Any],
-          let arr = ((root["data"] as? [String: Any])?["search"] as? [String: Any])?["nodes"] as? [[String: Any]] else {
-      error = Tools.has(Config.gh) ? "GitHub did not answer" : "Install the GitHub CLI, then run: gh auth login"
-      return
+    // Which pull requests are open is read from each repository itself. GitHub's search, which this used before,
+    // can be hours behind: it went on listing merged pull requests as open and did not list new ones.
+    var arr: [[String: Any]] = []
+    if let mine = await openMine() {
+      let wanted = mine.filter { !$0.numbers.isEmpty }
+      if !wanted.isEmpty {
+        let parts = wanted.enumerated().map { i, m -> String in
+          let name = m.repo.split(separator: "/").map(String.init)
+          return "r\(i):repository(owner:\"\(name[0])\",name:\"\(name[1])\"){" + m.numbers.map { "p\($0):pullRequest(number:\($0)){...F}" }.joined(separator: " ") + "}"
+        }
+        let r = await run(Config.gh, ["api", "graphql", "-f", "query=fragment F on PullRequest{\(fields)} query{\(parts.joined(separator: " "))}"])
+        guard r.ok, let data = (try? JSONSerialization.jsonObject(with: Data(r.out.utf8)) as? [String: Any])?["data"] as? [String: Any] else {
+          error = "GitHub did not answer"
+          return
+        }
+        for (_, repo) in data { for (_, pr) in repo as? [String: Any] ?? [:] { if let o = pr as? [String: Any] { arr.append(o) } } }
+        arr.sort { ($0["updatedAt"] as? String ?? "") > ($1["updatedAt"] as? String ?? "") }
+      }
+    } else {
+      // The repositories could not be read directly: fall back on the search.
+      let r = await run(Config.gh, ["api", "graphql", "-f", "query=query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{... on PullRequest{\(fields)}}}}",
+                                    "-f", "q=\(Repos.query) is:pr is:open author:\(Config.author)"])
+      guard r.ok, let root = try? JSONSerialization.jsonObject(with: Data(r.out.utf8)) as? [String: Any],
+            let found = ((root["data"] as? [String: Any])?["search"] as? [String: Any])?["nodes"] as? [[String: Any]] else {
+        error = Tools.has(Config.gh) ? "GitHub did not answer" : "Install the GitHub CLI, then run: gh auth login"
+        return
+      }
+      arr = found
     }
     error = nil
     if arr.isEmpty || blocked != nil || Date().timeIntervalSince(accessAsked) > 600 { Task { await checkAccess() } }
@@ -585,6 +622,9 @@ final class PRStore: ObservableObject {
     var list: [PR] = []
     for o in arr {
       guard let num = o["number"] as? Int, let repo = Repos.named((o["repository"] as? [String: Any])?["nameWithOwner"] as? String) else { continue }
+      // GitHub's search can be hours behind: it goes on listing a merged pull request as open. What the pull
+      // request itself says is current, so that decides.
+      if let state = o["state"] as? String, state != "OPEN" { continue }
       let n = Repos.id(repo, num)
       let rollup = ((nodes(o, "last").first?["commit"] as? [String: Any])?["statusCheckRollup"] as? [String: Any]) ?? [:]
       let failedNames = nodes(rollup, "contexts").compactMap { c -> String? in
@@ -610,6 +650,7 @@ final class PRStore: ObservableObject {
         pr.mergeMethod = r["mergeCommitAllowed"] as? Bool == false ? "--rebase" : "--merge"
       }
       pr.baseOid = o["baseRefOid"] as? String ?? ""
+      if let t = (o["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty { pr.fullTitle = t }
       if pr.conflicting { pr.conflictFiles = clashes[n]?.key == pr.headOid + pr.baseOid ? clashes[n]?.files : nil }
       let found = pictures(o["body"] as? String ?? "")
       pr.images = found.map(\.1)
@@ -692,6 +733,11 @@ final class PRStore: ObservableObject {
     let returned = Set(list.map(\.id))
     gone = gone.filter { returned.contains($0.key) && Date().timeIntervalSince($0.value) < 900 }
     list.removeAll { gone[$0.id] != nil || merged.contains($0.id) }
+    // A pull request that left the list without this app merging it: an agent, GitHub's own page or the command
+    // line may have merged it. That is celebrated the same way.
+    let left = lastList.filter { !returned.contains($0.id) && merging[$0.id] == nil && !cheered.contains($0.id) }
+    // Not on the first read after the app starts: what merged while it was closed is old news.
+    if !left.isEmpty, !demo, updated != nil { Task { await cheerIfMerged(left) } }
     lastList = list
     if let d = try? JSONEncoder().encode(Saved(repo: Repos.all.joined(separator: ","), author: Settings.author, prs: list)) { try? d.write(to: listURL, options: .atomic) }
     // Nothing new, nothing redrawn: a refresh that changes nothing must not make every row work again.
@@ -1042,8 +1088,10 @@ final class PRStore: ObservableObject {
           relayed[tag] = Date()
           if let d = try? JSONEncoder().encode(relayed) { try? d.write(to: relayURL) }
         }
+        if !auto { Feel.play(.sent) }
         if !auto || where_ != nil { flash(where_.map { "Sent the review of #\(number) to \($0)" } ?? "Sent the review to the chat: \(chat.title)", for: 4) }
       } else if !auto {
+        Feel.play(.failed)
         flash("Could not reach the chat in T3 Code")
       }
     }
@@ -1077,9 +1125,11 @@ final class PRStore: ObservableObject {
   }
 
   /// Squash-merges an approved PR. One that conflicts with its base has no Merge button: its conflicts are settled first.
-  func merge(_ pr: PR) {
-    guard pr.canMerge, merging[pr.id] == nil else { return }
+  /// `anyway` is for the merge test on a throwaway repository, where nobody can approve.
+  func merge(_ pr: PR, anyway: Bool = false) {
+    guard pr.canMerge || anyway, merging[pr.id] == nil else { return }
     merging[pr.id] = "Merging"
+    Feel.play(.tap)
     Task {
       defer { merging[pr.id] = nil }
       // GitHub needs a moment to see a fresh push as mergeable, so try a few times.
@@ -1087,13 +1137,16 @@ final class PRStore: ObservableObject {
       for attempt in 0..<12 {
         // Demo pull requests are made up: their merge is too, so the button can be tried and pictured.
         let m: (out: String, ok: Bool) = demo ? await { try? await Task.sleep(nanoseconds: 900_000_000); return ("", true) }()
-          : await run(Config.gh, ["pr", "merge", "\(pr.number)", "--repo", pr.repo, pr.mergeMethod], mergeErr: true)
+          // A squash lands under the pull request's own title. Left alone, GitHub names a one-commit pull request
+          // after that commit, which is often a working note.
+          : await run(Config.gh, ["pr", "merge", "\(pr.number)", "--repo", pr.repo, pr.mergeMethod] + (pr.mergeMethod == "--squash" ? (pr.fullTitle.map { ["--subject", "\($0) (#\(pr.number))"] } ?? []) : []), mergeErr: true)
         if m.ok {
           // A repository with a merge queue answers "fine" and only queues it. Say Merged only when GitHub does.
           if !demo {
             let now = await run(Config.gh, ["pr", "view", "\(pr.number)", "--repo", pr.repo, "--json", "state", "-q", ".state"], timeout: 20)
             if now.ok, now.out.trimmingCharacters(in: .whitespacesAndNewlines) == "OPEN" {
               merging[pr.id] = nil
+              Feel.play(.sent)
               flash("#\(pr.number) is queued. GitHub merges it when its checks pass", for: 7)
               await refresh()
               return
@@ -1102,8 +1155,7 @@ final class PRStore: ObservableObject {
           // The button turns into "Merged" with a sound and confetti. A moment later the row folds away.
           merging[pr.id] = nil
           withAnimation(.spring(response: 0.32, dampingFraction: 0.6)) { merged.insert(pr.id) }
-          if let s = NSSound(named: "Hero")?.copy() as? NSSound { s.volume = 0.55; s.play() }
-          NotificationCenter.default.post(name: .merged, object: nil)
+          cheer([pr])
           flash("Merged #\(pr.number)")
           try? await Task.sleep(nanoseconds: 1_400_000_000)
           gone[pr.id] = Date()
@@ -1126,6 +1178,7 @@ final class PRStore: ObservableObject {
         if !fresh || attempt == 11 || last.lowercased().contains("base branch policy") { break }
         try? await Task.sleep(nanoseconds: 5_000_000_000)
       }
+      Feel.play(.failed)
       flash("#\(pr.number) not merged: \(Self.mergeProblem(last))", for: 8)
       // GitHub knows something the list does not yet: read again so the button matches.
       if !demo { await refresh() }
@@ -1187,8 +1240,7 @@ final class PRStore: ObservableObject {
       }
       for p in part { merging[p.id] = nil }
       withAnimation(.spring(response: 0.32, dampingFraction: 0.6)) { for p in part { merged.insert(p.id) } }
-      if let s = NSSound(named: "Hero")?.copy() as? NSSound { s.volume = 0.55; s.play() }
-      NotificationCenter.default.post(name: .merged, object: nil)
+      cheer(part)
       flash(part.count == 1 ? "Merged #\(top.number)" : "Merged \(part.count) pull requests")
       try? await Task.sleep(nanoseconds: 1_600_000_000)
       let ids = Set(part.map(\.id))
@@ -1243,13 +1295,39 @@ final class PRStore: ObservableObject {
       if failed == nil {
         sent.insert(pr.id)
         markSent(pr)
+        Feel.play(.sent)
         flash("Sent #\(pr.number) to Slack")
         try? await Task.sleep(nanoseconds: 2_500_000_000)
         sent.remove(pr.id)
       } else {
+        Feel.play(.failed)
         flash(failed ?? "")
       }
     }
+  }
+
+  /// The party for a merge: confetti, a sound, and a pill on the screen that says so.
+  func cheer(_ done: [PR]) {
+    guard let first = done.first else { return }
+    for p in done { cheered.insert(p.id) }
+    Feel.play(.merged)
+    NotificationCenter.default.post(name: .merged, object: nil)
+    let purple = Color(red: 0.56, green: 0.36, blue: 0.93)
+    let words = done.count == 1 ? "Merged #\(first.number). Yay!" : "\(done.count) PRs merged. Yay!"
+    Herald.post(.init(id: first.id, status: .approved, image: done.count == 1 ? thumbs[first.id] : nil, tint: purple, icon: "arrow.triangle.merge", words: words, party: true))
+  }
+
+  /// Asks GitHub what became of pull requests that left the list, and cheers for the ones merged in the last hours.
+  private func cheerIfMerged(_ left: [PR]) async {
+    var done: [PR] = []
+    let iso = ISO8601DateFormatter()
+    for p in left.prefix(12) {
+      let r = await run(Config.gh, ["pr", "view", "\(p.number)", "--repo", p.repo, "--json", "state,mergedAt", "-q", ".state + \" \" + (.mergedAt // \"\")"], timeout: 20)
+      let parts = r.out.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ")
+      guard r.ok, parts.first == "MERGED", parts.count > 1, let at = iso.date(from: String(parts[1])), Date().timeIntervalSince(at) < 6 * 3600 else { continue }
+      if !cheered.contains(p.id) { done.append(p) }
+    }
+    cheer(done)
   }
 
   func flash(_ s: String, for seconds: Double = 2.5) {

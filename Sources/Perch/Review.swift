@@ -75,7 +75,7 @@ extension PRStore {
     query($a:String!,$b:String!){viewer{login}
     a:search(query:$a,type:ISSUE,first:60){nodes{...F}}
     b:search(query:$b,type:ISSUE,first:60){nodes{...F}}}
-    fragment F on PullRequest{repository{nameWithOwner} number title url updatedAt createdAt headRefName baseRefName headRefOid isDraft body additions deletions
+    fragment F on PullRequest{repository{nameWithOwner} number state title url updatedAt createdAt headRefName baseRefName headRefOid isDraft body additions deletions
     author{login avatarUrl(size:64)}
     last:commits(last:1){nodes{commit{authoredDate statusCheckRollup{state}}}}
     reviews(last:60){nodes{author{login} state submittedAt}}
@@ -99,6 +99,7 @@ extension PRStore {
     var list: [PR] = []
     for o in nodes(data, "a") + nodes(data, "b") {
       guard let n = key(o), seen.insert(n).inserted else { continue }
+      if let state = o["state"] as? String, state != "OPEN" { continue }  // the search can list a merged one as open
       let commit = (nodes(o, "last").first?["commit"] as? [String: Any]) ?? [:]
       let checks = (commit["statusCheckRollup"] as? [String: Any])?["state"] as? String ?? ""
       var pr = PR(id: n, title: clean(o["title"] as? String ?? ""), url: o["url"] as? String ?? "",
@@ -180,8 +181,8 @@ extension PRStore {
     var input: [String: Any] = ["pullRequestId": node, "event": event]
     if !text.isEmpty { input["body"] = text }
     let r = await GitHub.graphql("mutation($in:AddPullRequestReviewInput!){addPullRequestReview(input:$in){clientMutationId}}", ["in": input])
-    guard r?["addPullRequestReview"] is [String: Any] else { flash("The review was not sent"); return false }
-    if event == "APPROVE" { NSSound(named: "Glass")?.play() }
+    guard r?["addPullRequestReview"] is [String: Any] else { Feel.play(.failed); flash("The review was not sent"); return false }
+    Feel.play(event == "APPROVE" ? .approved : .sent)
     flash(event == "APPROVE" ? "Approved #\(Repos.number(of: id))" : "Sent #\(Repos.number(of: id)) back to the author")
     seen(id)
     warm(id, stamp: details[id]?.stamp ?? "", first: true, force: true)
@@ -256,7 +257,7 @@ struct SideSwitch: View {
 
   private func part(_ side: Side, _ title: String, _ count: Int, _ mark: Color?) -> some View {
     let on = nav.side == side
-    return Button { nav.side = side } label: {
+    return Button { if nav.side != side { Feel.play(.step) }; nav.side = side } label: {
       HStack(spacing: z(6)) {
         Text(title).font(.system(size: Zoom.s * 13, weight: .semibold)).foregroundStyle(on ? Color.primary : Color.secondary)
         if count > 0 {

@@ -153,6 +153,7 @@ struct PRRow: View, Equatable {
       ForEach(chats.prefix(4)) { c in Button("Open the chat: \(c.title)") { T3.open(c) } }
       Button("Copy link") {
         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(pr.url, forType: .string)
+        Feel.play(.copied)
       }
       Divider()
       if pr.ask == nil { Button(pr.sentAt != nil || sent ? "Send to Slack again" : "Send to Slack for review") { store.sendToSlack(pr) } }
@@ -390,7 +391,7 @@ struct PRList: View {
         ForEach(sections) { s in
           if Repos.many {
             RepoHead(section: s, open: isOpen(s), review: review, solo: nav.focus == s.id) {
-              withAnimation(.snappy(duration: 0.22)) { nav.folded[key(s)] = isOpen(s) }
+              Feel.play(.step); withAnimation(.snappy(duration: 0.22)) { nav.folded[key(s)] = isOpen(s) }
             }
           }
           if isOpen(s) {

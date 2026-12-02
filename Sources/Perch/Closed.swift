@@ -128,7 +128,7 @@ struct ClosedRow: View {
     .contextMenu {
       Button("Open") { store.open(pr.id) }
       Button("Open on GitHub") { openLink(pr.url) }
-      Button("Copy link") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(pr.url, forType: .string) }
+      Button("Copy link") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(pr.url, forType: .string); Feel.play(.copied) }
     }
   }
 }

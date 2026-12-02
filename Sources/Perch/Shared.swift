@@ -91,6 +91,7 @@ enum Zoom {
     guard abs(v - s) > 0.001 else { return }
     s = v
     UserDefaults.standard.set(Double(v), forKey: "zoom")
+    Feel.play(.step)
     NotificationCenter.default.post(name: .zoomChanged, object: nil)
   }
   static func grow() { set(steps.first { $0 > s + 0.001 } ?? s) }

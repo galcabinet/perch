@@ -290,7 +290,7 @@ final class MainWindow: NSWindow {
     layer.add(grow, forKey: "land")
     layer.add(fade, forKey: "landFade")
     // A light tap on a trackpad that can give one.
-    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    Feel.play(.step)
   }
   override func orderOut(_ sender: Any?) { super.orderOut(sender); unveil(); policy() }
   override func close() { super.close(); policy() }
@@ -458,7 +458,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       // Shows the on-screen news for a demo pull request and saves a picture of it.
       prs.loadDemo()
       let status = Status(rawValue: args.count > i + 2 ? args[i + 2] : "approved") ?? .approved
-      Herald.post(.init(id: 412, status: status, image: prs.thumbs[412]))
+      if args.count > i + 2, args[i + 2] == "merged" { if let p = prs.prs.first(where: { $0.id == 412 }) ?? prs.prs.first { prs.cheer([p]) } }
+      else { Herald.post(.init(id: 412, status: status, image: prs.thumbs[412])) }
       Task { @MainActor in
         try? await Task.sleep(nanoseconds: 900_000_000)
         typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
@@ -711,6 +712,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
            let shot = unsafeBitCast(sym, to: Fn.self)(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0)?.takeRetainedValue(),
            let png = NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:]) { try? png.write(to: URL(fileURLWithPath: args[i + 2 < args.count ? i + 2 : i + 1] + ".png")) }
+        exit(0)
+      }
+      return
+    }
+    if args.contains("--realmergetest") {
+      // Merges the pull requests of a throwaway repository for real and reports what the app showed: the first
+      // through the app's own Merge, the second from outside (the command line), to see the app notice it.
+      Task { @MainActor in
+        await prs.refresh()
+        let list = prs.prs.sorted { $0.number < $1.number }
+        print("open: \(list.map { "#\($0.number) \($0.base) method \($0.mergeMethod) conflicting \($0.conflicting) state \($0.mergeState)" })")
+        guard let own = list.first else { print("no pull request found"); exit(1) }
+        var said: [String] = []
+        prs.merge(own, anyway: true)
+        for _ in 0..<120 {
+          if let t = prs.toast, said.last != t { said.append(t) }
+          if prs.merging.isEmpty, prs.merged.isEmpty, !said.isEmpty { break }
+          try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        try? await Task.sleep(nanoseconds: 4_000_000_000)
+        print("own merge of #\(own.number): the app said \(said), cheered \(prs.cheered.contains(own.id)), still in the list \(prs.prs.contains { $0.id == own.id })")
+        if list.count > 1 {
+          let other = list[1]
+          let m = await run(Config.gh, ["pr", "merge", "\(other.number)", "--repo", other.repo, "--squash"], mergeErr: true)
+          print("outside merge of #\(other.number): \(m.ok ? "done" : m.out)")
+          for _ in 0..<40 where !prs.cheered.contains(other.id) { try? await Task.sleep(nanoseconds: 2_000_000_000); await prs.refresh() }
+          try? await Task.sleep(nanoseconds: 2_000_000_000)
+          print("outside merge of #\(other.number): cheered \(prs.cheered.contains(other.id)), still in the list \(prs.prs.contains { $0.id == other.id })")
+        }
+        if list.count > 2 {
+          let bad = list[2]
+          said = []
+          prs.merge(bad, anyway: true)
+          for _ in 0..<120 {
+            if let t = prs.toast, said.last != t { said.append(t) }
+            if prs.merging.isEmpty, !said.isEmpty { break }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+          }
+          print("merge of #\(bad.number), which conflicts: the app said \(said), cheered \(prs.cheered.contains(bad.id))")
+        }
         exit(0)
       }
       return
@@ -1136,6 +1177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   }
 
   @objc func refreshAll() {
+    Feel.play(.tap)
     runs.refresh()
     Task { await prs.refresh() }
   }

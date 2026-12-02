@@ -94,6 +94,7 @@ struct DetailBar: View {
       }
       bar("link", "Copy the link") {
         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(url, forType: .string)
+        Feel.play(.copied)
         store.flash("Link copied")
       }
       bar("safari", "Open on GitHub") { openLink(url) }

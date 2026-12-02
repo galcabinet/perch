@@ -48,6 +48,9 @@ struct SetupView: View {
   @StateObject private var oldToken = Box(Secret.hasOld("slack-token"))  // one left in the keychain by an earlier version
   @StateObject private var login = Box(LoginItem.isOn || !Settings.isSetUp)
   @StateObject private var relay = Box(Settings.relayReviews)
+  @StateObject private var sounds = Box(Feel.sounds)
+  @StateObject private var taps = Box(Feel.taps)
+  @StateObject private var touring = Box("")  // the sound playing now, while Settings plays them all
   @StateObject private var newest = Box<String?>(nil)  // the latest released version, once asked
   @StateObject private var updating = Box("")
   @StateObject private var assistant = Box(Assistant.current)
@@ -186,6 +189,21 @@ struct SetupView: View {
           }
         }
         Section {
+          Toggle("Sounds", isOn: Binding(get: { sounds.v }, set: { sounds.v = $0; Feel.sounds = $0; if $0 { Feel.play(.approved) } }))
+          Toggle("Trackpad taps", isOn: Binding(get: { taps.v }, set: { taps.v = $0; Feel.taps = $0; if $0 { Feel.play(.tap) } }))
+          if sounds.v {
+            HStack {
+              Text(touring.v.isEmpty ? "Hear what each moment sounds like" : touring.v).foregroundStyle(touring.v.isEmpty ? Color.primary : Color.accentColor)
+              Spacer()
+              Button("Play them") { tour() }.disabled(!touring.v.isEmpty)
+            }
+          }
+        } header: {
+          head("Sounds and taps", "speaker.wave.2.fill", Color(red: 0.95, green: 0.45, blue: 0.62))
+        } footer: {
+          note("A merge, an approval, a review that asks for changes, a server that comes up, a link you copy: each has its own small sound. Taps are felt on a trackpad that can give them.")
+        }
+        Section {
           HStack {
             Text("Open Perch from any app")
             Spacer()
@@ -311,6 +329,17 @@ struct SetupView: View {
       let name = r.out.trimmingCharacters(in: .whitespacesAndNewlines)
       if r.ok, !name.isEmpty { if author.v.isEmpty { author.v = name } }
       else { gh.v = "The GitHub CLI is not signed in. In Terminal, run: gh auth login" }
+    }
+  }
+
+  private func tour() {
+    Task {
+      for m in Feel.tour {
+        touring.v = m.name
+        Feel.play(m)
+        try? await Task.sleep(nanoseconds: m == .merged ? 1_600_000_000 : 900_000_000)
+      }
+      touring.v = ""
     }
   }
 
