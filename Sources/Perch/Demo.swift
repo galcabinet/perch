@@ -13,7 +13,8 @@ extension PRStore {
     }
     var list: [PR] = []
     let blurbs = [412: "Keeps the editor usable with no connection", 413: "Stores changes locally until the network returns", 398: "Lets people sign in without a password",
-                  430: "Adds a print-ready export for sharing boards", 442: "Stores changes locally until the network returns", 431: "Stops the empty state from crashing on launch"]
+                  430: "Adds a print-ready export for sharing boards", 451: "Keeps the editor usable with no connection", 452: "Lets people sign in without a password",
+                  453: "Shows results while you are still typing", 454: "Adds a print-ready export for sharing boards", 455: "A dark look for every settings screen", 442: "Stores changes locally until the network returns", 431: "Stops the empty state from crashing on launch"]
     func add(_ id: Int, _ title: String, _ status: Status, note: String = "", group: Int, kind: GroupKind, name: String,
              order: Int = 0, of count: Int = 0, stack: Int? = nil, rounds r: [(Double, Status)] = [],
              pending: Double? = nil, sent: Double? = nil, clash: Bool = false, picture: Int? = nil) {
@@ -22,10 +23,35 @@ extension PRStore {
       p.repo = "acme/atlas"; p.short = blurbs[id] ?? ""; p.group = group; p.kind = kind; p.groupName = name; p.order = order; p.stackNumber = stack
       p.hasParent = kind == .stack && order > 1; p.hasChild = kind == .stack && order < count
       p.rounds = rounds(r); p.pendingSince = pending.map(ago); p.sentAt = sent.map(ago)
-      if clash { p.conflicting = true; p.conflictFiles = ["CHANGELOG.md"] }
+      if clash { p.conflicting = true; p.conflictFiles = ["CHANGELOG.md", "src/editor/save.ts"] }
       if status == .approved, kind == .stack, order > 1 { p.base = "b\(id - 1)" }
       list.append(p)
       if let picture { thumbs[id] = Self.demoPicture(picture) }
+    }
+    // `--flow <step>` shows five pull requests that one chat opened, at three moments: just sent for review,
+    // one sent back and handed to the chat, and the end, where one waits for a person. For films.
+    let args = CommandLine.arguments
+    if let i = args.firstIndex(of: "--flow"), args.count > i + 1, let step = Int(args[i + 1]) {
+      let m = 1.0 / 60
+      func one(_ id: Int, _ title: String, _ states: [(Status, String, [(Double, Status)])]) {
+        let s = states[min(step, states.count) - 1]
+        add(id, title, s.0, note: s.1, group: 1, kind: .group, name: "Editor overhaul", rounds: s.2, pending: s.0 == .unreviewed ? 2 * m : nil, sent: s.0 == .unreviewed ? m : nil)
+      }
+      one(451, "Offline mode for the editor", [(.unreviewed, "", []), (.approved, "", [(3 * m, .approved)]), (.approved, "", [(14 * m, .approved)])])
+      one(452, "Passkeys on sign in", [(.unreviewed, "", []), (.waiting, "Reviewer signs off on the size", [(2 * m, .waiting)]), (.approved, "", [(13 * m, .waiting), (6 * m, .approved)])])
+      one(453, "Search results load as you type", [(.unreviewed, "", []), (.blocked, "Debounce the request, keep the old results", [(1 * m, .blocked)]), (.approved, "", [(12 * m, .blocked), (4 * m, .approved)])])
+      one(454, "Export a board to PDF", [(.unreviewed, "", []), (.unreviewed, "", []), (.waiting, "Reviewer signs off on the size", [(5 * m, .waiting)])])
+      one(455, "Dark theme for the settings page", [(.unreviewed, "", []), (.unreviewed, "", []), (.blocked, "Reviewer wants the old colors back", [(3 * m, .blocked)])])
+      colorGroups(&list)
+      prs = list
+      let chat = Chat(id: "f1", title: "Editor overhaul", updated: now, working: step == 2, archived: false)
+      for id in 451...455 { chats[id] = [chat] }
+      if step >= 2 { relayed["453|r0"] = now.addingTimeInterval(-20) }
+      if step >= 3 { relayed["455|r0"] = now.addingTimeInterval(-170) }
+      updated = now
+      error = nil
+      loadDemoAsks()
+      return
     }
     // `--story` puts one pull request first: built by one agent, sent back twice by another, and now waiting for a person.
     if CommandLine.arguments.contains("--story") {
@@ -65,8 +91,10 @@ extension PRStore {
     let offline = Chat(id: "c1", title: "Offline sync for the editor", updated: now.addingTimeInterval(-600), working: true, archived: false)
     for id in 412...415 { chats[id] = [offline] }
     chats[398] = [Chat(id: "c2", title: "Passkeys on sign in", updated: now.addingTimeInterval(-9000), working: false, archived: false)]
-    chats[423] = [Chat(id: "c3", title: "Search as you type", updated: now.addingTimeInterval(-3000), working: false, archived: false),
+    chats[423] = [Chat(id: "c3", title: "Search as you type", updated: now.addingTimeInterval(-3000), working: true, archived: false),
                   Chat(id: "c4", title: "Fix the search debounce", updated: now.addingTimeInterval(-20000), working: false, archived: false)]
+    // One review already handed to its chat, so the "sent" mark shows; #415 still offers the button.
+    relayed["423|r0"] = now.addingTimeInterval(-200)
     updated = now
     error = nil
     loadDemoAsks()
@@ -103,7 +131,7 @@ extension PRStore {
     let pr = find(id)
     let title = pr?.title ?? closed.first { $0.id == id }?.title ?? "A pull request"
     let now = Date()
-    let body = """
+    var body = """
     ## Problem
     People lose their edits when the train goes into a tunnel. The editor showed an error and dropped the change.
 
@@ -123,7 +151,12 @@ extension PRStore {
     if online { await flush() }
     ```
     """
-    let review = "The retry path has no test. Add one that drops the connection **between** two edits.\n\nThe rest reads well."
+    var review = "The retry path has no test. Add one that drops the connection **between** two edits.\n\nThe rest reads well."
+    let flow = (451...455).contains(id) && CommandLine.arguments.contains("--flow")
+    if flow, id == 453 { body = "## Problem\nSearch waited for Enter. People typed, pressed Enter, and only then saw that the word was wrong.\n\n## Change\n- Results load while you type\n- The newest request wins" }
+    if flow, id == 455 { body = "## Problem\nSettings stayed bright when the rest of the app was dark.\n\n## Change\n- Every settings screen follows the dark theme\n- A new dark palette, as asked for in the chat" }
+    if flow, id == 453 { review = "Not approved. Fast typing sends one request for every key, and the list flickers.\n\n**Debounce the request** and keep the old results on screen until the new ones land." }
+    if flow, id == 455 { review = "Not approved. Please bring back the old colors: the new dark palette is not the one in the design file." }
     let diff = """
     diff --git a/Sources/Sync/Queue.swift b/Sources/Sync/Queue.swift
     index 1a2b3c4..5d6e7f8 100644
@@ -183,15 +216,15 @@ extension PRStore {
     var events: [PRDetail.Event] = rounds.enumerated().map { i, r in
       .init(id: "e\(i)", review: true, author: "sam", state: r.status == .approved ? "APPROVED" : "CHANGES_REQUESTED",
             body: r.status == .approved ? "Looks good now. Thank you for the test." : review, at: r.at, key: r.key,
-            threads: i == 0 ? [.init(id: "t\(i)", path: "Sources/Sync/Queue.swift", line: 15, resolved: r.status == .approved, outdated: false,
+            threads: i == 0 && !flow ? [.init(id: "t\(i)", path: "Sources/Sync/Queue.swift", line: 15, resolved: r.status == .approved, outdated: false,
                                     hunk: "@@ -12,9 +12,14 @@\n   func add(_ edit: Edit) {\n-    send(edit)\n+    pending.append(edit)",
                                     notes: [.init(id: "n\(i)", author: "sam", body: "What happens when `flush` is already running?", at: r.at)])] : [])
     }
-    events.append(.init(id: "c1", review: false, author: "you", state: "COMMENTED", body: "Added the test and a guard for a second `flush`.", at: now.addingTimeInterval(-3000), key: "c1", threads: []))
+    if !flow { events.append(.init(id: "c1", review: false, author: "you", state: "COMMENTED", body: "Added the test and a guard for a second `flush`.", at: now.addingTimeInterval(-3000), key: "c1", threads: [])) }
     events.sort { $0.at < $1.at }
     let d = PRDetail(number: id, nodeId: "", title: title, url: "https://github.com/acme/atlas/pull/\(id)",
                      state: closed.first { $0.id == id }.map { $0.merged ? "MERGED" : "CLOSED" } ?? "OPEN", isDraft: false, body: body, author: "you",
-                     createdAt: now.addingTimeInterval(-90000), stamp: "", additions: 13, deletions: 1, changedFiles: 2, head: "offline-sync", base: "main",
+                     createdAt: now.addingTimeInterval(-90000), stamp: "", additions: 13, deletions: 1, changedFiles: 2, head: flow ? ["offline-mode", "passkeys", "live-search", "pdf-export", "dark-settings"][id - 451] : "offline-sync", base: "main",
                      commitCount: 3, commits: [
                       .init(id: "a1b2c3d4e5", message: "Keep edits in a queue while offline", author: "you", at: now.addingTimeInterval(-90000), state: "SUCCESS"),
                       .init(id: "b2c3d4e5f6", message: "Send the queue in order", author: "you", at: now.addingTimeInterval(-40000), state: "SUCCESS"),
@@ -230,5 +263,52 @@ extension RunStore {
       servers["atlas-admin"] = (0..<4).map { Server(root: "/demo/admin-\($0)", branch: ["main", "roles", "sso", "usage-page"][$0], ports: [4100 + $0], pids: []) }
       others += (0..<5).map { Server(root: "/demo/side-\($0)", branch: "main", ports: [5200 + $0], pids: []) }
     }
+  }
+}
+
+// The Agents page with made-up chats, for pictures.
+extension Crews {
+  static var demoList: [Crew] {
+    let now = Date()
+    func t(_ min: Double) -> Date { now.addingTimeInterval(-min * 60) }
+    func a(_ id: String, _ title: String, _ state: Agent.State, _ from: Double, _ to: Double?, _ pr: Int?) -> Agent {
+      Agent(id: id, title: title, model: "Opus 5.5", state: state, started: t(from), ended: to.map(t), prs: pr.map { [.init(repo: "acme/atlas", number: $0)] } ?? [])
+    }
+    let flow = CommandLine.arguments.contains("--flow")
+    let first: [(Int, String)] = flow
+      ? [(451, "Offline mode for the editor"), (452, "Passkeys on sign in"), (453, "Search results load as you type"), (454, "Export a board to PDF"), (455, "Dark theme for the settings page")]
+      : [(423, "Offline edits sync when the network returns"), (415, "Faster search on large boards"), (431, "Rename a board from its header")]
+    let crew = first.enumerated().map { i, p in a("d\(p.0)", p.1, i == first.count - 1 && !flow ? .working : .done, 46 - Double(i), i == first.count - 1 && !flow ? nil : 31 - Double(i) * 2, p.0) }
+    return [
+      Crew(id: "c1", title: flow ? "Editor overhaul" : "Sync and search", updated: t(2), working: !flow, agents: crew),
+      Crew(id: "c2", title: "Billing page cleanup", updated: t(95), working: false, agents: [a("b1", "Find every caller of the old price helper", .done, 140, 133, nil), a("b2", "Move the invoice table to the new layout", .done, 132, 109, nil)]),
+      Crew(id: "c3", title: "Flaky sign in test", updated: t(310), working: false, agents: [a("f1", "Reproduce the failure fifty times", .failed, 330, 322, nil), a("f2", "Read the last ten failing runs", .done, 321, 314, nil)]),
+    ]
+  }
+
+  static func demoText(_ a: Agent) -> (String, String) {
+    let n = a.prs.first?.number
+    let brief = """
+    You ship **one** pull request to merge-ready. First read `rules.md` and your own intent file. They are the user's word for this pull request.
+
+    **Your pull request:** \(a.title)
+    **Base:** main
+    **Files you own:** `Sources/Editor/`, `Tests/Editor/`
+
+    Do, in order:
+    1. Review the branch. Answer every question from your intent file.
+    2. Fix what the review found, open the pull request, push.
+    3. Send it to Slack for review.
+    4. Report the link and any question only the user can answer.
+
+    Hard limits: build only this concern. Do not merge.
+    """
+    let report = a.state == .working ? "" : """
+    \(n.map { "Opened **#\($0)** on main. " } ?? "")Checks are green.
+
+    - Two review questions answered from the intent file
+    - No question left for the user
+    """
+    return (brief, report)
   }
 }

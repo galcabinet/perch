@@ -42,6 +42,68 @@ if let i = CommandLine.arguments.firstIndex(of: "--chats"), CommandLine.argument
   exit(0)
 }
 
+// `--slack <pull request link>` sends that pull request to the review channel, as Send to Slack does. Add `--again`
+// to post a commit a second time. For a chat that opened the pull request: one line comes back, and the exit code.
+if let i = CommandLine.arguments.firstIndex(of: "--slack") {
+  let link = CommandLine.arguments.count > i + 1 ? CommandLine.arguments[i + 1] : ""
+  let again = CommandLine.arguments.contains("--again")
+  let watched = MainActor.assumeIsolated { Repos.all }
+  let sem = DispatchSemaphore(value: 0)
+  nonisolated(unsafe) var code: Int32 = 1
+  Task.detached {
+    let r = await Slack.send(link: link, again: again, watched: watched) { repo, n in Repos.id(repo, n) }
+    print(r.said)
+    code = r.ok ? 0 : 1
+    sem.signal()
+  }
+  sem.wait()
+  exit(code)
+}
+
+// `--clashtest <folder> <head> <base> <mine|both|theirs> [push]` reads the conflicts of two branches of a repository on
+// this Mac, prints how many there are and, with `push`, settles them all one way and pushes. For testing on a throwaway repository.
+if let i = CommandLine.arguments.firstIndex(of: "--clashtest"), CommandLine.arguments.count > i + 4 {
+  let a = CommandLine.arguments
+  Task { @MainActor in
+    let c = Clashes()
+    let pr = PR(id: 1, title: "", url: "", head: a[i + 2], base: a[i + 3], updatedAt: "", headOid: "", reviewDecision: "", failedChecks: "", isDraft: false, status: .approved, note: "")
+    let t = Date()
+    await c.read(pr, in: a[i + 1])
+    print(String(format: "%@ in %.0f ms: %d conflicts in %d files, %d picked from the start, %d files stuck", "\(c.step)", Date().timeIntervalSince(t) * 1000, c.total, c.files.count, c.picked, c.stuck.count))
+    for f in c.files { print("  \(f.path): \(f.hunks.count)\(f.why.map { " (" + $0 + ")" } ?? "")") }
+    if a.count > i + 5, a[i + 5] == "push", let p = Pick(rawValue: a[i + 4]) {
+      c.pickAll(p)
+      let t = Date()
+      let ok = await c.push()
+      print(String(format: "push %@ in %.0f ms: %@", ok ? "ok" : "failed", Date().timeIntervalSince(t) * 1000, "\(c.step)"))
+      exit(ok ? 0 : 1)
+    }
+    exit(0)
+  }
+  dispatchMain()
+}
+
+// `--t3state <chat id>` prints what a chat runs on and whether it is busy. No chat text.
+if let i = CommandLine.arguments.firstIndex(of: "--t3state"), CommandLine.arguments.count > i + 1 {
+  if let s = T3.state(of: CommandLine.arguments[i + 1]) { print("project \(s.project.isEmpty ? "none" : "ok"), \(s.provider), \(s.model), options \(s.options), busy \(s.busy)") } else { print("no such chat") }
+  exit(0)
+}
+
+// `--crews` prints how many chats started agents, how many agents, and how long each read took. No chat text.
+if CommandLine.arguments.contains("--crews") {
+  var t = Date()
+  let stamp = T3.crewStamp()
+  let a = Date().timeIntervalSince(t) * 1000; t = Date()
+  let list = T3.crews()
+  let b = Date().timeIntervalSince(t) * 1000; t = Date()
+  let text = list.first?.agents.last.map { T3.agentText($0.id) }
+  let c = Date().timeIntervalSince(t) * 1000
+  let all = list.flatMap(\.agents)
+  print("chats \(list.count), agents \(all.count), working \(all.filter { $0.state == .working }.count), with a pull request \(all.filter { !$0.prs.isEmpty }.count), stamp \(stamp.isEmpty ? "none" : "ok")")
+  print(String(format: "check %.1f ms, full read %.1f ms, one agent's text %.1f ms (%d + %d characters)", a, b, c, text?.brief.count ?? 0, text?.report.count ?? 0))
+  exit(0)
+}
+
 // `--asktest` asks each AI tool on this Mac the same review question and prints what came back and how long it took.
 if CommandLine.arguments.contains("--asktest") {
   let cases = [("blocked", "REVIEW CHANGES_REQUESTED:\ntldr: close, one thing left. Please add a test for the retry path, then I approve."),

@@ -47,47 +47,27 @@ struct IconButton: View {
 let plainMode = CommandLine.arguments.contains("--plain")
 
 extension View {
-  /// The system's Liquid Glass on a button: it bends the light behind it, lights up under the pointer and
-  /// answers to a press. Labels stay white. A tint colors the glass itself, with a wash of the same color
-  /// over it, because tinted glass alone goes grey whenever the window is not the one in front, and this
-  /// window rarely is. Older systems get a plain fill.
+  /// A flat button: one quiet fill, or its color when it has one, and a little more light under the pointer.
+  /// Buttons are not glass. There are dozens of them in a list that scrolls, and glass on each one cost more
+  /// than everything else the window draws.
   @ViewBuilder func glass<S: Shape>(_ shape: S, tint: Color? = nil, plain: Color, on: Bool = true) -> some View {
-    if on { modifier(GlassButton(shape: shape, tint: tint, plain: plain)) } else { self }
+    if on { modifier(FlatButton(shape: shape, tint: tint, plain: plain)) } else { self }
   }
 }
 
-private struct GlassButton<S: Shape>: ViewModifier {
+private struct FlatButton<S: Shape>: ViewModifier {
   let shape: S
   let tint: Color?
   let plain: Color
   @StateObject private var h = Box(false)
   @Environment(\.isEnabled) private var enabled
-  @Environment(\.accessibilityReduceMotion) private var still
 
   func body(content: Content) -> some View {
-    let lit = h.v && enabled
-    surface(content)
-      // Under the pointer the glass catches more light: a soft sheen from the top and a bright rim.
-      .overlay {
-        shape.fill(LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom))
-          .overlay(shape.stroke(LinearGradient(colors: [Color.white.opacity(0.42), Color.white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
-          .opacity(lit ? 1 : 0)
-          .allowsHitTesting(false)
-      }
-      .scaleEffect(lit && !still ? 1.045 : 1)
-      .animation(.spring(response: 0.28, dampingFraction: 0.68), value: lit)
+    content
+      .background(shape.fill(tint?.opacity(0.82) ?? plain))
+      .overlay(shape.fill(Color.white.opacity(h.v && enabled ? (tint == nil ? 0.07 : 0.12) : 0)).allowsHitTesting(false))
+      .animation(.easeOut(duration: 0.12), value: h.v)
       .onHover { h.v = $0 }
-  }
-
-  @ViewBuilder private func surface(_ content: Content) -> some View {
-    if plainMode {
-      content.background(shape.fill((tint ?? Color.white).opacity(tint == nil ? 0.12 : 0.62))).overlay(shape.stroke(Color.white.opacity(0.14), lineWidth: 1))
-    } else if #available(macOS 26.0, *) {
-      content.background(shape.fill((tint ?? .clear).opacity(0.5)))
-        .glassEffect(tint.map { SwiftUI.Glass.regular.tint($0.opacity(0.5)).interactive() } ?? SwiftUI.Glass.regular.interactive(), in: shape)
-    } else {
-      content.background(shape.fill(plain))
-    }
   }
 }
 
@@ -146,20 +126,13 @@ struct WindowDragArea: NSViewRepresentable {
 }
 
 extension View {
-  /// A still pane of Liquid Glass under a group of rows. It does not answer to the pointer: only buttons do.
-  /// With a tint the whole pane takes a quiet wash of that color.
-  @ViewBuilder func plate<S: Shape>(_ shape: S, tint given: Color? = nil) -> some View {
-    // A pane with no color of its own takes graphite, so every pane in the window is the same kind of glass.
-    let tint: Color? = given ?? Palette.colors[Palette.graphite].color
-    let wash = shape.fill(LinearGradient(colors: [(tint ?? .clear).opacity(0.06), (tint ?? .clear).opacity(0.02)], startPoint: .topLeading, endPoint: .bottomTrailing))
-    if plainMode {
-      self.background(wash).background(shape.fill(Color.white.opacity(0.07))).overlay(shape.stroke(Color.white.opacity(0.09), lineWidth: 1))
-    } else if #available(macOS 26.0, *) {
-      // The glass is drawn by an empty shape behind the content, not around it. Glass around the content had
-      // SwiftUI lay out everything inside the pane again on every scroll step, to know where the glass is.
-      self.background(wash).background { shape.fill(.clear).glassEffect(tint.map { SwiftUI.Glass.regular.tint($0.opacity(0.09)) } ?? SwiftUI.Glass.regular, in: shape) }
+  /// The pane under a group of rows: flat, one quiet fill and a hairline, the same for every group. Only a
+  /// pane that floats over other things (a notice on the desktop, the bar over a picture) asks for glass.
+  @ViewBuilder func plate<S: Shape>(_ shape: S, tint: Color? = nil, glass floats: Bool = false) -> some View {
+    if #available(macOS 26.0, *), floats && !plainMode {
+      self.background { shape.fill(.clear).glassEffect(tint.map { SwiftUI.Glass.regular.tint($0.opacity(0.09)) } ?? SwiftUI.Glass.regular, in: shape) }
     } else {
-      self.background(wash).background(shape.fill(Color.primary.opacity(0.05)))
+      self.background(shape.fill(Color.primary.opacity(0.05))).overlay(shape.stroke(Color.primary.opacity(0.06), lineWidth: 1).allowsHitTesting(false))
     }
   }
 }

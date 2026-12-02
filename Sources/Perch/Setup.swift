@@ -47,6 +47,7 @@ struct SetupView: View {
   @StateObject private var token = Box(Secret.get("slack-token") ?? "")
   @StateObject private var oldToken = Box(Secret.hasOld("slack-token"))  // one left in the keychain by an earlier version
   @StateObject private var login = Box(LoginItem.isOn || !Settings.isSetUp)
+  @StateObject private var relay = Box(Settings.relayReviews)
   @StateObject private var newest = Box<String?>(nil)  // the latest released version, once asked
   @StateObject private var updating = Box("")
   @StateObject private var assistant = Box(Assistant.current)
@@ -137,15 +138,15 @@ struct SetupView: View {
           note("Write {branch} in a command to pick a branch when you run it. A command can name its steps by printing lines that start with STAGE.")
         }
         Section {
-          field("Channel link", "right-click a channel, Copy link", $channel.v)
           HStack {
-            SecureField("Token", text: $token.v, prompt: Text(oldToken.v ? "Saved. Paste a new one to replace it" : "xoxp-"))
+            SecureField("User token", text: $token.v, prompt: Text(oldToken.v ? "Saved. Paste a new one to replace it" : "xoxp-"))
             Button("Get a token") { openLink(Slack.tokenPage) }
           }
+          field("Channel link", "right-click a channel, Copy link", $channel.v)
         } header: {
           head("Slack", "paperplane.fill", Color(red: 0.98, green: 0.47, blue: 0.68))
         } footer: {
-          note("Send a pull request for review, as you: right-click it and choose Send to Slack.\n" + Slack.steps + "\nThe token stays on this Mac, in a file only you can read.")
+          note("Perch posts a pull request to your review channel as you: right-click it and choose Send to Slack.\n" + Slack.steps + "\nThe token can only send messages as you. It stays on this Mac, in a file only you can read.")
         }
         Section {
           AssistantPicker(choice: $assistant.v)
@@ -165,10 +166,15 @@ struct SetupView: View {
             if T3.installed { Image(systemName: "checkmark.circle.fill").foregroundStyle(Status.approved.color) }
             else { Button("Get T3 Code") { openLink("https://t3.codes") } }
           }
+          if T3.installed {
+            Toggle("Send a review back to the chat that opened the pull request", isOn: $relay.v)
+          }
         } header: {
           head("T3 Code", "bubble.left.fill", Color(red: 0.48, green: 0.52, blue: 0.98))
         } footer: {
-          note("Nothing to set up. Perch finds T3 Code by itself, reads which chat made which pull request, and changes nothing there.")
+          note(T3.installed
+            ? "Perch finds T3 Code by itself and reads which chat made which pull request. With the switch on, a review that still needs a change goes straight to that chat as its next turn, so the agent fixes it or says why it should stay, with no copy and paste. You can also send any review by hand from the pull request. Off, Perch only shows the chat button."
+            : "Nothing to set up. Perch finds T3 Code by itself, reads which chat made which pull request, and changes nothing there.")
         }
         if !first {
           Section {
@@ -314,7 +320,6 @@ struct SetupView: View {
     Repos.save(repos.v)
     d.set(clean(author.v), forKey: "author")
     d.set(clean(reviewer.v), forKey: "reviewer")
-    d.removeObject(forKey: "changelog")
     Projects.save(projects.v.filter { !clean($0.name).isEmpty }.map { p in
       var p = p
       p.runs = p.runs.filter { !clean($0.command).isEmpty }.map { RunOption(id: $0.id, name: clean($0.name).isEmpty ? "Run" : clean($0.name), command: clean($0.command)) }
@@ -328,6 +333,7 @@ struct SetupView: View {
       if links.v { Links.take() } else { Links.giveBack() }
     }
     LoginItem.set(login.v)
+    d.set(relay.v, forKey: "relayReviews")
     done()
   }
 }

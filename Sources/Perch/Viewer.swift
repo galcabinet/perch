@@ -206,7 +206,7 @@ struct ViewerView: View {
             tool("plus", "Zoom in") { model.glide = true; model.zoom(1.5) }
           }
           .padding(5)
-          .plate(Capsule())
+          .plate(Capsule(), glass: true)
           .padding(.bottom, 14)
         }
       }

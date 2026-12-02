@@ -41,7 +41,7 @@ enum Ask: String, Codable {
   var yours: Bool { self == .new || self == .back }
 }
 
-enum Side: String { case mine, review }
+enum Side: String { case mine, review, agents }
 
 extension PR {
   /// The color of the dot at the start of the row.
@@ -247,6 +247,7 @@ struct SideSwitch: View {
     HStack(spacing: z(2)) {
       part(.mine, "My PRs", store.prs.count, nil)
       part(.review, "To review", waiting, waiting > 0 ? Ask.new.color : nil)
+      if T3.installed || demo { part(.agents, "Agents", 0, nil) }
       Spacer(minLength: z(8))
       if Repos.many { RepoMenu(store: store, nav: nav) }
     }
@@ -268,6 +269,6 @@ struct SideSwitch: View {
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)
-    .help(side == .mine ? "The pull requests you wrote" : "Pull requests of others that wait for your review")
+    .help(side == .mine ? "The pull requests you wrote" : side == .review ? "Pull requests of others that wait for your review" : "The agents each chat started, what they were told, and what came of it")
   }
 }

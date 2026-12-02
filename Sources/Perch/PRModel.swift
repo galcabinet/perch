@@ -9,6 +9,9 @@ enum Settings {
   static var author: String { text("author") }                // whose pull requests to show
   static var reviewer: String { text("reviewer") }            // part of the login whose reviews count; empty means anyone's
   static var isSetUp: Bool { demo || (!Repos.all.isEmpty && !author.isEmpty) }
+  /// When on, a new review that still needs a change from the author is handed to the chat that opened the
+  /// pull request, so the agent picks it up on its own. Off until the user turns it on. See [[T3.send]].
+  static var relayReviews: Bool { UserDefaults.standard.bool(forKey: "relayReviews") }
 }
 
 enum Config {
@@ -21,7 +24,7 @@ enum Config {
   static let pollSeconds: TimeInterval = 60
   static let hiddenPollSeconds: TimeInterval = 300
   /// The repository's folder on this Mac, when one of the local projects is a checkout of it.
-  /// Used only to look at conflicts.
+  /// Used only to look at conflicts and to settle them.
   static func localRepo(_ repo: String) -> String {
     let want = repo.lowercased()
     guard !want.isEmpty else { return "" }
@@ -147,7 +150,7 @@ struct PR: Identifiable, Equatable, Codable {
   /// One click can land it: approved, aimed at main, and no blocking check failed.
   /// A pull request of a GitHub stack is never merged alone: squashing the bottom one forces the rest to be
   /// rebased and pushed again, and that push throws away their approvals. A stack merges as one, from its header.
-  var canMerge: Bool { ask == nil && status == .approved && base == Config.mainBranch && !isDraft && !ciFailed && !held && !(inStack && PRStore.hasStackTool) }
+  var canMerge: Bool { ask == nil && !conflicting && status == .approved && base == Config.mainBranch && !isDraft && !ciFailed && !held && !(inStack && PRStore.hasStackTool) }
   var inStack: Bool { kind == .stack && stackNumber != nil }
   /// Approved, with nothing failing: ready to go in as part of its stack.
   /// True when the next move on this pull request is yours: merge it, fix it, send it, or review it.
@@ -292,6 +295,8 @@ Answer with one line of JSON and nothing else:
 
 final class Nav: ObservableObject {
   @Published var opened: Opened?
+  /// The pull request whose conflicts page is open.
+  @Published var clash: Int?
   /// With several repositories: the one the list is narrowed to, or nil for all of them.
   @Published var focus: String?
   /// Sections the user folded or opened by hand, by side and repository. The rest fold when nothing in them needs you.
@@ -299,7 +304,7 @@ final class Nav: ObservableObject {
     didSet { UserDefaults.standard.set(folded, forKey: "folded") }
   }
   /// Your own pull requests, or the ones that wait for your review.
-  @Published var side: Side = CommandLine.arguments.contains("--review") || UserDefaults.standard.string(forKey: "side") == Side.review.rawValue ? .review : .mine {
+  @Published var side: Side = CommandLine.arguments.contains("--review") ? .review : Side(rawValue: UserDefaults.standard.string(forKey: "side") ?? "") ?? .mine {
     didSet { UserDefaults.standard.set(side.rawValue, forKey: "side") }
   }
 }
@@ -334,6 +339,10 @@ final class PRStore: ObservableObject {
   var pulse: Task<Void, Never>?
   var pulseAsked = 0, pulseHits = 0, pulseQuiet = 0
   @Published var chats: [Int: [Chat]] = [:]  // the T3 Code chats behind each pull request
+  @Published var relayed: [String: Date] = [:]  // "<PR number>|<review timestamp>" -> when it went to the chat
+  /// The chat Perch started for a pull request because the chat that opened it was busy: pull request id to chat id.
+  var fixers: [String: String] = UserDefaults.standard.dictionary(forKey: "fixers") as? [String: String] ?? [:]
+  @Published var relaying: Set<Int> = []        // pull requests whose review is on its way to the chat right now
   @Published var toast: String?
   @Published var thumbs: [Int: NSImage] = [:]
   /// The color of each stack and group: picked by the app the first time it shows up, or by the user.
@@ -394,6 +403,7 @@ final class PRStore: ObservableObject {
   /// The read-ahead pages live in their own object, watched only by an open page. Fifteen pages arriving
   /// at start, or one being refreshed, must not make every row of the list work again.
   let pages = Pages()
+  let crews = Crews()
   var details: [Int: PRDetail] { get { pages.details } set { pages.details = newValue } }
   var detailBusy: Set<Int> { get { pages.busy } set { pages.busy = newValue } }
   /// Which pull request is open lives in its own small object. Only the window's frame and the open page
@@ -438,16 +448,32 @@ final class PRStore: ObservableObject {
   private var queue: [Int: String] = [:]
   private var clashes: [Int: (key: String, files: [String])] = [:]
   private var clashBusy = false
+  /// When the conflicts of a pull request were settled here. GitHub needs a moment to see the push.
+  private var settledAt: [Int: Date] = [:]
+  let clashPage = Clashes()
+
+  /// The push is on GitHub: the list says so now, and is read again once GitHub has caught up.
+  func settledClash(_ id: Int) {
+    settledAt[id] = Date()
+    if let i = lastList.firstIndex(where: { $0.id == id }) { lastList[i].conflicting = false; lastList[i].conflictFiles = nil }
+    prs = demo ? prs.map { var p = $0; if p.id == id { p.conflicting = false }; return p } : layout(lastList)
+    if demo { return }
+    Task { try? await Task.sleep(nanoseconds: 4_000_000_000); await refresh() }
+  }
   private var stackOf: [Int: Int] = [:]  // PR number to GitHub stack number
   private var stacksSig = ""
   var lastList: [PR] = []
   private let namingURL = Config.supportDir.appendingPathComponent("names.json")
   private let cacheURL = Config.supportDir.appendingPathComponent("verdicts-v6.json")
+  private let relayURL = Config.supportDir.appendingPathComponent("relayed-v1.json")
   private var timer: Timer?
 
   init() {
     if let d = try? Data(contentsOf: cacheURL), let v = try? JSONDecoder().decode([String: Verdict].self, from: d) {
       verdicts = v
+    }
+    if let d = try? Data(contentsOf: relayURL), let r = try? JSONDecoder().decode([String: Date].self, from: d) {
+      relayed = r
     }
     loadNamings()
     restore()
@@ -944,26 +970,13 @@ final class PRStore: ObservableObject {
         inFlight.remove(n)
         if let next = queue.first { classify(next.key, key: next.value) }
       }
-      let r = await run(Config.gh, ["pr", "view", "\(Repos.number(of: n))", "--repo", Repos.repo(of: n), "--json", "reviews,comments"])
-      guard r.ok, let o = try? JSONSerialization.jsonObject(with: Data(r.out.utf8)) as? [String: Any] else { return }
-      var items: [(String, String)] = []
-      for x in (o["reviews"] as? [[String: Any]] ?? []) {
-        let login = ((x["author"] as? [String: Any])?["login"] as? String) ?? ""
-        guard Config.isReviewer(login) else { continue }
-        items.append((x["submittedAt"] as? String ?? "", "REVIEW \(x["state"] as? String ?? "") at \(x["submittedAt"] as? String ?? ""):\n\(x["body"] as? String ?? "")"))
-      }
-      for x in (o["comments"] as? [[String: Any]] ?? []) {
-        let login = ((x["author"] as? [String: Any])?["login"] as? String) ?? ""
-        guard Config.isReviewer(login) else { continue }
-        items.append((x["createdAt"] as? String ?? "", "COMMENT at \(x["createdAt"] as? String ?? ""):\n\(x["body"] as? String ?? "")"))
-      }
-      items.sort { $0.0 < $1.0 }
+      let items = await reviewerItems(n)
       // The newest words decide. The one before is there only to say what "the blockers" or "item 2" mean.
       // No commits: the app asks only when the review is newer than the last push, so they never change the answer.
-      let tail = items.suffix(2).map { String($0.1.prefix(3500)) }
+      let tail = items.suffix(2)
       guard let newest = tail.last else { return }
-      let older = tail.count > 1 ? tail[0] : "(none)"
-      let data = "<<<OLDER MESSAGE\n\(older)\n>>>\n<<<NEWEST MESSAGE\n\(newest)\n>>>"
+      let older = tail.count > 1 ? String(tail.first!.framed.prefix(3500)) : "(none)"
+      let data = "<<<OLDER MESSAGE\n\(older)\n>>>\n<<<NEWEST MESSAGE\n\(String(newest.framed.prefix(3500)))\n>>>"
       guard let j = await ai.ask(verdictInstructions, data) else { return }
       func words(_ k: String) -> String {
         let t = (j[k] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -980,16 +993,95 @@ final class PRStore: ObservableObject {
         if lastList[i].status == .checking { lastList[i].status = v.status; lastList[i].note = v.note; settle(n, v.status, round: key) }
         prs = layout(lastList)
       }
+      // A fresh review that still needs a change from the author: hand it to the chat, once, if the user asked.
+      if Settings.relayReviews, v.status == .blocked, relayed["\(n)|\(key)"] == nil {
+        relaySend(n, key: key, note: v.note, bodyKnown: newest.body, auto: true)
+      }
     }
   }
 
-  /// Squash-merges an approved PR. A branch that clashes with main is not merged: the author rebases it.
+  /// The reviewer's own messages on a pull request, oldest first: a framed form for the classifier and the
+  /// raw words for the chat. Only the login whose reviews count is kept. See [[Config.isReviewer]].
+  private func reviewerItems(_ n: Int) async -> [(ts: String, framed: String, body: String)] {
+    let r = await run(Config.gh, ["pr", "view", "\(Repos.number(of: n))", "--repo", Repos.repo(of: n), "--json", "reviews,comments"])
+    guard r.ok, let o = try? JSONSerialization.jsonObject(with: Data(r.out.utf8)) as? [String: Any] else { return [] }
+    var items: [(ts: String, framed: String, body: String)] = []
+    for x in (o["reviews"] as? [[String: Any]] ?? []) {
+      let login = ((x["author"] as? [String: Any])?["login"] as? String) ?? ""
+      guard Config.isReviewer(login) else { continue }
+      let ts = x["submittedAt"] as? String ?? "", body = x["body"] as? String ?? ""
+      items.append((ts, "REVIEW \(x["state"] as? String ?? "") at \(ts):\n\(body)", body))
+    }
+    for x in (o["comments"] as? [[String: Any]] ?? []) {
+      let login = ((x["author"] as? [String: Any])?["login"] as? String) ?? ""
+      guard Config.isReviewer(login) else { continue }
+      let ts = x["createdAt"] as? String ?? "", body = x["body"] as? String ?? ""
+      items.append((ts, "COMMENT at \(ts):\n\(body)", body))
+    }
+    return items.sorted { $0.ts < $1.ts }
+  }
+
+  /// Hands the latest review of a pull request to the chat that opened it. `auto` is a quiet hand-off made
+  /// by the poll; a tap by the user is not. The chat gets it as its next turn. See [[T3.send]].
+  func relay(_ pr: PR) {
+    relaySend(pr.id, key: pr.rounds.last?.key ?? "", note: pr.rounds.last?.note ?? pr.note, bodyKnown: nil, auto: false)
+  }
+
+  private func relaySend(_ id: Int, key: String, note: String, bodyKnown: String?, auto: Bool) {
+    guard !relaying.contains(id) else { return }
+    guard let chat = chats[id]?.first(where: { !$0.archived }) ?? chats[id]?.first else {
+      if !auto { flash("No chat in T3 Code opened #\(Repos.number(of: id))") }
+      return
+    }
+    relaying.insert(id)
+    let number = Repos.number(of: id), repo = Repos.repo(of: id), tag = "\(id)|\(key)"
+    func done(_ ok: Bool, _ where_: String? = nil) {
+      relaying.remove(id)
+      if ok {
+        if !key.isEmpty {
+          relayed[tag] = Date()
+          if let d = try? JSONEncoder().encode(relayed) { try? d.write(to: relayURL) }
+        }
+        if !auto || where_ != nil { flash(where_.map { "Sent the review of #\(number) to \($0)" } ?? "Sent the review to the chat: \(chat.title)", for: 4) }
+      } else if !auto {
+        flash("Could not reach the chat in T3 Code")
+      }
+    }
+    if demo { done(true); return }
+    let pr = find(id)
+    Task {
+      var body = bodyKnown ?? ""
+      if body.isEmpty { body = await reviewerItems(id).last?.body ?? note }
+      // A message to a busy chat waits until all its other work is done. So a busy chat is not asked: the pull request
+      // gets a chat of its own, started now, and later reviews of it go there too.
+      let own = fixers[String(id)]
+      let (mine, origin) = await Task.detached(priority: .userInitiated) { (own.flatMap { T3.state(of: $0) }, T3.state(of: chat.id)) }.value
+      if let own, mine != nil {
+        done(await T3.send(own, Relay.prompt(number: number, repo: repo, note: note, body: body)), "its own chat")
+      } else if let origin, origin.busy, let pr {
+        let main = Config.localRepo(repo)
+        let folder = main.isEmpty ? "" : ([main] + Scan.worktrees(of: main)).first { Scan.branch(of: $0) == pr.head } ?? ""
+        let text = Relay.fresh(number: number, repo: repo, title: pr.title, head: pr.head, folder: folder, origin: chat, note: note, body: body)
+        if let new = await T3.start(project: origin.project, provider: origin.provider, model: origin.model, options: origin.options, title: "Review of #\(number): \(pr.title)", text) {
+          fixers[String(id)] = new
+          UserDefaults.standard.set(fixers, forKey: "fixers")
+          done(true, "a new chat, the first one is busy")
+        } else {
+          // T3 Code would not start one: the old way still gets the review there, only later.
+          done(await T3.send(chat.id, Relay.prompt(number: number, repo: repo, note: note, body: body)), nil)
+        }
+      } else {
+        done(await T3.send(chat.id, Relay.prompt(number: number, repo: repo, note: note, body: body)), nil)
+      }
+    }
+  }
+
+  /// Squash-merges an approved PR. One that conflicts with its base has no Merge button: its conflicts are settled first.
   func merge(_ pr: PR) {
     guard pr.canMerge, merging[pr.id] == nil else { return }
     merging[pr.id] = "Merging"
     Task {
       defer { merging[pr.id] = nil }
-      if pr.conflicting, !demo { flash("#\(pr.number) clashes with \(pr.base). Rebase it first"); return }
       // GitHub needs a moment to see a fresh push as mergeable, so try a few times.
       var last = ""
       for attempt in 0..<12 {
@@ -1030,7 +1122,8 @@ final class PRStore: ObservableObject {
         }
         last = m.out.trimmingCharacters(in: .whitespacesAndNewlines)
         // A rule of the repository (a required check, a review the push threw away) does not clear in a minute: stop waiting.
-        if !pr.conflicting || attempt == 11 || last.lowercased().contains("base branch policy") { break }
+        let fresh = settledAt[pr.id].map { Date().timeIntervalSince($0) < 180 } ?? false
+        if !fresh || attempt == 11 || last.lowercased().contains("base branch policy") { break }
         try? await Task.sleep(nanoseconds: 5_000_000_000)
       }
       flash("#\(pr.number) not merged: \(Self.mergeProblem(last))", for: 8)
@@ -1113,11 +1206,7 @@ final class PRStore: ObservableObject {
   }
 
   /// The channel's id, taken from a pasted channel link or a bare id.
-  private var slackChannel: String? {
-    let raw = UserDefaults.standard.string(forKey: "slackChannel") ?? ""
-    guard let r = raw.range(of: #"[CDG][A-Z0-9]{8,}"#, options: .regularExpression) else { return nil }
-    return String(raw[r])
-  }
+  private var slackChannel: String? { Slack.channel }
 
   /// Remembers which commit went out, so the row can say "sent, waiting for review" until the branch changes.
   private func markSent(_ pr: PR) {
@@ -1150,24 +1239,15 @@ final class PRStore: ObservableObject {
         NotificationCenter.default.post(name: .openSettings, object: nil)
         return
       }
-      var req = URLRequest(url: URL(string: "https://slack.com/api/chat.postMessage")!)
-      req.httpMethod = "POST"
-      req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-      req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
-      let text = pr.url
-      req.httpBody = try? JSONSerialization.data(withJSONObject: ["channel": channel, "text": text, "unfurl_links": true])
-      guard let (data, _) = try? await URLSession.shared.data(for: req),
-            let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-        flash("Slack did not answer"); return
-      }
-      if j["ok"] as? Bool == true {
+      let failed = await Slack.post(pr.url, channel: channel, token: token)
+      if failed == nil {
         sent.insert(pr.id)
         markSent(pr)
         flash("Sent #\(pr.number) to Slack")
         try? await Task.sleep(nanoseconds: 2_500_000_000)
         sent.remove(pr.id)
       } else {
-        flash(Slack.plain(j["error"] as? String ?? "error"))
+        flash(failed ?? "")
       }
     }
   }
@@ -1185,7 +1265,58 @@ extension Notification.Name { static let merged = Notification.Name("merged"); s
 
 /// Slack is reached with the user's own token and nothing else: Perch never opens or drives the Slack app.
 enum Slack {
-  static let steps = "1. Press Get a token, then Create.\n2. Press Install to Workspace, then Allow.\n3. Open OAuth & Permissions, copy the User OAuth Token and paste it here."
+  /// The channel's id, taken from a pasted channel link or a bare id.
+  static var channel: String? {
+    let raw = UserDefaults.standard.string(forKey: "slackChannel") ?? ""
+    guard let r = raw.range(of: #"[CDG][A-Z0-9]{8,}"#, options: .regularExpression) else { return nil }
+    return String(raw[r])
+  }
+
+  /// Posts the link as the user. Nil when Slack took it, or what went wrong in words.
+  static func post(_ link: String, channel: String, token: String) async -> String? {
+    var req = URLRequest(url: URL(string: "https://slack.com/api/chat.postMessage")!)
+    req.httpMethod = "POST"
+    req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+    req.httpBody = try? JSONSerialization.data(withJSONObject: ["channel": channel, "text": link, "unfurl_links": true])
+    guard let (data, _) = try? await URLSession.shared.data(for: req),
+          let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return "Slack did not answer" }
+    return j["ok"] as? Bool == true ? nil : plain(j["error"] as? String ?? "error")
+  }
+
+  /// `Perch --slack <link>`: what Send to Slack does, for a chat that opened the pull request. One post for each
+  /// commit: a second call for the same commit posts nothing, so a chat that tries twice does not fill the channel.
+  static func send(link: String, again: Bool, watched: [String], id: (String, Int) -> Int) async -> (ok: Bool, said: String) {
+    guard let m = link.range(of: #"github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)"#, options: .regularExpression) else {
+      return (false, "Give the pull request's link, like https://github.com/owner/name/pull/12")
+    }
+    let parts = link[m].split(separator: "/")
+    let repo = "\(parts[1])/\(parts[2])", number = Int(parts[4]) ?? 0
+    guard let channel else { return (false, "Perch has no Slack channel yet. Open Perch, Settings, Slack") }
+    guard let token = Secret.get("slack-token") else { return (false, "Perch has no Slack token yet. Open Perch, Settings, Slack") }
+    let q = "query($o:String!,$n:String!,$num:Int!){repository(owner:$o,name:$n){pullRequest(number:$num){headRefOid state url}}}"
+    guard let d = await GitHub.graphql(q, ["o": String(parts[1]), "n": String(parts[2]), "num": number]),
+          let pr = (d["repository"] as? [String: Any])?["pullRequest"] as? [String: Any],
+          let oid = pr["headRefOid"] as? String, let url = pr["url"] as? String else {
+      return (false, "GitHub has no pull request #\(number) in \(repo), or the GitHub CLI is not signed in")
+    }
+    if let state = pr["state"] as? String, state != "OPEN" { return (false, "#\(number) is \(state.lowercased()). Nothing was sent") }
+    let known = watched.contains { $0.lowercased() == repo.lowercased() }
+    let key = known ? String(id(watched.first { $0.lowercased() == repo.lowercased() } ?? repo, number)) : "\(repo.lowercased())#\(number)"
+    var all = UserDefaults.standard.dictionary(forKey: "sentHeads") as? [String: [String: Any]] ?? [:]
+    if !again, let s = all[key], s["oid"] as? String == oid, let t = s["at"] as? Double {
+      let min = max(0, Int(Date().timeIntervalSince1970 - t) / 60)
+      return (true, "#\(number) is already in Slack for this commit, sent \(min) min ago. Nothing new was posted")
+    }
+    if let failed = await post(url, channel: channel, token: token) { return (false, failed) }
+    all[key] = ["oid": oid, "at": Date().timeIntervalSince1970]
+    UserDefaults.standard.set(all, forKey: "sentHeads")
+    UserDefaults.standard.synchronize()
+    return (true, "Sent #\(number) to Slack for review")
+  }
+
+  /// Written from what Slack shows today: Create also installs the app, and the next window holds the token.
+  static let steps = "1. Press Get a token. Slack opens with a small app named Perch already filled in.\n2. Pick your workspace and press Create.\n3. Slack says \"Perch is ready\". Copy the User token, the one that starts with xoxp, and paste it here.\n4. In Slack, right-click the channel for reviews, choose Copy link, and paste it here.\nClosed that window? Open Go to App Settings, then OAuth & Permissions, and copy the User OAuth Token."
   /// Slack's own page for a new app, already filled in: an app named Perch that may only send messages as you.
   static var tokenPage: String {
     let manifest = #"{"display_information":{"name":"Perch"},"oauth_config":{"scopes":{"user":["chat:write"]}}}"#

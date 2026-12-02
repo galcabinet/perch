@@ -243,6 +243,7 @@ extension PRStore {
   /// Shows a pull request in the window. Whatever is in hand is shown at once; a fresh copy follows if the one shown is old.
   func open(_ id: Int, focus: String? = nil, tab: DetailTab = .talk) {
     if selfTestLog != nil { selfTestLog!.append("opened #\(Repos.number(of: id))") }
+    nav.clash = nil
     opened = Opened(id: id, focus: focus, tab: tab)
     if !prs.contains(where: { $0.id == id }), asks.contains(where: { $0.id == id }) { nav.side = .review }
     seen(id)

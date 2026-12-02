@@ -10,16 +10,33 @@ struct RootView: View {
   @ObservedObject var nav: Nav
 
   var body: some View {
+    GeometryReader { g in
+      // A window this wide, which mostly means full screen, is laid out as a desk: everything side by side.
+      if g.size.width >= z(1300) {
+        VStack(spacing: 0) {
+          Desk(runs: runs, prs: prs, nav: nav, crews: prs.crews)
+          PRFooter(store: prs, review: nav.side == .review, focus: Repos.many ? nav.focus : nil)
+        }
+      } else {
+        small
+      }
+    }
+    .frame(minWidth: minWindow.width, maxWidth: .infinity, minHeight: minWindow.height, maxHeight: .infinity, alignment: .top)
+    .background(WindowGlass())
+    .ignoresSafeArea()
+  }
+
+  private var small: some View {
     VStack(spacing: 0) {
       // The title bar row. The left side stays empty for the window buttons. Anything in it that is not a
       // button drags the window, the counts in the middle too.
       ZStack {
-        if nav.opened == nil {
+        if nav.opened == nil, nav.clash == nil {
           // Room between the window buttons and the buttons on the right, so the counts never sit under either.
           StatusPills(store: prs, review: nav.side == .review, focus: Repos.many ? nav.focus : nil).padding(.horizontal, 78 + z(70)).allowsHitTesting(false)
         }
         HStack {
-          if let o = nav.opened { DetailBar(store: prs, pages: prs.pages, opened: o) } else { Spacer(); PRHeader(store: prs) }
+          if let c = nav.clash { ClashBar(store: prs, id: c) } else if let o = nav.opened { DetailBar(store: prs, pages: prs.pages, opened: o) } else { Spacer(); PRHeader(store: prs) }
         }
         .padding(.leading, 78).padding(.trailing, z(12))
       }
@@ -28,15 +45,72 @@ struct RootView: View {
       // The list stays alive under an open pull request, so going back is instant and lands where you were.
       ZStack(alignment: .top) {
         Home(runs: runs, prs: prs, nav: nav)
-        .opacity(nav.opened == nil ? 1 : 0)
-        .allowsHitTesting(nav.opened == nil)
-        if let o = nav.opened { DetailView(store: prs, opened: o).id(o.id) }
+        .opacity(nav.opened == nil && nav.clash == nil ? 1 : 0)
+        .allowsHitTesting(nav.opened == nil && nav.clash == nil)
+        if let c = nav.clash { ClashPage(store: prs, clashes: prs.clashPage, id: c).id(c) }
+        else if let o = nav.opened { DetailView(store: prs, opened: o).id(o.id) }
       }
       PRFooter(store: prs, review: nav.side == .review, focus: Repos.many ? nav.focus : nil)
     }
-    .frame(minWidth: minWindow.width, maxWidth: .infinity, minHeight: minWindow.height, maxHeight: .infinity, alignment: .top)
-    .background(WindowGlass())
-    .ignoresSafeArea()
+  }
+}
+
+/// Full screen: the servers and the list stay on the left, and what you pick opens beside them. Nothing covers
+/// anything, and nothing is stretched from edge to edge: the reading side keeps a width that reads well.
+struct Desk: View {
+  @ObservedObject var runs: RunStore
+  let prs: PRStore
+  @ObservedObject var nav: Nav
+  @ObservedObject var crews: Crews
+
+  var body: some View {
+    let shelf = !runs.projects.isEmpty || !runs.others.isEmpty
+    let agents = nav.side == .agents
+    let line = Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 1)
+    HStack(spacing: 0) {
+      // The list, at the left edge.
+      VStack(spacing: 0) {
+        HStack(spacing: z(8)) {
+          StatusPills(store: prs, review: nav.side == .review, focus: Repos.many ? nav.focus : nil).allowsHitTesting(false)
+          Spacer(minLength: 0)
+        }
+        .padding(.leading, 78).padding(.trailing, z(12)).frame(height: titleBarHeight).background(WindowDragArea())
+        SideSwitch(store: prs, nav: nav)
+        ZStack(alignment: .top) {
+          PRList(store: prs, nav: nav, review: nav.side == .review).opacity(agents ? 0 : 1).allowsHitTesting(!agents)
+          if agents { AgentsPage(store: prs, crews: crews, pages: prs.pages, roomy: true) }
+        }
+      }
+      .frame(width: z(560))
+      line
+      // What you picked, in all the room between the two sides.
+      VStack(spacing: 0) {
+        HStack { if let c = nav.clash { ClashBar(store: prs, id: c, desk: true) } else if let o = nav.opened { DetailBar(store: prs, pages: prs.pages, opened: o, desk: true) } else { Spacer() } }
+          .padding(.horizontal, z(12)).frame(maxWidth: .infinity).frame(height: titleBarHeight).background(WindowDragArea())
+        Group {
+          if let c = nav.clash {
+            ClashPage(store: prs, clashes: prs.clashPage, id: c).id(c)
+          } else if let o = nav.opened {
+            DetailView(store: prs, opened: o).id(o.id)
+          } else if agents, let a = crews.picked, let c = crews.crew {
+            AgentPane(agent: a, crew: c, store: prs, pages: prs.pages, text: crews.texts[a.id]).id(a.id)
+          } else {
+            Text(agents ? "Pick an agent to read its brief and its report" : "Pick a pull request to read it here")
+              .font(.system(size: Zoom.s * 13)).foregroundStyle(.tertiary).frame(maxHeight: .infinity)
+          }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      }
+      line
+      // Refresh and Settings in the top right corner, and what runs under them.
+      VStack(spacing: 0) {
+        HStack { Spacer(minLength: 0); PRHeader(store: prs) }
+          .padding(.horizontal, z(12)).frame(height: titleBarHeight).background(WindowDragArea())
+        if shelf { ServerShelf(store: runs, wide: true, room: 0, width: z(320)) }
+        Spacer(minLength: 0)
+      }
+      .frame(width: z(320))
+    }
   }
 }
 
@@ -52,15 +126,22 @@ struct Home: View {
   var body: some View {
     GeometryReader { g in
       let wide = g.size.width >= z(1040)
+      // The Agents page has three columns in a window this wide, which mostly means full screen, and one below it.
+      let roomy = g.size.width >= z(1300)
+      let agents = nav.side == .agents
       // One layout value that changes shape keeps the list alive across the change: its scroll place and open sections stay.
       let shape = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
       shape {
         ServerShelf(store: runs, wide: wide, room: g.size.height)
         VStack(spacing: 0) {
           SideSwitch(store: prs, nav: nav)
-          PRList(store: prs, nav: nav, review: nav.side == .review)
+          // The list stays alive under the Agents page, so it is where it was on the way back.
+          ZStack(alignment: .top) {
+            PRList(store: prs, nav: nav, review: nav.side == .review).opacity(agents ? 0 : 1).allowsHitTesting(!agents)
+            if agents { AgentsPage(store: prs, crews: prs.crews, pages: prs.pages, roomy: roomy) }
+          }
         }
-        .frame(maxWidth: wide ? z(980) : .infinity)
+        .frame(maxWidth: agents && roomy ? .infinity : wide ? z(980) : .infinity)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
@@ -72,13 +153,14 @@ struct ServerShelf: View {
   @ObservedObject var store: RunStore
   let wide: Bool
   let room: CGFloat
+  var width: CGFloat = z(350)
 
   var body: some View {
     if !store.projects.isEmpty || !store.others.isEmpty {
       if wide {
         ScrollView(showsIndicators: true) { RunPanel(store: store, columns: 1).padding(.top, z(2)) }
           .background(QuietScroller())
-          .frame(width: z(350))
+          .frame(width: width)
       } else {
         ViewThatFits(in: .vertical) {
           RunPanel(store: store)
@@ -575,6 +657,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       }
       return
     }
+    if args.contains("--speedtest") {
+      // Scrolls the list up and down for a few seconds and reports what each step cost this app. What it costs
+      // the system's own drawing is read from outside, while this runs.
+      window.orderFrontRegardless()
+      Task { @MainActor in
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        func scrolls(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrolls) }
+        guard let sv = scrolls(window.contentView!).max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) else { exit(1) }
+        let far = max(0, (sv.documentView?.frame.height ?? 0) - sv.contentView.bounds.height)
+        var costs: [Double] = []
+        let start = CFAbsoluteTimeGetCurrent()
+        while CFAbsoluteTimeGetCurrent() - start < 6 {
+          let t = CFAbsoluteTimeGetCurrent() - start
+          let t0 = CFAbsoluteTimeGetCurrent()
+          sv.contentView.scroll(to: NSPoint(x: 0, y: far * (0.5 - 0.5 * cos(t * 3))))
+          sv.reflectScrolledClipView(sv.contentView)
+          window.displayIfNeeded()
+          CATransaction.flush()
+          costs.append((CFAbsoluteTimeGetCurrent() - t0) * 1000)
+          try? await Task.sleep(nanoseconds: 8_000_000)
+        }
+        costs.sort()
+        print(String(format: "scrolls %d px, %d steps, each step: middle %.2f ms, slow one in twenty %.2f ms, worst %.2f ms", Int(far), costs.count, costs[costs.count / 2], costs[costs.count * 95 / 100], costs.last ?? 0))
+        exit(0)
+      }
+      return
+    }
     if let i = args.firstIndex(of: "--scrolltest"), args.count > i + 1 {
       // Opens a pull request, throws its page to the very bottom many times, and checks nothing empty shows there.
       window.makeKeyAndOrderFront(nil)
@@ -831,7 +940,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       }
       guard let self, e.keyCode == 53, e.window === self.window, !(self.window.firstResponder is NSTextView) else { return e }
       // With the list showing, Esc closes a window that the shortcut opened.
-      if self.prs.opened != nil { self.prs.opened = nil } else if self.summoned { self.dismissSummoned() } else { return e }
+      if self.prs.nav.clash != nil { self.prs.nav.clash = nil } else if self.prs.opened != nil { self.prs.opened = nil } else if self.summoned { self.dismissSummoned() } else { return e }
       return nil
     }
     NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
@@ -1119,6 +1228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
   /// `--snapshot <file>` draws the window into a PNG and quits.
   private func snapshot(to file: String) {
+    if CommandLine.arguments.contains("--grab") { window.orderFrontRegardless() }
     Task { @MainActor in
       await runs.read()
       await prs.refresh()
@@ -1128,7 +1238,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let tab = args.firstIndex(of: "--tab").flatMap { args.count > $0 + 1 ? DetailTab(rawValue: args[$0 + 1]) : nil } ?? .talk
         prs.open(n, tab: tab)
       }
+      // `--clash` takes the picture of the conflicts page of the first pull request that has conflicts.
+      if args.contains("--clash"), let p = prs.prs.first(where: \.conflicting) { prs.openClash(p) }
       try? await Task.sleep(nanoseconds: demo ? 1_500_000_000 : 14_000_000_000)
+      // `--grab` takes the picture from the screen instead, so the glass is in it. The window has to be in view
+      // for that. An app may always read its own windows, so this asks for no permission.
+      if args.contains("--grab") {
+        typealias Grab = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        if let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
+           let cg = unsafeBitCast(sym, to: Grab.self)(.null, 8, UInt32(window.windowNumber), 1 | 8)?.takeRetainedValue() {
+          try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
+        } else { print("FAIL: no picture") }
+        exit(0)
+      }
       let v = window.contentView!
       let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
       v.cacheDisplay(in: v.bounds, to: rep)

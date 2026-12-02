@@ -69,6 +69,8 @@ struct DetailBar: View {
   @ObservedObject var store: PRStore
   @ObservedObject var pages: Pages
   let opened: Opened
+  /// On the full screen desk the list is still there, so this closes the pull request with a cross, not a way back.
+  var desk = false
 
   var body: some View {
     let pr = store.find(opened.id)
@@ -76,13 +78,13 @@ struct DetailBar: View {
     HStack(spacing: z(8)) {
       Button { store.opened = nil } label: {
         HStack(spacing: z(4)) {
-          Image(systemName: "chevron.left").font(.system(size: Zoom.s * 11, weight: .bold))
-          Text("PRs").font(.system(size: Zoom.s * 12, weight: .semibold))
+          Image(systemName: desk ? "xmark" : "chevron.left").font(.system(size: Zoom.s * 11, weight: .bold))
+          if !desk { Text("PRs").font(.system(size: Zoom.s * 12, weight: .semibold)) }
         }
-        .padding(.horizontal, z(10)).frame(height: z(26))
+        .padding(.horizontal, desk ? z(8) : z(10)).frame(height: z(26))
         .glass(Capsule(), plain: Color.primary.opacity(0.1)).contentShape(Capsule())
       }
-      .buttonStyle(.plain).help("Back to the list (Esc)")
+      .buttonStyle(.plain).help(desk ? "Close (Esc)" : "Back to the list (Esc)")
       Text((Repos.many ? Repos.short(Repos.repo(of: opened.id)) + " " : "") + "#\(String(Repos.number(of: opened.id)))").font(.system(size: Zoom.s * 13, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(.secondary).allowsHitTesting(false)
       if store.detailBusy.contains(opened.id) { ProgressView().controlSize(.small).scaleEffect(0.7) }
       Spacer()
@@ -445,6 +447,22 @@ struct DetailHead: View {
               MergedPill()
             } else if pr.canMerge || (store.merging[pr.id] != nil && !pr.inStack) {
               action(store.merging[pr.id] ?? "Merge", "arrow.triangle.merge", Status.approved.color) { store.merge(pr) }
+            } else if pr.conflicting, pr.ask == nil {
+              action("Resolve conflicts", "arrow.triangle.merge", Status.blocked.color) { store.openClash(pr) }
+            }
+            if pr.ask == nil, pr.status == .blocked, !(store.chats[pr.id] ?? []).isEmpty {
+              let tag = "\(pr.id)|\(pr.rounds.last?.key ?? "")"
+              if let at = store.relayed[tag] {
+                HStack(spacing: z(4)) {
+                  Image(systemName: "checkmark.bubble.fill").font(.system(size: Zoom.s * 10, weight: .bold))
+                  Text("Sent to the chat \(agoWords(at))").font(.system(size: Zoom.s * 11, weight: .semibold))
+                }
+                .padding(.horizontal, z(11)).frame(height: z(26)).foregroundStyle(.secondary)
+                .glass(Capsule(), plain: Color.primary.opacity(0.08)).contentShape(Capsule())
+                .help("Perch handed this review to the chat that opened the pull request. The agent takes it from there.")
+              } else {
+                action(store.relaying.contains(pr.id) ? "Sending" : "Send to the chat", "bubble.left.and.text.bubble.right.fill", Color.accentColor) { store.relay(pr) }
+              }
             }
             if pr.ask == nil, pr.pendingSince != nil && pr.sentAt == nil {
               action("Send for review", "paperplane.fill", nil) { store.sendToSlack(pr) }

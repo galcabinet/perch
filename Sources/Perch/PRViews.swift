@@ -34,7 +34,7 @@ struct PRRow: View, Equatable {
     else if pr.status == .waiting || pr.status == .blocked { parts.append(pr.note.isEmpty ? pr.status.label : pr.note) }
     if pr.ciFailed { parts.append("Checks failed") }
     else if pr.status == .approved, pr.held, pr.ask == nil { parts.append(pr.heldWhy) }
-    if pr.conflicting, !pr.canMerge { parts.append("Clashes with \(pr.base)") }
+    if pr.conflicting { parts.append(pr.conflictFiles.map { $0.count == 1 ? "Conflict in \(($0[0] as NSString).lastPathComponent)" : "Conflicts in \($0.count) files" } ?? "Conflicts with \(pr.base)") }
     return parts.joined(separator: " · ")
   }
 
@@ -124,7 +124,9 @@ struct PRRow: View, Equatable {
       } else if pr.canMerge || (merging != nil && !pr.inStack) {
         // While it merges the button stays where it is and says what it is doing, so nothing jumps.
         pill(merging != nil ? nil : "arrow.triangle.merge", merging.map { $0 == "Merging" ? "Merging" : $0 } ?? "Merge", Status.approved.color,
-             help: pr.conflicting ? "Clashes with \(pr.base). Rebase it first" : "Squash and merge into main") { store.merge(pr) }
+             help: "Squash and merge into main") { store.merge(pr) }
+      } else if pr.conflicting, pr.ask == nil {
+        pill("arrow.triangle.merge", "Resolve", Status.blocked.color, help: "See the conflicts and pick what to keep") { store.openClash(pr) }
       } else if let a = pr.ask {
         if a.yours { pill("eye.fill", "Review", a.color, help: a == .new ? "Open it and review" : "The author changed it since your review") { store.open(pr.id) } }
       }
@@ -133,7 +135,8 @@ struct PRRow: View, Equatable {
     }
     .padding(.horizontal, z(10))
     .frame(height: z(54))
-    .background(RoundedRectangle(cornerRadius: z(8)).fill(Color.primary.opacity(hover ? 0.07 : 0)))
+    // The one open beside the list, on the full screen desk, stays marked.
+    .background(RoundedRectangle(cornerRadius: z(8)).fill(Color.primary.opacity(store.opened?.id == pr.id ? 0.14 : hover ? 0.07 : 0)))
     .background { if fresh { FreshGlow(color: pr.status.color) } }
     .contentShape(Rectangle())
     .help(pr.title)
@@ -153,8 +156,10 @@ struct PRRow: View, Equatable {
       }
       Divider()
       if pr.ask == nil { Button(pr.sentAt != nil || sent ? "Send to Slack again" : "Send to Slack for review") { store.sendToSlack(pr) } }
+      if pr.ask == nil, pr.status == .blocked, !chats.isEmpty { Button("Send the review to the chat") { store.relay(pr) } }
       if pr.ciFailed { Button("See the failed checks") { store.open(pr.id, tab: .checks) } }
       if pr.canMerge { Button("Squash and merge") { store.merge(pr) } }
+      if pr.conflicting, pr.ask == nil { Button("Resolve conflicts") { store.openClash(pr) } }
     }
   }
 

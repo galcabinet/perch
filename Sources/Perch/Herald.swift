@@ -125,7 +125,7 @@ struct HeraldView: View {
           .padding(.trailing, 6)
       }
       .padding(.vertical, 10).padding(.leading, 12).padding(.trailing, 14)
-      .plate(Capsule(), tint: color)
+      .plate(Capsule(), tint: color, glass: true)
       .shadow(color: color.opacity(0.45), radius: hover.v ? 26 : 18, y: 6)
       .scaleEffect(hover.v ? 1.04 : 1)
       .contentShape(Capsule())

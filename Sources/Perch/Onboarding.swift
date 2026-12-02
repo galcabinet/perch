@@ -253,7 +253,7 @@ struct OnboardView: View {
         meaning(.waiting, "Needs only the yes", "The work is done. The reviewer just has to say so.", at: 6)
         meaning(.blocked, "Not ready", "The reviewer asked for something. Perch tells you what.", at: 7)
       }
-      .padding(8).plate(RoundedRectangle(cornerRadius: 18, style: .continuous))
+      .padding(8).plate(RoundedRectangle(cornerRadius: 18, style: .continuous), glass: true)
       .padding(.horizontal, 44).padding(.top, 30)
       .opacity(phase.v >= 5 ? 1 : 0)
       Text("Every pull request is one dot. One look tells you where you stand.")
@@ -342,12 +342,12 @@ struct OnboardView: View {
         }
         big("Add a project folder", "plus") { m.addFolder() }
       }
-      extra("paperplane.fill", "Slack", "Send a pull request for review, as you: right-click it and choose Send to Slack.\n" + Slack.steps) {
-        HStack(spacing: 8) {
-          slot { TextField("", text: $m.channel, prompt: Text("Channel link")).textFieldStyle(.plain).font(.system(size: 12.5)) }
-          slot { SecureField("", text: $m.token, prompt: Text("Token")).textFieldStyle(.plain).font(.system(size: 12.5)) }
-        }
+      extra("paperplane.fill", "Slack", "Perch posts a pull request to your review channel as you.\n" + Slack.steps) {
         big("Get a token", "arrow.up.right") { openLink(Slack.tokenPage) }
+        HStack(spacing: 8) {
+          slot { SecureField("", text: $m.token, prompt: Text("User token (xoxp-)")).textFieldStyle(.plain).font(.system(size: 12.5)) }
+          slot { TextField("", text: $m.channel, prompt: Text("Channel link")).textFieldStyle(.plain).font(.system(size: 12.5)) }
+        }
       }
       extra("power", "Open at login", "Perch waits quietly in the menu bar and tells you when a review comes in.") {
         Toggle("", isOn: $m.atLogin).labelsHidden().toggleStyle(.switch)
@@ -368,7 +368,7 @@ struct OnboardView: View {
         check(m.assistant != nil, "AI", m.assistant.map { "\($0.name), on \($0.model)" } ?? "None on this Mac")
         check(slack, "Slack", slack ? "Connected" : "Not connected")
       }
-      .padding(8).plate(RoundedRectangle(cornerRadius: 18, style: .continuous))
+      .padding(8).plate(RoundedRectangle(cornerRadius: 18, style: .continuous), glass: true)
       .padding(.horizontal, 60).padding(.top, 28)
       Text("Perch lives in your menu bar, at the three dots. Press Option-Space to open it from any app.")
         .font(.system(size: 13)).foregroundStyle(.secondary).padding(.top, 18)
@@ -385,7 +385,7 @@ struct OnboardView: View {
       Text(words).font(.system(size: 13.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
       VStack(alignment: .leading, spacing: 8) { content() }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .plate(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .plate(RoundedRectangle(cornerRadius: 18, style: .continuous), glass: true)
         .padding(.top, 22)
       Spacer(minLength: 0)
     }
