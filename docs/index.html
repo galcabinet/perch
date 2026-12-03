@@ -104,6 +104,12 @@ nav .links a:hover{color:var(--ink)}
 .hero{text-align:center;padding:0 1.5rem;--glow:78%}
 h1{font-size:5rem;line-height:.95;letter-spacing:-.045em;font-weight:600;max-width:15ch;margin:4.5rem auto 0;text-wrap:balance}
 h1 .e{display:inline-block;letter-spacing:0;transform:rotate(-8deg);margin-left:.08em}
+.out{display:inline-flex;align-items:center;gap:.5rem;margin-top:4rem;padding:.4375rem .875rem .4375rem .75rem;border-radius:99px;background:var(--ink);color:#fff;font-size:.875rem;text-decoration:none;transform:rotate(-2deg);transition:transform .2s var(--ease-out)}
+.out:hover{transform:rotate(0)}
+.out i{width:.5rem;height:.5rem;border-radius:50%;background:var(--green)}
+.out b{font-weight:600}
+.out span{color:#a9adb8}
+.out+h1{margin-top:1.5rem}
 .hero p.sub{font-size:1.3125rem;line-height:1.4;color:var(--mute);max-width:36rem;margin:1.5rem auto 0;text-wrap:pretty}
 .hero p.sub b{color:var(--ink);font-weight:600}
 .cta{display:flex;flex-direction:column;align-items:center;gap:.875rem;margin-top:2rem}
@@ -345,6 +351,7 @@ footer ul a:hover{text-decoration:underline;text-underline-offset:.2em}
 @keyframes rise{from{opacity:0;translate:0 var(--rise,10px)}}
 .hero nav{--rise:0px;animation:rise .4s var(--ease-out) both}
 .hero h1{--rise:12px;animation:rise .6s var(--ease-out) both}
+.hero .out{--rise:8px;animation:rise .5s var(--ease-out) both}
 .hero p.sub{--rise:8px;animation:rise .5s var(--ease-out) 80ms both}
 .hero .cta{--rise:6px;animation:rise .5s var(--ease-out) 140ms both}
 .hero .film{--rise:10px;animation:rise .6s var(--ease-out) 190ms both}
@@ -383,6 +390,7 @@ details[open]::details-content{block-size:auto}
       <a class="btn" href="#start"><svg class="i"><use href="#i-apple"/></svg>Install</a>
     </div>
   </nav>
+  <a class="out" href="blog/out-of-stealth/"><i></i><b>Perch is now out of stealth</b><span>Read the note</span></a>
   <h1 id="line">Keep your PRs for the gym.<span class="e">🏋️</span></h1>
   <p class="sub">You chase your personal records. <b>Perch handles your pull requests:</b> who approved, what is blocking and what to do next, in one small Mac window.</p>
   <div class="cta">

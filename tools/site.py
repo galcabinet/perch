@@ -488,6 +488,21 @@ SIMPLE = [
 
 POSTS = [
   dict(
+    slug="out-of-stealth", date="2026-12-03", title="Perch is now out of stealth",
+    desc="Perch was built quietly, by one person, for one person. Today it is out: a free, open source Mac app for your GitHub pull requests.",
+    blocks=[
+      ("p", "Until today Perch was in stealth. That is the grand way to say it. The plain way: I built it for myself and told nobody."),
+      ("p", "There was no funding round and no launch plan. There was a menu bar app that I opened all day, and a list of things that annoyed me. I fixed them one by one."),
+      ("h2", "What it is"),
+      ("p", "Perch puts your GitHub pull requests in one small Mac window. Each pull request is one dot. <b>Green can merge. Amber waits for the reviewer. Red needs you.</b>"),
+      ("p", "You read the review, answer it, merge a whole stack in one click and start the dev server of any branch. The browser stays closed."),
+      ("h2", "Why now"),
+      ("p", "Because it stopped being a tool I put up with and became one I enjoy. A merge throws confetti and plays a sound. It is a small thing, and it is the reason I open it with a smile."),
+      ("h2", "What it costs"),
+      ("p", "Nothing. Perch is free and open source under the MIT license. It has no server and no account. It talks to GitHub with your own sign-in."),
+      ("p", f"So this is the announcement. <a href=\"../install/\">Install it</a>, use it for a day, and <a href=\"{ISSUES}\">tell me what breaks</a>."),
+    ]),
+  dict(
     slug="why-i-built-perch", date="2026-12-01", title="Why I built Perch",
     desc="Coding agents opened pull requests faster than I could follow them. Perch is the small Mac app I built to keep up.",
     blocks=[
