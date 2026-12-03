@@ -26,6 +26,8 @@ final class DropWindow: NSPanel {
   /// clear and lets clicks through. A window that is ordered out throws its picture away and needs 50 to 100 ms
   /// to draw again, so this is what lets a click show it on the next frame.
   private(set) var shown = false
+  /// When it last went away. A click on the dots that sent it away must not bring it straight back.
+  private(set) var closedAt = Date.distantPast
 
   /// Drawn, clear and out of the way of every click.
   func warm() {
@@ -68,6 +70,7 @@ final class DropWindow: NSPanel {
     watchers = []
     guard shown else { return }
     shown = false
+    closedAt = Date()
     ignoresMouseEvents = true
     NSAnimationContext.runAnimationGroup({ c in
       c.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.08
@@ -167,6 +170,9 @@ extension AppDelegate {
   /// A click on the dots: the sheet comes down under them, and a second click sends it back up.
   func toggleDrop() {
     if let d = drop, d.shown { d.orderOut(nil); return }
+    // The same click can reach the app twice: once as a click outside the sheet, which closes it, and then as
+    // the click on the dots. The second must not open it again.
+    if let d = drop, Date().timeIntervalSince(d.closedAt) < 0.35 { return }
     // The quick look and the sheet are two looks at the same thing. One at a time.
     if window.showing { summoned = false; before = nil; window.orderOut(nil) }
     let d = drop ?? makeDrop()
