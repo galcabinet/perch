@@ -488,6 +488,21 @@ SIMPLE = [
 
 POSTS = [
   dict(
+    slug="perch-1-6", date="2026-12-03", title="Perch 1.6: an app, a quick look and a menu bar sheet",
+    desc="Perch 1.6 splits one window into three views that each do one job: the app, a quick look on Option-Space, and a small sheet under the menu bar.",
+    blocks=[
+      ("p", "Until now Perch was one window that changed its design when you made it bigger. It never felt right at either size. Version 1.6 makes three views, and each one does one job."),
+      ("h2", "The app"),
+      ("p", "A normal Mac window that you can resize. The list is on the left and the pull request you pick opens beside it. It is solid, not see-through, so it draws fast and reads well in light and in dark."),
+      ("h2", "The quick look"),
+      ("p", "Press <b>Option-Space</b> in any app. A small panel comes up in the middle of the screen with only your pull requests. Open one, review it, merge it or settle its conflicts without leaving the panel. Press Esc or click anywhere else and it is gone."),
+      ("h2", "The menu bar sheet"),
+      ("p", "Click the dots in the menu bar and a small Perch comes down under them. Each row shows one dot: where that pull request stands now. Perch draws the sheet before you click, so it is there at once, and it does not bring the app forward."),
+      ("h2", "Also new"),
+      ("p", "Settings are a page of the app, with bigger text. You choose System, Light or Dark. You choose whether a row shows every review or only the last one."),
+      ("p", f"Perch updates itself, so you get 1.6 within a few hours. New here? <a href=\"../install/\">Install it</a> and <a href=\"{ISSUES}\">tell me what breaks</a>."),
+    ]),
+  dict(
     slug="out-of-stealth", date="2026-12-03", title="Perch is now out of stealth",
     desc="Perch was built quietly, by one person, for one person. Today it is out: a free, open source Mac app for your GitHub pull requests.",
     blocks=[
