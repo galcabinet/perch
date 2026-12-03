@@ -2,58 +2,122 @@ import AppKit
 import Carbon.HIToolbox
 import AVFoundation
 import SwiftUI
+import Combine
 
-/// The one window: local runs on top, pull requests under them.
-struct RootView: View {
+/// The app's own window: everything side by side on one solid sheet, the same design at every size.
+struct DeskRoot: View {
   let runs: RunStore
   let prs: PRStore
   @ObservedObject var nav: Nav
 
   var body: some View {
-    GeometryReader { g in
-      // A window this wide, which mostly means full screen, is laid out as a desk: everything side by side.
-      if g.size.width >= z(1300) {
-        VStack(spacing: 0) {
-          Desk(runs: runs, prs: prs, nav: nav, crews: prs.crews)
-          PRFooter(store: prs, review: nav.side == .review, focus: Repos.many ? nav.focus : nil)
-        }
-      } else {
-        small
+    ZStack {
+      VStack(spacing: 0) {
+        Desk(runs: runs, prs: prs, nav: nav, crews: prs.crews)
+        PRFooter(store: prs, review: nav.side == .review, focus: Repos.many ? nav.focus : nil)
+      }
+      .opacity(nav.settings ? 0 : 1).allowsHitTesting(!nav.settings)
+      if nav.settings {
+        SetupView(first: false, done: { nav.settings = false; runs.settingsChanged(); prs.settingsChanged() },
+                  page: true, cancel: { nav.settings = false })
+          .transition(.opacity)
       }
     }
-    .frame(minWidth: minWindow.width, maxWidth: .infinity, minHeight: minWindow.height, maxHeight: .infinity, alignment: .top)
-    .background(WindowGlass())
+    .animation(.easeOut(duration: 0.12), value: nav.settings)
+    .frame(minWidth: minDesk.width, maxWidth: .infinity, minHeight: minDesk.height, maxHeight: .infinity, alignment: .top)
+    // Solid: the app fills much of the screen, and a see-through sheet that large is slow to draw and busy to read.
+    .background(deskColor)
     .ignoresSafeArea()
   }
+}
 
-  private var small: some View {
+let deskColor = Color(nsColor: Tone.desk)
+
+/// What the shortcut and the dots in the menu bar bring up: a small glass panel with the pull requests and
+/// nothing else. It is for a look and a merge. Picking a pull request opens it in the app.
+struct PeekRoot: View {
+  let prs: PRStore
+  @ObservedObject var nav: Nav
+  @StateObject private var review: Box<Bool>
+
+  init(prs: PRStore, nav: Nav) {
+    self.prs = prs; self.nav = nav
+    _review = StateObject(wrappedValue: Box(nav.side == .review))
+  }
+
+  var body: some View {
+    let home = nav.opened == nil && nav.clash == nil
     VStack(spacing: 0) {
-      // The title bar row. The left side stays empty for the window buttons. Anything in it that is not a
-      // button drags the window, the counts in the middle too.
-      ZStack {
-        if nav.opened == nil, nav.clash == nil {
-          // Room between the window buttons and the buttons on the right, so the counts never sit under either.
-          StatusPills(store: prs, review: nav.side == .review, focus: Repos.many ? nav.focus : nil).padding(.horizontal, 78 + z(70)).allowsHitTesting(false)
+      if home {
+        PeekBar(store: prs, review: review)
+      } else {
+        // A pull request read in the panel: the way back, its own buttons, and the way to the app.
+        HStack(spacing: z(8)) {
+          if let c = nav.clash { ClashBar(store: prs, id: c) } else if let o = nav.opened { DetailBar(store: prs, pages: prs.pages, opened: o) }
+          IconButton(icon: "arrow.up.left.and.arrow.down.right", help: "Open in Perch") { NotificationCenter.default.post(name: .openApp, object: nil) }
         }
-        HStack {
-          if let c = nav.clash { ClashBar(store: prs, id: c) } else if let o = nav.opened { DetailBar(store: prs, pages: prs.pages, opened: o) } else { Spacer(); PRHeader(store: prs) }
-        }
-        .padding(.leading, 78).padding(.trailing, z(12))
+        .padding(.horizontal, z(12)).frame(maxWidth: .infinity).frame(height: z(48))
+        .background(WindowDragArea())
       }
-      .frame(maxWidth: .infinity).frame(height: titleBarHeight)
-      .background(WindowDragArea())
       // The list stays alive under an open pull request, so going back is instant and lands where you were.
       ZStack(alignment: .top) {
-        Home(runs: runs, prs: prs, nav: nav)
-        .opacity(nav.opened == nil && nav.clash == nil ? 1 : 0)
-        .allowsHitTesting(nav.opened == nil && nav.clash == nil)
+        PRList(store: prs, nav: nav, review: review.v, fits: true).opacity(home ? 1 : 0).allowsHitTesting(home)
         if let c = nav.clash { ClashPage(store: prs, clashes: prs.clashPage, id: c).id(c) }
         else if let o = nav.opened { DetailView(store: prs, opened: o).id(o.id) }
       }
-      PRFooter(store: prs, review: nav.side == .review, focus: Repos.many ? nav.focus : nil)
+      PRFooter(store: prs, review: review.v, focus: Repos.many ? nav.focus : nil, quiet: true)
     }
+    .frame(minWidth: minWindow.width, maxWidth: .infinity, minHeight: minWindow.height, maxHeight: .infinity, alignment: .top)
+    .background(PeekGlass())
+    .ignoresSafeArea()
   }
 }
+
+/// The top of the panel: the two lists, and the way into the app. The rest of it drags the panel.
+struct PeekBar: View {
+  @ObservedObject var store: PRStore
+  @ObservedObject var review: Box<Bool>
+  var bare = false  // under the menu bar: the two lists and nothing else
+  @Namespace private var tabs
+
+  var body: some View {
+    let waiting = store.asks.filter { $0.ask?.yours == true }.count
+    HStack(spacing: z(2)) {
+      part(false, "My PRs", store.prs.count, nil)
+      part(true, "To review", waiting, waiting > 0 ? Ask.new.color : nil)
+      Spacer(minLength: z(8))
+      if !bare {
+      // The one hint that this is a look and not a window: the key that sends it away.
+      Text("esc").font(.system(size: Zoom.s * 10.5, weight: .medium, design: .rounded)).foregroundStyle(.tertiary)
+        .padding(.horizontal, z(6)).frame(height: z(20))
+        .background(RoundedRectangle(cornerRadius: z(5), style: .continuous).strokeBorder(Color.primary.opacity(0.14), lineWidth: 1))
+        .help("Esc closes the quick look")
+        .padding(.trailing, z(6))
+      IconButton(icon: "arrow.up.left.and.arrow.down.right", help: "Open Perch") { NotificationCenter.default.post(name: .openApp, object: nil) }
+      }
+    }
+    .padding(.horizontal, z(12)).frame(height: z(48))
+    .background { if !bare { WindowDragArea() } }
+  }
+
+  private func part(_ side: Bool, _ title: String, _ count: Int, _ mark: Color?) -> some View {
+    let on = review.v == side
+    return Button { if !on { Feel.play(.step) }; withAnimation(.snappy(duration: 0.16)) { review.v = side } } label: {
+      HStack(spacing: z(6)) {
+        Text(title).font(.system(size: Zoom.s * 13, weight: .semibold)).foregroundStyle(on ? Color.primary : Color.secondary)
+        if count > 0 {
+          Text("\(count)").font(.system(size: Zoom.s * 12, weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(mark ?? Color.secondary)
+        }
+      }
+      .padding(.horizontal, z(12)).frame(height: z(28))
+      .background { if on { Capsule().fill(Color.primary.opacity(0.12)).matchedGeometryEffect(id: "on", in: tabs) } }
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+extension Notification.Name { static let openApp = Notification.Name("perch.openApp") }
 
 /// Full screen: the servers and the list stay on the left, and what you pick opens beside them. Nothing covers
 /// anything, and nothing is stretched from edge to edge: the reading side keeps a width that reads well.
@@ -67,6 +131,9 @@ struct Desk: View {
     let shelf = !runs.projects.isEmpty || !runs.others.isEmpty
     let agents = nav.side == .agents
     let line = Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 1)
+    GeometryReader { g in
+    // The two sides give way in a smaller window, so the page in the middle always has room to be read.
+    let left = min(z(560), max(z(400), g.size.width * 0.36)), right = min(z(320), max(z(250), g.size.width * 0.22))
     HStack(spacing: 0) {
       // The list, at the left edge.
       VStack(spacing: 0) {
@@ -81,7 +148,7 @@ struct Desk: View {
           if agents { AgentsPage(store: prs, crews: crews, pages: prs.pages, roomy: true) }
         }
       }
-      .frame(width: z(560))
+      .frame(width: left)
       line
       // What you picked, in all the room between the two sides.
       VStack(spacing: 0) {
@@ -106,10 +173,11 @@ struct Desk: View {
       VStack(spacing: 0) {
         HStack { Spacer(minLength: 0); PRHeader(store: prs) }
           .padding(.horizontal, z(12)).frame(height: titleBarHeight).background(WindowDragArea())
-        if shelf { ServerShelf(store: runs, wide: true, room: 0, width: z(320)) }
+        if shelf { ServerShelf(store: runs, wide: true, room: 0, width: right) }
         Spacer(minLength: 0)
       }
-      .frame(width: z(320))
+      .frame(width: right)
+    }
     }
   }
 }
@@ -234,8 +302,9 @@ final class MainWindow: NSWindow {
   override func orderFront(_ sender: Any?) { let was = showing; unveil(); super.orderFront(sender); if !was { land() }; policy() }
   override func orderFrontRegardless() { let was = showing; unveil(); super.orderFrontRegardless(); if !was { land() }; policy() }
 
-  /// The window lands. It is on screen on the very first frame, a little small and a little thin, and it comes
-  /// to full size in about a tenth of a second, fastest at the start: nothing to wait for, only a small settle.
+  /// The window lands. It is on screen on the very first frame, smaller and clear, and it grows out from its
+  /// middle to full size in about a quarter of a second, fastest at the start, so most of the way is done in
+  /// the first few frames and the rest is a smooth settle.
   /// It runs on the graphics card, on the layer that holds the whole window, so nothing is laid out again.
   /// With "Reduce motion" on, the window is simply there, as before.
   static var landing = true
@@ -252,12 +321,12 @@ final class MainWindow: NSWindow {
   private func leave() {
     guard Self.landing, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let layer = frameLayer else { alphaValue = 0; return }
     let shrink = CABasicAnimation(keyPath: "transform")
-    shrink.toValue = NSValue(caTransform3D: scaled(layer, 0.978))
+    shrink.toValue = NSValue(caTransform3D: scaled(layer, 0.93))
     let fade = CABasicAnimation(keyPath: "opacity")
     fade.toValue = 0
     let both = CAAnimationGroup()
     both.animations = [shrink, fade]
-    both.duration = 0.09
+    both.duration = 0.1
     both.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.4, 1)  // moves at once: a leaving that waits feels like lag
     // Held at its end until the window itself is made clear, so there is no frame of the full window in between.
     both.fillMode = .forwards
@@ -278,14 +347,14 @@ final class MainWindow: NSWindow {
     // A curve that moves most in its first frames and then eases to rest. A spring starts from standing still,
     // which reads as a small wait: measured, it had covered a twentieth of the way after 25 ms.
     let grow = CABasicAnimation(keyPath: "transform")
-    grow.fromValue = NSValue(caTransform3D: scaled(0.972))
+    grow.fromValue = NSValue(caTransform3D: scaled(0.86))
     grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-    grow.duration = 0.16
+    grow.duration = 0.24
     grow.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
     let fade = CABasicAnimation(keyPath: "opacity")
-    fade.fromValue = 0.55
+    fade.fromValue = 0
     fade.toValue = 1
-    fade.duration = 0.09
+    fade.duration = 0.11
     fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
     layer.add(grow, forKey: "land")
     layer.add(fade, forKey: "landFade")
@@ -334,6 +403,19 @@ var titleBarHeight: CGFloat { max(38, z(38)) }
 
 /// The smallest the window goes. The rows fold what they show to fit, so it can be narrow.
 var minWindow: NSSize { NSSize(width: z(470), height: z(320)) }
+
+/// The smallest the app's window goes: its three columns still read.
+var minDesk: NSSize { NSSize(width: z(1080), height: z(560)) }
+
+/// The app's window. While it is open Perch is a normal app, in the Dock and in Command-Tab.
+final class DeskWindow: NSWindow {
+  private func policy() { DispatchQueue.main.async { (NSApp.delegate as? AppDelegate)?.syncPolicy() } }
+  override func makeKeyAndOrderFront(_ sender: Any?) { super.makeKeyAndOrderFront(sender); policy() }
+  override func orderFrontRegardless() { super.orderFrontRegardless(); policy() }
+  override func orderOut(_ sender: Any?) { super.orderOut(sender); policy() }
+  override func close() { super.close(); policy() }
+  override func miniaturize(_ sender: Any?) { super.miniaturize(sender); policy() }
+}
 
 /// Confetti over the whole screen for a few seconds. Clicks pass through it.
 @MainActor
@@ -385,13 +467,20 @@ enum Confetti {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
+  /// The small panel the shortcut and the dots bring up.
   var window: MainWindow!
+  /// The app's own window.
+  var app: DeskWindow!
+  private var watching: [AnyCancellable] = []
   /// True while the window is up because of the shortcut. Then Esc closes it. Another app in front ends it.
   var summoned = false
   var before: NSRunningApplication?
   var settings: NSWindow?
   var onboard: Onboard?
   var statusItem: NSStatusItem?
+  /// The sheet under the menu bar, made at the first click on the dots, and how tall its list last was.
+  var drop: DropWindow?
+  var dropList: CGFloat = 0
   var onboardDone: (() -> Void)?
   let prs = PRStore()
   let runs = RunStore()
@@ -408,11 +497,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     let screen = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
     var size = NSSize(width: 680, height: args.contains("--snapshot") ? 1500 : min(screen.height - 24, 980))
     if let i = args.firstIndex(of: "--size"), args.count > i + 2, let w = Double(args[i + 1]), let h = Double(args[i + 2]) { size = NSSize(width: w, height: h) }
+    // The panel is a quick look: one small size that it picks itself. It cannot be dragged bigger, zoomed or
+    // made full screen. A picture or a test of the app's design draws in this window, so then it can.
+    let panel = !args.contains("--app")
     window = MainWindow(contentRect: NSRect(origin: NSPoint(x: screen.minX + 12, y: screen.maxY - size.height - 12), size: size),
-                        styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                        styleMask: panel ? [.titled, .fullSizeContentView] : [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                         backing: .buffered, defer: false)
     window.title = "Perch"
-    if plainMode { window.appearance = NSAppearance(named: .darkAqua) }
+    if lightTest { NSApp.appearance = NSAppearance(named: .aqua) } else if plainMode || args.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+    else if args.count == 1 { Look.apply() }
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
@@ -421,14 +514,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     window.minSize = minWindow
     window.animationBehavior = .none  // no grow-in: it is simply there
     // It opens on the desktop in view, and next to a full screen app, without throwing the user to another desktop.
-    window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+    window.collectionBehavior = panel ? [.moveToActiveSpace, .fullScreenAuxiliary, .fullScreenNone] : [.moveToActiveSpace, .fullScreenAuxiliary]
     window.tabbingMode = .disallowed
+    // The quick look lies over whatever is on screen, like a search panel.
+    if panel, args.count == 1 { window.level = .floating }
     window.delegate = self
-    window.contentView = NSHostingView(rootView: RootView(runs: runs, prs: prs, nav: prs.nav))
-    // The window's size is the window's, not the page's: without this, every scroll step asked the whole page
-    // how big it wanted to be, and measured every line of it.
-    (window.contentView as? NSHostingView<RootView>)?.sizingOptions = []
-    if !testing { window.setFrameAutosaveName("Main") }
+    fill()
+    // The panel has no window buttons: Esc, the shortcut or the dots send it away.
+    if !args.contains("--app") { for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(b)?.isHidden = true } }
+
+    let deskSize = NSSize(width: max(minDesk.width, min(1440, screen.width - 80)), height: max(minDesk.height, min(900, screen.height - 60)))
+    app = DeskWindow(contentRect: NSRect(x: screen.midX - deskSize.width / 2, y: screen.midY - deskSize.height / 2, width: deskSize.width, height: deskSize.height),
+                     styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+    app.title = "Perch"
+    app.titleVisibility = .hidden
+    app.titlebarAppearsTransparent = true
+    app.isReleasedWhenClosed = false
+    app.backgroundColor = Tone.desk
+    app.minSize = minDesk
+    app.collectionBehavior = [.fullScreenPrimary]
+    app.tabbingMode = .disallowed
+    app.delegate = self
+    if !testing {
+      app.contentView = host(DeskRoot(runs: runs, prs: prs, nav: prs.nav))
+      app.setFrameAutosaveName("App")
+      // A pull request picked anywhere, in the panel, on a news pill or from a link, is read in the app.
+      // A pull request picked in the quick look is read there. Picked anywhere else, on a news pill or from a
+      // link, it is read in the app.
+      watching = [prs.nav.$opened.sink { [weak self] o in DispatchQueue.main.async { self?.picked(o != nil) } },
+                  prs.nav.$clash.sink { [weak self] c in DispatchQueue.main.async { self?.picked(c != nil) } }]
+      NotificationCenter.default.addObserver(forName: .openApp, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.raise() }
+      }
+    }
     NotificationCenter.default.addObserver(forName: .zoomChanged, object: nil, queue: .main) { [weak self] _ in
       MainActor.assumeIsolated { self?.zoomChanged() }
     }
@@ -825,7 +943,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     if args.contains("--menutest") {
       // The dots and the shortcut: the window comes back exactly where and how big it was left, every time.
       installStatusItem(); installHotKey()
-      UserDefaults.standard.set(true, forKey: "placedOnce")
+      UserDefaults.standard.set(true, forKey: "peekPlaced")
       Task { @MainActor in
         await prs.refresh()
         let v = (window.screen ?? NSScreen.main!).visibleFrame
@@ -969,23 +1087,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     // The picture viewer is built a moment after start, so the first click on a picture finds it made.
     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { PhotoViewer.warm() }
-    Herald.onOpen = { [weak self] id in self?.showWindow(); self?.prs.open(id) }
+    Herald.onOpen = { [weak self] id in self?.prs.open(id); self?.showWindow() }
     // Esc goes back from an open pull request, unless a text box has the keys.
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
       // Command-1 to 9 narrows the list to that repository, Command-0 shows all of them again.
-      if let self, e.window === self.window, e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, Repos.many,
+      guard let self, e.window === self.window || e.window === self.app || e.window === self.drop else { return e }
+      if e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, Repos.many,
          let n = Int(e.charactersIgnoringModifiers ?? ""), n <= Repos.all.count {
         self.prs.nav.focus = n == 0 ? nil : Repos.all[n - 1]
         self.prs.opened = nil
         return nil
       }
-      guard let self, e.keyCode == 53, e.window === self.window, !(self.window.firstResponder is NSTextView) else { return e }
-      // With the list showing, Esc closes a window that the shortcut opened.
-      if self.prs.nav.clash != nil { self.prs.nav.clash = nil } else if self.prs.opened != nil { self.prs.opened = nil } else if self.summoned { self.dismissSummoned() } else { return e }
+      guard e.keyCode == 53, !(e.window?.firstResponder is NSTextView) else { return e }
+      // Esc sends the panel away. In the app it goes back from an open pull request.
+      if e.window === self.window, !CommandLine.arguments.contains("--app"), self.prs.nav.clash == nil, self.prs.opened == nil {
+        if self.summoned { self.dismissSummoned() } else { self.window.orderOut(nil) }
+      } else if self.prs.nav.settings { self.prs.nav.settings = false
+      } else if self.prs.nav.clash != nil { self.prs.nav.clash = nil } else if self.prs.opened != nil { self.prs.opened = nil } else { return e }
       return nil
     }
     NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-      Task { @MainActor in self?.summoned = false }
+      Task { @MainActor in
+        guard let self else { return }
+        self.summoned = false
+        // A quick look is gone the moment you turn to something else: a click on another app or on the desktop
+        // sends it away. It stays drawn and clear, so the shortcut brings it back at once.
+        if CommandLine.arguments.count == 1, self.window.showing { self.before = nil; self.window.veil() }
+      }
+    }
+    // The quick look and the sheet of the menu bar are looks, not windows to keep: the moment you turn to
+    // anything else, they go. Three signs of that, because no single one is told to the app every time: another
+    // app comes forward (a click, Command-Tab, the Dock), a click lands outside Perch, or the keys go to
+    // another window of Perch.
+    if CommandLine.arguments.count == 1 {
+      let mine = ProcessInfo.processInfo.processIdentifier
+      NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+        let pid = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
+        MainActor.assumeIsolated { if pid != mine { self?.looksAway() } }
+      }
+      NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.looksAway() }
+      }
+      _ = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+        MainActor.assumeIsolated { self?.looksAway() }
+      }
+      NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { [weak self] n in
+        MainActor.assumeIsolated {
+          guard let self, (n.object as? NSWindow) === self.window else { return }
+          // After this turn, when the window that took the keys is known. A picture or a menu opened from the
+          // quick look does not send it away. The app's own window does.
+          DispatchQueue.main.async { if NSApp.keyWindow is DeskWindow || !NSApp.isActive { self.looksAway() } }
+        }
+      }
     }
     NotificationCenter.default.addObserver(forName: .merged, object: nil, queue: .main) { _ in
       Task { @MainActor in Confetti.fire() }
@@ -1003,9 +1156,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
     // After a quiet update the app comes back the way it was: out of sight.
     // On the very first start only the welcome shows. The main window comes when the welcome is done.
-    if ProcessInfo.processInfo.environment["PERCH_START"] != "hidden", Settings.isSetUp { window.makeKeyAndOrderFront(nil) }
+    if ProcessInfo.processInfo.environment["PERCH_START"] != "hidden", Settings.isSetUp { if testing { window.makeKeyAndOrderFront(nil) } else { showApp() } }
     updateVisibility()
     LoginItem.refresh()
+    if !testing { DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.warmDrop() } }
     if !demo, !testing { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { Links.startUp() } }
     if !demo, !testing { prs.startPulse() }
     if !demo { Updater.start { [weak self] in self?.visible == true } }
@@ -1024,9 +1178,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
     Links.toBrowser(others)
     guard let (n, tab) = shown else { return }
-    showWindow()
-    window.orderFrontRegardless()
     prs.open(n, tab: tab)
+    showWindow()
   }
 
   // Closing the window keeps the app running. The dots in the menu bar bring the window back.
@@ -1043,7 +1196,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       if let w = settings, w.isVisible { NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil) } else { openWelcome() }
       return
     }
-    bringBack()
+    showApp()
+  }
+
+  /// Brings the app's window up, where it was left.
+  func showApp() {
+    // A test or a picture has one window only.
+    guard CommandLine.arguments.count == 1 else { bringBack(); return }
+    if app.isMiniaturized { app.deminiaturize(nil) }
+    app.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+
+  /// Something was opened or closed. The quick look, when it is the one in view, makes room to read it and
+  /// goes back to the height of its list after. With no quick look in view, the app comes up.
+  private func picked(_ open: Bool) {
+    if let d = drop, d.shown { sizeDrop(list: nil); return }
+    guard window.showing else { if open { showApp() }; return }
+    guard CommandLine.arguments.count == 1 else { return }
+    let reading = prs.nav.opened != nil || prs.nav.clash != nil
+    guard reading, let area = (window.screen ?? NSScreen.main)?.visibleFrame else { Fit.summon(window, list: true, animate: true); return }
+    var f = window.frame
+    let mid = NSPoint(x: f.midX, y: f.midY)
+    f.size = NSSize(width: min(max(z(620), f.width), area.width), height: min(max(z(700), f.height), area.height * 0.8))
+    f.origin = NSPoint(x: min(max(mid.x - f.width / 2, area.minX), area.maxX - f.width), y: min(max(mid.y - f.height / 2, area.minY), area.maxY - f.height))
+    window.setFrame(f, display: true, animate: true)
+  }
+
+  /// You turned to something else: the quick look and the sheet of the menu bar go.
+  func looksAway() {
+    drop?.orderOut(nil)
+    if window.showing { summoned = false; before = nil; window.veil() }
+  }
+
+  /// The app comes up and the panel, its job done, goes away.
+  private func raise() {
+    drop?.orderOut(nil)
+    if window.showing { summoned = false; before = nil; window.orderOut(nil) }
+    showApp()
+  }
+
+  /// A view in a window. The window's size is the window's, not the page's: without this, every scroll step
+  /// asked the whole page how big it wanted to be, and measured every line of it.
+  private func host<V: View>(_ v: V) -> NSView {
+    let h = NSHostingView(rootView: AnyView(v))
+    h.sizingOptions = []
+    return h
+  }
+
+  /// Puts the pages in their windows. A picture or a test of the app's design draws it in the first window.
+  private func fill() {
+    let desk = CommandLine.arguments.contains("--app")
+    // `--drop` draws the sheet of the menu bar in the test window, for pictures.
+    window.contentView = desk ? host(DeskRoot(runs: runs, prs: prs, nav: prs.nav))
+      : CommandLine.arguments.contains("--drop") ? host(DropRoot(prs: prs, nav: prs.nav)) : host(PeekRoot(prs: prs, nav: prs.nav))
+    window.minSize = desk ? minDesk : minWindow
+    if CommandLine.arguments.count == 1, app != nil { app.contentView = host(DeskRoot(runs: runs, prs: prs, nav: prs.nav)); app.minSize = minDesk }
   }
 
   // MARK: Zoom
@@ -1055,11 +1263,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   /// Every size in the window changed: draw it again at the new size, and keep the window at least as big
   /// as the new smallest size.
   private func zoomChanged() {
-    window.contentView = NSHostingView(rootView: RootView(runs: runs, prs: prs, nav: prs.nav))
-    // The window's size is the window's, not the page's: without this, every scroll step asked the whole page
-    // how big it wanted to be, and measured every line of it.
-    (window.contentView as? NSHostingView<RootView>)?.sizingOptions = []
-    window.minSize = minWindow
+    fill()
     var f = window.frame
     if f.width < minWindow.width || f.height < minWindow.height {
       let h = max(f.height, minWindow.height)
@@ -1073,7 +1277,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   // MARK: Work only while someone can see it
 
   func windowDidChangeOcclusionState(_ n: Notification) {
-    guard (n.object as? NSWindow) === window else { return }
+    guard (n.object as? NSWindow) === window || (n.object as? NSWindow) === app else { return }
     updateVisibility()
   }
 
@@ -1081,13 +1285,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   /// app covers it. Once the window is closed it is only the dots in the menu bar again.
   func syncPolicy() {
     guard CommandLine.arguments.count == 1 else { return }
-    let want: NSApplication.ActivationPolicy = window.showing || window.isMiniaturized ? .regular : .accessory
+    let want: NSApplication.ActivationPolicy = app.isVisible || app.isMiniaturized ? .regular : .accessory
     if NSApp.activationPolicy() != want { NSApp.setActivationPolicy(want) }
   }
 
   private func updateVisibility() {
     syncPolicy()
-    let now = window.showing && window.occlusionState.contains(.visible)
+    let now = window.showing && window.occlusionState.contains(.visible) || app.isVisible && app.occlusionState.contains(.visible)
     guard now != visible else { return }
     visible = now
     runs.setVisible(now)
@@ -1214,6 +1418,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   }
 
   @objc func openSettings() {
+    // Once set up, Settings are a page of the app. The small panel is only for the first start.
+    if Settings.isSetUp {
+      raise()
+      // The page asks which tools are on this Mac. The first ask reads the shell's environment, which must
+      // not happen while the page is being drawn.
+      _ = Assistant.current
+      prs.nav.settings = true
+      return
+    }
     settings?.close()
     // A rounded panel of its own shape: no title bar strip, only the close button, at the corner.
     let w = RoundPanel(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -1238,10 +1451,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     w.setContentSize(SetupView.size)
     w.center()
     // On top of the main window when it shows, centered on it and a little above its middle.
-    if window.showing, let v = window.screen?.visibleFrame {
+    if let on: NSWindow = app.isVisible ? app : window.showing ? window : nil, let v = on.screen?.visibleFrame {
       var f = w.frame
-      f.origin.x = min(max(window.frame.midX - f.width / 2, v.minX), v.maxX - f.width)
-      f.origin.y = min(max(window.frame.midY - f.height / 2 + min(window.frame.height * 0.08, 60), v.minY), v.maxY - f.height)
+      f.origin.x = min(max(on.frame.midX - f.width / 2, v.minX), v.maxX - f.width)
+      f.origin.y = min(max(on.frame.midY - f.height / 2 + min(on.frame.height * 0.08, 60), v.minY), v.maxY - f.height)
       w.setFrame(f, display: false)
     }
     settings = w
@@ -1281,6 +1494,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         prs.open(n, tab: tab)
       }
       // `--clash` takes the picture of the conflicts page of the first pull request that has conflicts.
+      // `--settings <part>` takes the picture of that part of Settings.
+      if args.contains("--settings") { _ = Assistant.current; prs.nav.settings = true }
       if args.contains("--clash"), let p = prs.prs.first(where: \.conflicting) { prs.openClash(p) }
       try? await Task.sleep(nanoseconds: demo ? 1_500_000_000 : 14_000_000_000)
       // `--grab` takes the picture from the screen instead, so the glass is in it. The window has to be in view

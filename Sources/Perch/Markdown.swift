@@ -260,7 +260,7 @@ struct MarkdownView: View {
         Text(s).font(.system(size: Zoom.s * 11.5, design: .monospaced)).fixedSize().padding(z(10)).textSelection(.enabled)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(RoundedRectangle(cornerRadius: z(9), style: .continuous).fill(Color.black.opacity(0.22)))
+      .background(RoundedRectangle(cornerRadius: z(9), style: .continuous).fill(Tone.well))
     case .image(let url):
       RemoteImage(url: url)
     case .rule:
@@ -276,7 +276,7 @@ struct MarkdownView: View {
       .textSelection(.enabled)
       .padding(z(10))
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(RoundedRectangle(cornerRadius: z(9), style: .continuous).fill(Color.black.opacity(0.16)))
+      .background(RoundedRectangle(cornerRadius: z(9), style: .continuous).fill(Tone.well))
     default: EmptyView()
     }
   }

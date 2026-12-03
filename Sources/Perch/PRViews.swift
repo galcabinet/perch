@@ -14,13 +14,15 @@ struct PRRow: View, Equatable {
   let fresh: Bool
   let chats: [Chat]
   var narrow = false
+  var history = true  // every review dot, or only the last
+  var quick = false  // the quick look: the name and what it waits for, nothing more
   let minute: Int  // changes once a minute, so "5m ago" stays true
   let store: PRStore
   @StateObject private var pressBox = Box(false)
 
   static func == (a: PRRow, b: PRRow) -> Bool {
     a.pr == b.pr && a.first == b.first && a.last == b.last && a.thumb === b.thumb && a.merging == b.merging && a.merged == b.merged
-      && a.sent == b.sent && a.fresh == b.fresh && a.chats == b.chats && a.narrow == b.narrow && a.minute == b.minute
+      && a.sent == b.sent && a.fresh == b.fresh && a.chats == b.chats && a.narrow == b.narrow && a.quick == b.quick && a.history == b.history && a.minute == b.minute
   }
   @StateObject private var hoverBox = Box(false)
   private var hover: Bool { hoverBox.v }
@@ -74,11 +76,11 @@ struct PRRow: View, Equatable {
             Face(login: pr.author, url: pr.avatar, size: 14)
             Text(pr.author).font(.system(size: Zoom.s * 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
             let rest = ([pr.isDraft ? "Draft" : "", pr.short, pr.ciFailed ? "Checks failed" : ""]).filter { !$0.isEmpty }.joined(separator: " · ")
-            if !rest.isEmpty { Text("· " + rest).font(.system(size: Zoom.s * 11)).foregroundStyle(.tertiary).lineLimit(1) }
+            if !rest.isEmpty, !quick { Text("· " + rest).font(.system(size: Zoom.s * 11)).foregroundStyle(.tertiary).lineLimit(1) }
           }
         }
         else if !line.isEmpty { Text(line).font(.system(size: Zoom.s * 11)).foregroundStyle(.secondary).lineLimit(1) }
-        else if !pr.short.isEmpty { Text(pr.short).font(.system(size: Zoom.s * 11)).foregroundStyle(.tertiary).lineLimit(1) }
+        else if !pr.short.isEmpty, !quick { Text(pr.short).font(.system(size: Zoom.s * 11)).foregroundStyle(.tertiary).lineLimit(1) }
       }
       Spacer(minLength: z(6))
 
@@ -88,7 +90,7 @@ struct PRRow: View, Equatable {
           .help("Lines added and removed")
       }
       // The reviews are the story of the pull request, so they are the biggest thing on the row.
-      RoundsStrip(pr: pr, store: store, few: narrow)
+      RoundsStrip(pr: pr, store: store, few: narrow, latest: !history)
 
       if let img = thumb, !narrow {
         let first = pr.videos.isEmpty ? (pr.media.firstIndex(of: pr.imageURL ?? "") ?? 0) : 0
@@ -170,7 +172,7 @@ struct PRRow: View, Equatable {
         if let icon { Image(systemName: icon).font(.system(size: Zoom.s * 10, weight: .bold)) } else { ProgressView().controlSize(.mini) }
         Text(title).font(.system(size: Zoom.s * 11.5, weight: .semibold))
       }
-      .padding(.horizontal, z(12)).frame(height: z(28)).foregroundStyle(.white)
+      .padding(.horizontal, z(12)).frame(height: z(28)).foregroundStyle(color == nil ? Color.primary : Color.white)
       .glass(Capsule(), tint: color, plain: (color ?? Color.primary).opacity(0.2))
       .contentShape(Capsule())
     }
@@ -203,12 +205,13 @@ struct RoundsStrip: View {
   let store: PRStore
   var all = false  // the page of the pull request shows every review, and bigger
   var few = false  // a narrow window: only the latest reviews
+  var latest = false  // only where it stands now: the last review, or the wait for the next one
 
   var body: some View {
-    let shown = all ? pr.rounds.suffix(16) : pr.rounds.suffix((pr.pendingSince == nil ? 4 : 3) - (few ? 2 : 0))
+    let shown = all ? pr.rounds.suffix(16) : (latest ? pr.rounds.suffix(pr.pendingSince == nil ? 1 : 0) : pr.rounds.suffix((pr.pendingSince == nil ? 4 : 3) - (few ? 2 : 0)))
     let k: CGFloat = all ? 1.35 : 1
     HStack(alignment: .center, spacing: z(all ? 8 : 4)) {
-      if pr.rounds.count > shown.count {
+      if pr.rounds.count > shown.count, !latest {
         Text("+\(pr.rounds.count - shown.count)").font(.system(size: Zoom.s * 10, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
           .padding(.trailing, z(2))
       }
@@ -353,6 +356,9 @@ struct PRList: View {
   @ObservedObject var store: PRStore
   @ObservedObject var nav: Nav
   var review = false  // the pull requests that wait for you, in the same cards
+  var fits = false    // in the panel: the panel takes the list's height
+  var mini = false    // under the menu bar: one dot a row, the last one
+  var measured: ((CGFloat) -> Void)? = nil  // the sheet under the menu bar takes the height itself
   private var shown: [PR] {
     let all = review ? store.asks : store.prs
     guard Repos.many, let f = nav.focus else { return all }
@@ -381,7 +387,8 @@ struct PRList: View {
   }
 
   var body: some View {
-    GeometryReader { geo in list(narrow: geo.size.width < z(600), room: geo.size.height) }
+    // The panel always shows the short form of a row, whatever its width and the zoom.
+    GeometryReader { geo in list(narrow: fits || geo.size.width < z(600), room: geo.size.height) }
   }
 
   /// Narrow: each row drops its picture and keeps fewer reviews, so the title keeps room to read.
@@ -397,10 +404,10 @@ struct PRList: View {
           if isOpen(s) {
         ForEach(s.groups, id: \.[0].cardID) { g in
           let shared = store.sharedChats(g)
-          Card(tint: g[0].tint) {
+          Card(tint: g[0].tint, flat: fits) {
             HStack(spacing: z(8)) {
-              ColorTile(pr: g[0], store: store)
-              Text(g[0].groupName).font(.system(size: Zoom.s * 16, weight: .bold, design: .rounded)).lineLimit(1)
+              if !fits { ColorTile(pr: g[0], store: store) }
+              Text(g[0].groupName).font(.system(size: Zoom.s * (fits ? 12 : 16), weight: fits ? .semibold : .bold, design: fits ? .default : .rounded)).foregroundStyle(fits ? Color.secondary : Color.primary).lineLimit(1)
               if g[0].kind == .stack, let num = g[0].stackNumber {
                 Button { openLink("https://github.com/\(g[0].repo)/stack/\(num)") } label: {
                   Text("#\(String(num))").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
@@ -436,7 +443,7 @@ struct PRList: View {
                 .menuStyle(.borderlessButton).fixedSize()
                 .help("The stack merges in one click when all \(g.count) are approved")
               }
-              HStack(spacing: z(4)) {
+              if !fits { HStack(spacing: z(4)) {
                 Image(systemName: g[0].kind == .stack ? "arrow.down" : (g[0].kind == .group ? "circle.grid.2x2.fill" : "circle.dotted"))
                   .font(.system(size: Zoom.s * 9, weight: .bold))
                 Text(g[0].kind == .stack ? (narrow ? "Stack of \(g.count)" : "Stack of \(g.count), in order") : (g[0].kind == .group ? (narrow ? "Group of \(g.count)" : "Group of \(g.count), no order") : "\(g.count) not linked"))
@@ -445,13 +452,13 @@ struct PRList: View {
               .foregroundStyle(Color.primary.opacity(0.8))
               .padding(.horizontal, z(8)).padding(.vertical, z(3))
               .background(Capsule().fill(g[0].tint.opacity(0.22)))
-              .fixedSize()
+              .fixedSize() }
             }
             .padding(.horizontal, z(10)).padding(.top, z(8)).padding(.bottom, z(4))
             ForEach(Array(g.enumerated()), id: \.element.id) { i, p in
               PRRow(pr: p, first: i == 0, last: i == g.count - 1, thumb: store.thumbs[p.id], merging: store.merging[p.id], merged: store.merged.contains(p.id),
                     sent: store.sent.contains(p.id), fresh: store.fresh.contains(p.id), chats: (store.chats[p.id] ?? []).filter { c in !shared.contains { $0.id == c.id } },
-                    narrow: narrow, minute: Int(Date().timeIntervalSince1970 / 60), store: store).equatable()
+                    narrow: narrow, history: !mini && (review ? Settings.historyReview : Settings.historyMine), quick: fits, minute: Int(Date().timeIntervalSince1970 / 60), store: store).equatable()
                 .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 0.97, anchor: .top))))
             }
           }
@@ -470,15 +477,15 @@ struct PRList: View {
           }
         }
         // Not before the list was read once: a lone "Closed" card on an empty window says nothing.
-        if !review, store.updated != nil || !store.prs.isEmpty { ClosedCard(store: store) }
+        if !review, !fits, store.updated != nil || !store.prs.isEmpty { ClosedCard(store: store) }
       }
       .padding(.horizontal, z(10)).padding(.bottom, z(4))
       .background(QuietScroller())
       // How tall the list is, against the room it has: at start the window takes the list's height.
       .background(GeometryReader { c in
-        Color.clear.onAppear { Fit.seen(room: room, list: c.size.height, real: !shown.isEmpty) }
-          .onChange(of: c.size.height) { h in Fit.seen(room: room, list: h, real: !shown.isEmpty) }
-          .onChange(of: room) { r in Fit.seen(room: r, list: c.size.height, real: !shown.isEmpty) }
+        Color.clear.onAppear { measured?(c.size.height); Fit.seen(room: room, list: c.size.height, real: fits && measured == nil && !shown.isEmpty) }
+          .onChange(of: c.size.height) { h in measured?(h); Fit.seen(room: room, list: h, real: fits && measured == nil && !shown.isEmpty) }
+          .onChange(of: room) { r in Fit.seen(room: r, list: c.size.height, real: fits && measured == nil && !shown.isEmpty) }
       })
     }
   }
@@ -529,12 +536,16 @@ struct PRFooter: View {
   @ObservedObject var store: PRStore
   var review = false
   var focus: String? = nil
-  var body: some View {
+  var quiet = false  // the quick look: nothing at all unless there is something to say
+  @ViewBuilder var body: some View {
+    if !quiet || store.toast != nil || store.error != nil || store.blocked != nil { bar }
+  }
+  private var bar: some View {
     HStack {
       Text(store.toast ?? store.error ?? store.blocked?.text ?? (store.updated.map { "Updated \($0.formatted(date: .omitted, time: .shortened))" } ?? ""))
         .lineLimit(1)
       Spacer()
-      Text(review ? "\(store.asks.filter { $0.ask?.yours == true && (focus == nil || $0.repo == focus) }.count) for you" : "\(store.prs.filter { focus == nil || $0.repo == focus }.count) open")
+      if !quiet { Text(review ? "\(store.asks.filter { $0.ask?.yours == true && (focus == nil || $0.repo == focus) }.count) for you" : "\(store.prs.filter { focus == nil || $0.repo == focus }.count) open") }
     }
     .font(.system(size: Zoom.s * 10.5)).foregroundStyle(.tertiary)
     .padding(.horizontal, z(16)).padding(.vertical, z(7))
@@ -552,17 +563,22 @@ enum Fit {
   private static var chrome: CGFloat?
   private static var listHeight: CGFloat = 0
 
+  /// The most the quick look takes of a screen: well short of its height, so it always reads as a small panel.
+  static func tallest(_ area: NSRect) -> CGFloat { max(min(area.height * 0.62, z(640)), z(320)) }
+
   /// The shortcut brings the window to the middle of the screen the pointer is on, as tall as its list.
   static func summon(_ w: NSWindow, list fits: Bool, animate: Bool = false) {
     let mouse = NSEvent.mouseLocation
     guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? w.screen ?? NSScreen.main else { return }
     let area = screen.visibleFrame
     var f = w.frame
-    if fits, let chrome, listHeight > 0 {
-      f.size.height = min(max(chrome + listHeight + z(6), w.minSize.height), area.height * 0.9)
+    if fits {
+      // As tall as its list, and never a tall sheet: past this the list scrolls.
+      if let chrome, listHeight > 0 { f.size.height = max(chrome + listHeight + z(6), w.minSize.height) }
+      f.size.height = min(f.height, tallest(area))
     }
-    // One width that shows every row in full, whatever it was dragged to before.
-    f.size.width = max(z(680), w.minSize.width)
+    // One small width. The rows show their short form in it: the name, what it waits for, and its one button.
+    f.size.width = max(z(540), w.minSize.width)
     f.size.height = min(f.height, area.height)
     f.size.width = min(f.width, area.width)
     f.origin.x = (area.midX - f.width / 2).rounded()
@@ -585,7 +601,7 @@ enum Fit {
       var f = w.frame
       let top = f.maxY
       let want = f.height - room + list + z(6)
-      f.size.height = min(max(want, w.minSize.height), screen.visibleFrame.height)
+      f.size.height = min(max(want, w.minSize.height), tallest(screen.visibleFrame))
       f.origin.y = max(top - f.size.height, screen.visibleFrame.minY)
       if abs(f.height - w.frame.height) > 2 { w.setFrame(f, display: true, animate: (w as? MainWindow)?.showing ?? w.isVisible) }
     }

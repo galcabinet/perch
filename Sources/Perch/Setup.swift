@@ -38,6 +38,10 @@ enum LoginItem {
 struct SetupView: View {
   let first: Bool
   var done: () -> Void
+  /// A page inside the app's window, in place of the small panel of the first start.
+  var page = false
+  var cancel: () -> Void = {}
+  @StateObject private var tab = Box(Tab(rawValue: argValue("--settings") ?? "") ?? .general)
   @StateObject private var repos = Box(Repos.all)
   @StateObject private var found = Box<[(name: String, open: Int)]>([])
   @StateObject private var author = Box(Settings.author)
@@ -50,6 +54,9 @@ struct SetupView: View {
   @StateObject private var relay = Box(Settings.relayReviews)
   @StateObject private var sounds = Box(Feel.sounds)
   @StateObject private var taps = Box(Feel.taps)
+  @StateObject private var look = Box(Look.choice)
+  @StateObject private var historyMine = Box(Settings.historyMine)
+  @StateObject private var historyReview = Box(Settings.historyReview)
   @StateObject private var touring = Box("")  // the sound playing now, while Settings plays them all
   @StateObject private var newest = Box<String?>(nil)  // the latest released version, once asked
   @StateObject private var updating = Box("")
@@ -59,167 +66,328 @@ struct SetupView: View {
 
   private var ready: Bool { !repos.v.isEmpty && !author.v.trimmingCharacters(in: .whitespaces).isEmpty }
 
-  var body: some View {
+  @ViewBuilder var body: some View { if page { pageBody } else { panel } }
+
+  /// The parts of Settings as a page in the app shows them, one at a time.
+  enum Tab: String, CaseIterable, Identifiable {
+    case general, repos, runs, slack, ai, t3, sounds
+    var id: String { rawValue }
+    var name: String {
+      switch self {
+      case .general: return "General"
+      case .repos: return "Repositories"
+      case .runs: return "Local runs"
+      case .slack: return "Slack"
+      case .ai: return "AI"
+      case .t3: return "T3 Code"
+      case .sounds: return "Sounds and taps"
+      }
+    }
+    var icon: String {
+      switch self {
+      case .general: return "gearshape"
+      case .repos: return "shippingbox"
+      case .runs: return "play"
+      case .slack: return "paperplane"
+      case .ai: return "sparkle"
+      case .t3: return "bubble.left"
+      case .sounds: return "speaker.wave.2"
+      }
+    }
+  }
+
+  /// A type size: the panel's own, or a bigger one that follows the window's size on the page.
+  private func f(_ size: CGFloat) -> CGFloat { page ? Zoom.s * (size + 2) : size }
+
+  /// One group of settings: a section of the form in the panel, a titled card on the page.
+  @ViewBuilder private func group<C: View>(_ title: String = "", _ icon: String = "", _ tint: Color = .clear, note words: String = "",
+                                           @ViewBuilder _ content: () -> C) -> some View {
+    if page {
+      VStack(alignment: .leading, spacing: z(8)) {
+        if !title.isEmpty, title != tab.v.name {
+          Text(title).font(.system(size: f(12), weight: .semibold)).foregroundStyle(.secondary).padding(.leading, z(4))
+        }
+        _VariadicView.Tree(CardRows()) { content() }
+          .background(RoundedRectangle(cornerRadius: z(12), style: .continuous).fill(Tone.card))
+          .overlay(RoundedRectangle(cornerRadius: z(12), style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 1))
+        if !words.isEmpty { note(words).padding(.horizontal, z(4)) }
+      }
+    } else {
+      Section { content() } header: { if !title.isEmpty { head(title, icon, tint) } } footer: { if !words.isEmpty { note(words) } }
+    }
+  }
+
+  @ViewBuilder private var s0: some View {
+    if first {
+      Section {
+        HStack(spacing: 14) {
+          Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
+          VStack(alignment: .leading, spacing: 3) {
+            Text("Welcome to Perch").font(.system(size: 22, weight: .bold, design: .rounded))
+            Text("Your pull requests and local runs, in one quiet window.").foregroundStyle(.secondary)
+          }
+        }
+        .padding(.vertical, 6)
+      }
+    }
+  }
+
+  @ViewBuilder private var s1: some View {
+    if !first {
+      group("Updates", "arrow.down.circle.fill", Color(red: 0.37, green: 0.75, blue: 0.47),
+            note: "Perch updates itself. It looks for a new version every few hours and installs it while its window is out of sight.") {
+        HStack(spacing: 10) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text("Perch \(Updater.current)").font(.system(size: f(13), weight: .semibold))
+            Text(updateWords).font(.system(size: f(11.5))).foregroundStyle(.secondary)
+          }
+          Spacer()
+          if !updating.v.isEmpty { ProgressView().controlSize(.small) }
+          Button(hasUpdate ? "Update now" : "Check now", action: checkUpdate).disabled(!updating.v.isEmpty)
+        }
+      }
+    }
+  }
+
+  @ViewBuilder private var s2: some View {
+    group("Repositories", "shippingbox.fill", Color(red: 0.48, green: 0.52, blue: 0.98),
+          note: "Tick every repository you work in. Each one gets its own part of the list.") {
+      RepoPicker(picked: $repos.v, found: found.v) {}
+    }
+  }
+
+  @ViewBuilder private var s3: some View {
+    group("Pull requests", "arrow.triangle.pull", Color(red: 0.30, green: 0.60, blue: 1.00),
+          note: gh.v.isEmpty ? "The reviewer is whose approval counts." : gh.v) {
+      field("Your GitHub name", "login", $author.v)
+      field("Reviewer", "optional", $reviewer.v)
+    }
+  }
+
+  @ViewBuilder private var s4: some View {
+    group("Local runs", "play.fill", Color(red: 0.22, green: 0.76, blue: 0.82),
+          note: "Write {branch} in a command to pick a branch when you run it. A command can name its steps by printing lines that start with STAGE.") {
+      ForEach($projects.v) { $p in
+        VStack(alignment: .leading, spacing: 8) {
+          HStack(spacing: 10) {
+            Image(systemName: "folder.fill").foregroundStyle(.secondary)
+            TextField("", text: $p.name, prompt: Text("name")).labelsHidden().textFieldStyle(.plain)
+              .font(.system(size: f(13), weight: .semibold))
+            Button { projects.v.removeAll { $0.id == p.id } } label: { Image(systemName: "minus.circle.fill") }
+              .buttonStyle(.plain).foregroundStyle(.tertiary).help("Remove \(p.folder)")
+          }
+          .help(p.folder)
+          ForEach($p.runs) { $o in
+            HStack(spacing: 8) {
+              Image(systemName: "play.fill").font(.system(size: 8)).foregroundStyle(.tertiary).frame(width: 16)
+              TextField("", text: $o.name, prompt: Text("name")).labelsHidden().textFieldStyle(.plain)
+                .font(.system(size: f(12), weight: .medium)).frame(width: page ? z(150) : 116)
+              TextField("", text: $o.command, prompt: Text("command that starts it")).labelsHidden().textFieldStyle(.plain)
+                .font(.system(size: f(11.5), design: .monospaced)).foregroundStyle(.secondary)
+              Button { p.runs.removeAll { $0.id == o.id } } label: { Image(systemName: "minus.circle") }
+                .buttonStyle(.plain).foregroundStyle(.tertiary).help("Remove this way to run")
+            }
+          }
+          Button { p.runs.append(RunOption(name: "", command: "")) } label: { Label("Add a way to run", systemImage: "plus").font(.system(size: f(11.5))) }
+            .buttonStyle(.plain).foregroundStyle(.secondary).padding(.leading, 24)
+        }
+        .padding(.vertical, 2)
+      }
+      Button(action: addFolder) { Label("Add a folder", systemImage: "plus") }
+        .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+    }
+  }
+
+  @ViewBuilder private var s5: some View {
+    group("Slack", "paperplane.fill", Color(red: 0.98, green: 0.47, blue: 0.68),
+          note: "Perch posts a pull request to your review channel as you: right-click it and choose Send to Slack.\n" + Slack.steps + "\nThe token can only send messages as you. It stays on this Mac, in a file only you can read.") {
+      HStack {
+        if page {
+          Text("User token")
+          Spacer(minLength: z(12))
+          SecureField("", text: $token.v, prompt: Text(oldToken.v ? "Saved. Paste a new one to replace it" : "xoxp-"))
+            .labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing).frame(maxWidth: z(300))
+        } else {
+          SecureField("User token", text: $token.v, prompt: Text(oldToken.v ? "Saved. Paste a new one to replace it" : "xoxp-"))
+        }
+        Button("Get a token") { openLink(Slack.tokenPage) }
+      }
+      field("Channel link", "right-click a channel, Copy link", $channel.v)
+    }
+  }
+
+  @ViewBuilder private var s6: some View {
+    group("AI", "sparkle", Color(red: 0.85, green: 0.47, blue: 0.34),
+          note: "Perch runs the tool of the subscription you already have, signed in as you. It reads each review to tell amber from red, and gives stacks and pull requests short names. It asks only when something changes and keeps the answers. With none, Perch uses GitHub's own review state.") {
+      AssistantPicker(choice: $assistant.v)
+    }
+  }
+
+  @ViewBuilder private var s7: some View {
+    group("T3 Code", "bubble.left.fill", Color(red: 0.48, green: 0.52, blue: 0.98),
+          note: T3.installed
+            ? "Perch finds T3 Code by itself and reads which chat made which pull request. With the switch on, a review that still needs a change goes straight to that chat as its next turn, so the agent fixes it or says why it should stay, with no copy and paste. You can also send any review by hand from the pull request. Off, Perch only shows the chat button."
+            : "Nothing to set up. Perch finds T3 Code by itself, reads which chat made which pull request, and changes nothing there.") {
+      HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(T3.installed ? "Connected" : "Not on this Mac").font(.system(size: f(13), weight: .semibold))
+          Text(T3.installed ? "Pull requests show a button that opens their chat" : "Write pull requests with agents, then open their chat from Perch")
+            .font(.system(size: f(11.5))).foregroundStyle(.secondary)
+        }
+        Spacer()
+        if T3.installed { Image(systemName: "checkmark.circle.fill").foregroundStyle(Status.approved.color) }
+        else { Button("Get T3 Code") { openLink("https://t3.codes") } }
+      }
+      if T3.installed {
+        Toggle("Send a review back to the chat that opened the pull request", isOn: $relay.v)
+      }
+    }
+  }
+
+  @ViewBuilder private var s8: some View {
+    if !first {
+      group("Window", "macwindow", Color(red: 0.55, green: 0.55, blue: 0.62),
+            note: "Command-plus and Command-minus change it from the window too. Command-zero goes back to 100%.") {
+        ZoomRow()
+      }
+    }
+  }
+
+  /// How the app looks. Both apply as you click, with no Save needed.
+  @ViewBuilder private var sLook: some View {
+    group("Appearance", note: "System follows your Mac, and changes with it.") {
+      HStack {
+        Text("Theme")
+        Spacer(minLength: z(12))
+        Picker("", selection: Binding(get: { look.v }, set: { look.v = $0; Look.choice = $0; Feel.play(.step) })) {
+          Text("System").tag("")
+          Text("Light").tag("light")
+          Text("Dark").tag("dark")
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
+      }
+    }
+    group("Review history", note: "Each dot on a row is one review. With the switch off, a row shows only where it stands now: the last review, or the wait for the next one. The page of a pull request always shows them all.") {
+      Toggle("Every review on my pull requests", isOn: Binding(get: { historyMine.v }, set: { historyMine.v = $0; Settings.historyMine = $0; changed() }))
+      Toggle("Every review on pull requests I review", isOn: Binding(get: { historyReview.v }, set: { historyReview.v = $0; Settings.historyReview = $0; changed() }))
+    }
+  }
+
+  /// A setting that shows in the lists changed: draw them again now.
+  private func changed() { (NSApp.delegate as? AppDelegate)?.prs.objectWillChange.send() }
+
+  @ViewBuilder private var s9: some View {
+    group("Sounds and taps", "speaker.wave.2.fill", Color(red: 0.95, green: 0.45, blue: 0.62),
+          note: "A merge, an approval, a review that asks for changes, a server that comes up, a link you copy: each has its own small sound. Taps are felt on a trackpad that can give them.") {
+      Toggle("Sounds", isOn: Binding(get: { sounds.v }, set: { sounds.v = $0; Feel.sounds = $0; if $0 { Feel.play(.approved) } }))
+      Toggle("Trackpad taps", isOn: Binding(get: { taps.v }, set: { taps.v = $0; Feel.taps = $0; if $0 { Feel.play(.tap) } }))
+      if sounds.v {
+        HStack {
+          Text(touring.v.isEmpty ? "Hear what each moment sounds like" : touring.v).foregroundStyle(touring.v.isEmpty ? Color.primary : Color.accentColor)
+          Spacer()
+          Button("Play them") { tour() }.disabled(!touring.v.isEmpty)
+        }
+      }
+    }
+  }
+
+  @ViewBuilder private var s10: some View {
+    group(page ? "Shortcut and links" : "",
+          note: Links.active || !links.v
+            ? "Links to pull requests of \(Repos.all.count == 1 ? Repos.all[0] : "your repositories"), from Slack or anywhere on this Mac, open here. Every other link opens in \(Links.browser.map { $0.deletingPathExtension().lastPathComponent } ?? "your browser") as before."
+            : "macOS asks you once to let Perch receive links. It passes every link that is not a pull request on to your browser.") {
+      HStack {
+        Text(page ? "Quick look from any app" : "Open Perch from any app")
+        Spacer()
+        KeyCaps(keys: ["⌥", "Space"])
+      }
+      Toggle("Open GitHub links in Perch", isOn: $links.v)
+    }
+  }
+
+  @ViewBuilder private var s11: some View {
+    group(page ? "This Mac" : "",
+          note: "Everything stays on this Mac. Settings: the app's preferences. Review notes, pictures and run logs: ~/Library/Application Support/Perch.") {
+      Toggle("Open at login", isOn: $login.v)
+    }
+  }
+
+  /// Settings as a page of the app: the parts on the left, one of them at a size that reads well beside them.
+  private var pageBody: some View {
+    HStack(spacing: 0) {
+      VStack(alignment: .leading, spacing: z(2)) {
+        Color.clear.frame(height: titleBarHeight).background(WindowDragArea())
+        Text("Settings").font(.system(size: Zoom.s * 22, weight: .bold)).padding(.horizontal, z(10)).padding(.bottom, z(12))
+        ForEach(Tab.allCases) { t in
+          let on = tab.v == t
+          Button { if !on { Feel.play(.step) }; tab.v = t } label: {
+            HStack(spacing: z(10)) {
+              Image(systemName: t.icon).font(.system(size: Zoom.s * 14, weight: .medium)).frame(width: z(22))
+                .foregroundStyle(on ? Color.primary : Color.secondary)
+              Text(t.name).font(.system(size: Zoom.s * 14, weight: on ? .semibold : .regular))
+              Spacer(minLength: 0)
+            }
+            .padding(.horizontal, z(10)).frame(height: z(36))
+            .background(RoundedRectangle(cornerRadius: z(9), style: .continuous).fill(Color.primary.opacity(on ? 0.09 : 0)))
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+        }
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, z(12)).frame(width: z(250))
+      Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 1)
+      VStack(spacing: 0) {
+        HStack(spacing: z(10)) {
+          Spacer()
+          Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+          Button("Save", action: save).keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).disabled(!ready)
+        }
+        .controlSize(.large)
+        .padding(.horizontal, z(20)).frame(height: max(titleBarHeight, z(56))).background(WindowDragArea())
+        ScrollView {
+          VStack(alignment: .leading, spacing: z(24)) {
+            Text(tab.v.name).font(.system(size: Zoom.s * 28, weight: .bold))
+            switch tab.v {
+            case .general: sLook; s8; s10; s11; s1
+            case .repos: s2; s3
+            case .runs: s4
+            case .slack: s5
+            case .ai: s6
+            case .t3: s7
+            case .sounds: s9
+            }
+          }
+          .frame(maxWidth: z(700), alignment: .leading)
+          .padding(.horizontal, z(36)).padding(.top, z(8)).padding(.bottom, z(40))
+          .frame(maxWidth: .infinity)
+        }
+      }
+    }
+    .font(.system(size: Zoom.s * 14))
+    .toggleStyle(RowSwitch())
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(deskColor)
+    .onAppear(perform: detect)
+    .task { found.v = await Repos.suggest() }
+    .task { newest.v = await Updater.latestVersion() ?? "" }
+  }
+
+  private var panel: some View {
     VStack(spacing: 0) {
       Form {
-        if first {
-          Section {
-            HStack(spacing: 14) {
-              Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
-              VStack(alignment: .leading, spacing: 3) {
-                Text("Welcome to Perch").font(.system(size: 22, weight: .bold, design: .rounded))
-                Text("Your pull requests and local runs, in one quiet window.").foregroundStyle(.secondary)
-              }
-            }
-            .padding(.vertical, 6)
-          }
-        }
-        if !first {
-          Section {
-            HStack(spacing: 10) {
-              VStack(alignment: .leading, spacing: 2) {
-                Text("Perch \(Updater.current)").font(.system(size: 13, weight: .semibold))
-                Text(updateWords).font(.system(size: 11.5)).foregroundStyle(.secondary)
-              }
-              Spacer()
-              if !updating.v.isEmpty { ProgressView().controlSize(.small) }
-              Button(hasUpdate ? "Update now" : "Check now", action: checkUpdate).disabled(!updating.v.isEmpty)
-            }
-          } header: {
-            head("Updates", "arrow.down.circle.fill", Color(red: 0.37, green: 0.75, blue: 0.47))
-          } footer: {
-            note("Perch updates itself. It looks for a new version every few hours and installs it while its window is out of sight.")
-          }
-        }
-        Section {
-          RepoPicker(picked: $repos.v, found: found.v) {}
-        } header: {
-          head("Repositories", "shippingbox.fill", Color(red: 0.48, green: 0.52, blue: 0.98))
-        } footer: {
-          note("Tick every repository you work in. Each one gets its own part of the list.")
-        }
-        Section {
-          field("Your GitHub name", "login", $author.v)
-          field("Reviewer", "optional", $reviewer.v)
-        } header: {
-          head("Pull requests", "arrow.triangle.pull", Color(red: 0.30, green: 0.60, blue: 1.00))
-        } footer: {
-          note(gh.v.isEmpty ? "The reviewer is whose approval counts." : gh.v)
-        }
-        Section {
-          ForEach($projects.v) { $p in
-            VStack(alignment: .leading, spacing: 8) {
-              HStack(spacing: 10) {
-                Image(systemName: "folder.fill").foregroundStyle(.secondary)
-                TextField("", text: $p.name, prompt: Text("name")).labelsHidden().textFieldStyle(.plain)
-                  .font(.system(size: 13, weight: .semibold))
-                Button { projects.v.removeAll { $0.id == p.id } } label: { Image(systemName: "minus.circle.fill") }
-                  .buttonStyle(.plain).foregroundStyle(.tertiary).help("Remove \(p.folder)")
-              }
-              .help(p.folder)
-              ForEach($p.runs) { $o in
-                HStack(spacing: 8) {
-                  Image(systemName: "play.fill").font(.system(size: 8)).foregroundStyle(.tertiary).frame(width: 16)
-                  TextField("", text: $o.name, prompt: Text("name")).labelsHidden().textFieldStyle(.plain)
-                    .font(.system(size: 12, weight: .medium)).frame(width: 116)
-                  TextField("", text: $o.command, prompt: Text("command that starts it")).labelsHidden().textFieldStyle(.plain)
-                    .font(.system(size: 11.5, design: .monospaced)).foregroundStyle(.secondary)
-                  Button { p.runs.removeAll { $0.id == o.id } } label: { Image(systemName: "minus.circle") }
-                    .buttonStyle(.plain).foregroundStyle(.tertiary).help("Remove this way to run")
-                }
-              }
-              Button { p.runs.append(RunOption(name: "", command: "")) } label: { Label("Add a way to run", systemImage: "plus").font(.system(size: 11.5)) }
-                .buttonStyle(.plain).foregroundStyle(.secondary).padding(.leading, 24)
-            }
-            .padding(.vertical, 2)
-          }
-          Button(action: addFolder) { Label("Add a folder", systemImage: "plus") }
-            .buttonStyle(.plain).foregroundStyle(Color.accentColor)
-        } header: {
-          head("Local runs", "play.fill", Color(red: 0.22, green: 0.76, blue: 0.82))
-        } footer: {
-          note("Write {branch} in a command to pick a branch when you run it. A command can name its steps by printing lines that start with STAGE.")
-        }
-        Section {
-          HStack {
-            SecureField("User token", text: $token.v, prompt: Text(oldToken.v ? "Saved. Paste a new one to replace it" : "xoxp-"))
-            Button("Get a token") { openLink(Slack.tokenPage) }
-          }
-          field("Channel link", "right-click a channel, Copy link", $channel.v)
-        } header: {
-          head("Slack", "paperplane.fill", Color(red: 0.98, green: 0.47, blue: 0.68))
-        } footer: {
-          note("Perch posts a pull request to your review channel as you: right-click it and choose Send to Slack.\n" + Slack.steps + "\nThe token can only send messages as you. It stays on this Mac, in a file only you can read.")
-        }
-        Section {
-          AssistantPicker(choice: $assistant.v)
-        } header: {
-          head("AI", "sparkle", Color(red: 0.85, green: 0.47, blue: 0.34))
-        } footer: {
-          note("Perch runs the tool of the subscription you already have, signed in as you. It reads each review to tell amber from red, and gives stacks and pull requests short names. It asks only when something changes and keeps the answers. With none, Perch uses GitHub's own review state.")
-        }
-        Section {
-          HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-              Text(T3.installed ? "Connected" : "Not on this Mac").font(.system(size: 13, weight: .semibold))
-              Text(T3.installed ? "Pull requests show a button that opens their chat" : "Write pull requests with agents, then open their chat from Perch")
-                .font(.system(size: 11.5)).foregroundStyle(.secondary)
-            }
-            Spacer()
-            if T3.installed { Image(systemName: "checkmark.circle.fill").foregroundStyle(Status.approved.color) }
-            else { Button("Get T3 Code") { openLink("https://t3.codes") } }
-          }
-          if T3.installed {
-            Toggle("Send a review back to the chat that opened the pull request", isOn: $relay.v)
-          }
-        } header: {
-          head("T3 Code", "bubble.left.fill", Color(red: 0.48, green: 0.52, blue: 0.98))
-        } footer: {
-          note(T3.installed
-            ? "Perch finds T3 Code by itself and reads which chat made which pull request. With the switch on, a review that still needs a change goes straight to that chat as its next turn, so the agent fixes it or says why it should stay, with no copy and paste. You can also send any review by hand from the pull request. Off, Perch only shows the chat button."
-            : "Nothing to set up. Perch finds T3 Code by itself, reads which chat made which pull request, and changes nothing there.")
-        }
-        if !first {
-          Section {
-            ZoomRow()
-          } header: {
-            head("Window", "macwindow", Color(red: 0.55, green: 0.55, blue: 0.62))
-          } footer: {
-            note("Command-plus and Command-minus change it from the window too. Command-zero goes back to 100%.")
-          }
-        }
-        Section {
-          Toggle("Sounds", isOn: Binding(get: { sounds.v }, set: { sounds.v = $0; Feel.sounds = $0; if $0 { Feel.play(.approved) } }))
-          Toggle("Trackpad taps", isOn: Binding(get: { taps.v }, set: { taps.v = $0; Feel.taps = $0; if $0 { Feel.play(.tap) } }))
-          if sounds.v {
-            HStack {
-              Text(touring.v.isEmpty ? "Hear what each moment sounds like" : touring.v).foregroundStyle(touring.v.isEmpty ? Color.primary : Color.accentColor)
-              Spacer()
-              Button("Play them") { tour() }.disabled(!touring.v.isEmpty)
-            }
-          }
-        } header: {
-          head("Sounds and taps", "speaker.wave.2.fill", Color(red: 0.95, green: 0.45, blue: 0.62))
-        } footer: {
-          note("A merge, an approval, a review that asks for changes, a server that comes up, a link you copy: each has its own small sound. Taps are felt on a trackpad that can give them.")
-        }
-        Section {
-          HStack {
-            Text("Open Perch from any app")
-            Spacer()
-            KeyCaps(keys: ["⌥", "Space"])
-          }
-          Toggle("Open GitHub links in Perch", isOn: $links.v)
-        } footer: {
-          note(Links.active || !links.v
-               ? "Links to pull requests of \(Repos.all.count == 1 ? Repos.all[0] : "your repositories"), from Slack or anywhere on this Mac, open here. Every other link opens in \(Links.browser.map { $0.deletingPathExtension().lastPathComponent } ?? "your browser") as before."
-               : "macOS asks you once to let Perch receive links. It passes every link that is not a pull request on to your browser.")
-        }
-        Section {
-          Toggle("Open at login", isOn: $login.v)
-        } footer: {
-          note("Everything stays on this Mac. Settings: the app's preferences. Review notes, pictures and run logs: ~/Library/Application Support/Perch.")
-        }
+        s0
+        s1
+        s2
+        s3
+        s4
+        s5
+        s6
+        s7
+        s8
+        s9
+        s10
+        s11
       }
       .formStyle(.grouped)
       .scrollContentBackground(.hidden)
@@ -293,8 +461,16 @@ struct SetupView: View {
     .padding(.bottom, 2)
   }
 
-  private func field(_ label: String, _ hint: String, _ text: Binding<String>) -> some View {
-    TextField(label, text: text, prompt: Text(hint))
+  @ViewBuilder private func field(_ label: String, _ hint: String, _ text: Binding<String>) -> some View {
+    if page {
+      HStack {
+        Text(label)
+        Spacer(minLength: z(12))
+        TextField("", text: text, prompt: Text(hint)).labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing).frame(maxWidth: z(360))
+      }
+    } else {
+      TextField(label, text: text, prompt: Text(hint))
+    }
   }
 
   private func addFolder() {
@@ -313,7 +489,7 @@ struct SetupView: View {
   }
 
   private func note(_ text: String) -> some View {
-    Text(text).font(.system(size: 11)).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+    Text(text).font(.system(size: f(11))).foregroundStyle(.secondary).multilineTextAlignment(.leading)
       .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
   }
 
@@ -365,6 +541,37 @@ struct SetupView: View {
     d.set(relay.v, forKey: "relayReviews")
     done()
   }
+}
+
+/// The rows of a card on the Settings page, with a hairline between them.
+private struct CardRows: _VariadicView_UnaryViewRoot {
+  func body(children: _VariadicView.Children) -> some View {
+    let last = children.last?.id
+    VStack(spacing: 0) {
+      ForEach(children) { c in
+        c.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, z(16)).padding(.vertical, z(13))
+        if c.id != last { Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1).padding(.leading, z(16)) }
+      }
+    }
+  }
+}
+
+/// A switch at the end of its row, with its words at the start.
+private struct RowSwitch: ToggleStyle {
+  func makeBody(configuration c: Configuration) -> some View {
+    HStack {
+      c.label
+      Spacer(minLength: z(12))
+      Toggle("", isOn: c.$isOn).labelsHidden().toggleStyle(.switch)
+    }
+  }
+}
+
+/// The word after a flag on the command line, for pictures.
+private func argValue(_ flag: String) -> String? {
+  let a = CommandLine.arguments
+  guard let i = a.firstIndex(of: flag), a.count > i + 1 else { return nil }
+  return a[i + 1]
 }
 
 /// How big the main window draws everything. It changes the window as you click, with no Save needed.

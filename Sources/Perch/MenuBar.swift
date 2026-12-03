@@ -12,7 +12,8 @@ extension AppDelegate {
       b.imagePosition = .imageLeading
       b.target = self
       b.action = #selector(statusClicked)
-      b.sendAction(on: [.leftMouseUp, .rightMouseUp])
+      // On the way down, not on the way up: the sheet is on screen before the finger has left the button.
+      b.sendAction(on: [.leftMouseDown, .rightMouseDown])
       b.toolTip = "Perch. Click to show or hide. Right-click for more."
     }
     statusItem = item
@@ -57,23 +58,19 @@ extension AppDelegate {
 
   @objc func statusClicked() {
     let e = NSApp.currentEvent
-    if e?.type == .rightMouseUp || e?.modifierFlags.contains(.control) == true { showStatusMenu(); return }
+    if e?.type == .rightMouseUp || e?.type == .rightMouseDown || e?.modifierFlags.contains(.control) == true { showStatusMenu(); return }
     guard Settings.isSetUp else { showWindow(); return }
     // One click opens, one click closes. "Open" means the user can see it: on this desktop and with no other
     // app's window over it. Whether Perch is the active app says nothing here, because a click on a menu bar
     // icon does not make its app active, and that is what made the window show twice.
-    summoned = false
-    if windowInSight { window.orderOut(nil); return }
-    bringBack()
+    // The quick look belongs to the shortcut alone. The dots bring down their own small sheet.
+    toggleDrop()
   }
 
   /// Shows the window where the user left it, at the size they left it. Only the very first time does it go
   /// under the dots. It is only moved again when it would not fit the screen.
   func bringBack() {
-    if UserDefaults.standard.bool(forKey: "placedOnce") { fitToScreen() } else {
-      placeUnderStatusItem()
-      UserDefaults.standard.set(true, forKey: "placedOnce")
-    }
+    fitToScreen()
     if window.isMiniaturized { window.deminiaturize(nil) }
     // The window first, so it is on screen before the app has finished coming forward.
     window.makeKeyAndOrderFront(nil)
@@ -100,10 +97,11 @@ extension AppDelegate {
   @objc func hotKeyPressed() {
     guard Settings.isSetUp else { showWindow(); return }
     if windowInSight, NSApp.isActive { dismissSummoned(); return }
+    drop?.orderOut(nil)
     // Remember who had the keys, so Esc can hand them back.
     let front = NSWorkspace.shared.frontmostApplication
     before = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
-    UserDefaults.standard.set(true, forKey: "placedOnce")
+    UserDefaults.standard.set(true, forKey: "peekPlaced")
     Fit.summon(window, list: prs.opened == nil)
     bringBack()
     summoned = true

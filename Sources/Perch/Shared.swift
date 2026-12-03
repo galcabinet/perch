@@ -31,7 +31,7 @@ struct IconButton: View {
     Button(action: action) {
       Image(systemName: icon)
         .font(.system(size: Zoom.s * 10.5, weight: .bold))
-        .foregroundStyle(Color.white)
+        .foregroundStyle(filled ? Color.white : Color.primary.opacity(0.75))
         .frame(width: z(24), height: z(24))
         .glass(Circle(), tint: filled ? .accentColor : nil, plain: filled ? Color.accentColor.opacity(h.v ? 0.3 : 0.2) : Color.primary.opacity(h.v ? 0.2 : 0.12))
         .contentShape(Circle())
@@ -45,6 +45,22 @@ struct IconButton: View {
 /// `--plain` draws every pane and button without the system glass. Glass does not draw off screen, so
 /// pictures of the window taken without a screen use this.
 let plainMode = CommandLine.arguments.contains("--plain")
+/// `--light` and `--dark` draw a picture or a test in that look, whatever the Mac is set to.
+let lightTest = CommandLine.arguments.contains("--light")
+
+/// The few colors that are not the same thing in the light look and the dark one. Everything else is the
+/// system's own primary and secondary, which follow the Mac by themselves.
+enum Tone {
+  static func of(dark: NSColor, light: NSColor) -> NSColor {
+    NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light }
+  }
+  /// The app's sheet: nearly black, or a soft paper grey that white cards stand on.
+  static let desk = of(dark: NSColor(white: 0.115, alpha: 1), light: NSColor(white: 0.955, alpha: 1))
+  /// A card. On dark it is a little lighter than what is under it. On light it is white.
+  static let card = Color(nsColor: of(dark: NSColor(white: 1, alpha: 0.05), light: NSColor(white: 1, alpha: 0.86)))
+  /// A sunk box inside a card: code, a quote, a diff line.
+  static let well = Color(nsColor: of(dark: NSColor(white: 0, alpha: 0.18), light: NSColor(white: 0, alpha: 0.045)))
+}
 
 extension View {
   /// A flat button: one quiet fill, or its color when it has one, and a little more light under the pointer.
@@ -61,11 +77,14 @@ private struct FlatButton<S: Shape>: ViewModifier {
   let plain: Color
   @StateObject private var h = Box(false)
   @Environment(\.isEnabled) private var enabled
+  @Environment(\.colorScheme) private var scheme
 
   func body(content: Content) -> some View {
     content
-      .background(shape.fill(tint?.opacity(0.82) ?? plain))
-      .overlay(shape.fill(Color.white.opacity(h.v && enabled ? (tint == nil ? 0.07 : 0.12) : 0)).allowsHitTesting(false))
+      // A button that is off is drawn faded by the system. On a light sheet its color needs all its strength,
+      // or the white words on it are lost.
+      .background(shape.fill(tint?.opacity(enabled || scheme == .dark ? 0.82 : 1) ?? plain))
+      .overlay(shape.fill((tint == nil ? Color.primary : Color.white).opacity(h.v && enabled ? (tint == nil ? 0.07 : 0.12) : 0)).allowsHitTesting(false))
       .animation(.easeOut(duration: 0.12), value: h.v)
       .onHover { h.v = $0 }
   }
@@ -133,7 +152,7 @@ extension View {
     if #available(macOS 26.0, *), floats && !plainMode {
       self.background { shape.fill(.clear).glassEffect(tint.map { SwiftUI.Glass.regular.tint($0.opacity(0.09)) } ?? SwiftUI.Glass.regular, in: shape) }
     } else {
-      self.background(shape.fill(Color.primary.opacity(0.05))).overlay(shape.stroke(Color.primary.opacity(0.06), lineWidth: 1).allowsHitTesting(false))
+      self.background(shape.fill(Tone.card)).overlay(shape.stroke(Color.primary.opacity(0.06), lineWidth: 1).allowsHitTesting(false))
     }
   }
 }
@@ -142,7 +161,7 @@ extension View {
 struct WindowGlass: NSViewRepresentable {
   func makeNSView(context: Context) -> NSVisualEffectView {
     let v = NSVisualEffectView()
-    if plainMode { v.wantsLayer = true; v.layer?.backgroundColor = NSColor(white: 0.155, alpha: 1).cgColor; v.state = .inactive; v.material = .windowBackground }
+    if plainMode { v.wantsLayer = true; v.layer?.backgroundColor = NSColor(white: lightTest ? 0.93 : 0.155, alpha: 1).cgColor; v.state = .inactive; v.material = .windowBackground }
     v.material = .underWindowBackground; v.blendingMode = .behindWindow
     // Always the same look: switching to the app must not repaint the whole window in another material.
     v.state = .active
@@ -154,12 +173,40 @@ struct WindowGlass: NSViewRepresentable {
 /// One card: a rounded box that holds a group of rows.
 struct Card<Content: View>: View {
   var tint: Color? = nil
+  var flat = false  // the quick look: no box, the rows lie on the panel itself
   @ViewBuilder var content: Content
-  var body: some View {
-    VStack(spacing: z(0)) { content }
-      .padding(z(4))
-      .plate(RoundedRectangle(cornerRadius: z(16), style: .continuous), tint: tint)
+  @ViewBuilder var body: some View {
+    if flat {
+      VStack(spacing: z(0)) { content }
+    } else {
+      VStack(spacing: z(0)) { content }
+        .padding(z(4))
+        .plate(RoundedRectangle(cornerRadius: z(16), style: .continuous), tint: tint)
+    }
   }
+}
+
+/// The quick look's sheet: a dark, dense glass with a hairline around it, so it reads as a panel that popped
+/// up over the work and not as one more window.
+struct PeekGlass: View {
+  @Environment(\.colorScheme) private var scheme
+  var body: some View {
+    ZStack {
+      PeekBlur()
+      // The app's own sheet color, thin enough that what is behind the panel shows through.
+      Color(nsColor: Tone.desk).opacity(scheme == .dark ? 0.45 : 0.4)
+    }
+  }
+}
+
+private struct PeekBlur: NSViewRepresentable {
+  func makeNSView(context: Context) -> NSVisualEffectView {
+    let v = NSVisualEffectView()
+    if plainMode { v.wantsLayer = true; v.layer?.backgroundColor = NSColor(white: lightTest ? 0.96 : 0.09, alpha: 1).cgColor; v.state = .inactive; return v }
+    v.material = .hudWindow; v.blendingMode = .behindWindow; v.state = .active
+    return v
+  }
+  func updateNSView(_ v: NSVisualEffectView, context: Context) {}
 }
 
 /// A window whose own frame is clear, for content that draws its own rounded shape. Esc closes it.

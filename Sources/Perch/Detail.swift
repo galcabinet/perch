@@ -306,7 +306,7 @@ struct DetailView: View {
       if let home = checkout.v, let ed = Editors.current {
         Button { Editors.open(home.root, in: ed) } label: {
           Label("Open in \(ed.name)", systemImage: "chevron.left.forwardslash.chevron.right").font(.system(size: Zoom.s * 11, weight: .semibold))
-            .padding(.horizontal, z(10)).frame(height: z(24)).foregroundStyle(.white)
+            .padding(.horizontal, z(10)).frame(height: z(24)).foregroundStyle(.primary)
             .glass(Capsule(), plain: Color.primary.opacity(0.13)).contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -432,7 +432,7 @@ struct DetailHead: View {
               RoundsStrip(pr: pr, store: store, all: true)
             }
             .padding(.horizontal, z(10)).padding(.vertical, z(8)).frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: z(12), style: .continuous).fill(Color.black.opacity(0.16)))
+            .background(RoundedRectangle(cornerRadius: z(12), style: .continuous).fill(Tone.well))
           }
           HStack(spacing: z(8)) {
             Spacer()
@@ -481,7 +481,7 @@ struct DetailHead: View {
         Image(systemName: icon).font(.system(size: Zoom.s * 10, weight: .bold))
         Text(title).font(.system(size: Zoom.s * 11, weight: .semibold))
       }
-      .padding(.horizontal, z(11)).frame(height: z(26)).foregroundStyle(.white)
+      .padding(.horizontal, z(11)).frame(height: z(26)).foregroundStyle(color == nil ? Color.primary : Color.white)
       .glass(Capsule(), tint: color, plain: (color ?? Color.primary).opacity(0.2)).contentShape(Capsule())
     }
     .buttonStyle(.plain).disabled(store.merging[pr?.id ?? 0] != nil)
@@ -583,7 +583,7 @@ struct ThreadView: View {
       }
       .padding(z(10))
     }
-    .background(RoundedRectangle(cornerRadius: z(10), style: .continuous).fill(Color.black.opacity(0.2)))
+    .background(RoundedRectangle(cornerRadius: z(10), style: .continuous).fill(Tone.well))
     .clipShape(RoundedRectangle(cornerRadius: z(10), style: .continuous))
     .opacity(thread.resolved ? 0.6 : 1)
   }
@@ -601,7 +601,7 @@ struct CommentBox: View {
       VStack(alignment: .trailing, spacing: z(8)) {
         TextEditor(text: $text.v).font(.system(size: Zoom.s * 13)).scrollContentBackground(.hidden)
           .frame(minHeight: z(54), maxHeight: z(160)).padding(z(6))
-          .background(RoundedRectangle(cornerRadius: z(9), style: .continuous).fill(Color.black.opacity(0.2)))
+          .background(RoundedRectangle(cornerRadius: z(9), style: .continuous).fill(Tone.well))
           .overlay(alignment: .topLeading) {
             if text.v.isEmpty { Text("Write a comment").font(.system(size: Zoom.s * 13)).foregroundStyle(.tertiary).padding(.horizontal, z(11)).padding(.vertical, z(6)).allowsHitTesting(false) }
           }
@@ -717,7 +717,7 @@ struct DiffRow: View {
       }
       .font(.system(size: Zoom.s * 11.5, design: .monospaced)).foregroundStyle(.tertiary)
       .padding(.vertical, z(1.5)).padding(.trailing, z(8))
-      .background(line.kind == 1 ? Status.approved.color.opacity(0.15) : (line.kind == 2 ? Status.blocked.color.opacity(0.15) : Color.black.opacity(0.12)))
+      .background(line.kind == 1 ? Status.approved.color.opacity(0.15) : (line.kind == 2 ? Status.blocked.color.opacity(0.15) : Tone.well))
       .padding(.top, z(-8))
     }
   }

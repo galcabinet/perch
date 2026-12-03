@@ -12,6 +12,28 @@ enum Settings {
   /// When on, a new review that still needs a change from the author is handed to the chat that opened the
   /// pull request, so the agent picks it up on its own. Off until the user turns it on. See [[T3.send]].
   static var relayReviews: Bool { UserDefaults.standard.bool(forKey: "relayReviews") }
+  /// Every review dot on a row, or only where it stands now. Your own pull requests show their story; the
+  /// ones you review show the last dot, unless you ask for more.
+  static var historyMine: Bool {
+    get { !UserDefaults.standard.bool(forKey: "historyMineOff") }
+    set { UserDefaults.standard.set(!newValue, forKey: "historyMineOff") }
+  }
+  static var historyReview: Bool {
+    get { UserDefaults.standard.bool(forKey: "historyReviewOn") }
+    set { UserDefaults.standard.set(newValue, forKey: "historyReviewOn") }
+  }
+}
+
+/// Light, dark, or whatever the Mac is set to.
+@MainActor
+enum Look {
+  static var choice: String {
+    get { UserDefaults.standard.string(forKey: "appearance") ?? "" }
+    set { UserDefaults.standard.set(newValue, forKey: "appearance"); apply() }
+  }
+  static func apply() {
+    NSApp.appearance = choice == "light" ? NSAppearance(named: .aqua) : (choice == "dark" ? NSAppearance(named: .darkAqua) : nil)
+  }
 }
 
 enum Config {
@@ -299,6 +321,8 @@ final class Nav: ObservableObject {
   @Published var opened: Opened?
   /// The pull request whose conflicts page is open.
   @Published var clash: Int?
+  /// Settings fill the app's window.
+  @Published var settings = false
   /// With several repositories: the one the list is narrowed to, or nil for all of them.
   @Published var focus: String?
   /// Sections the user folded or opened by hand, by side and repository. The rest fold when nothing in them needs you.
