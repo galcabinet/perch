@@ -1,15 +1,16 @@
-// GitHub links from anywhere on the Mac (Slack, Mail, notes) open in Perch. macOS sends a link to one app only,
-// the default browser, so Perch takes that place and hands every other link straight on to the browser the
-// user had. Only links to pull requests of the repository Perch watches stay in Perch.
+// Links to pull requests from anywhere on the Mac (Slack, Mail, notes) can open in Perch. Off unless the user
+// turns it on in Settings. macOS sends a link to one app only, the default browser, so Perch takes that place
+// and hands every other link straight on to the browser the user had. Only links to pull requests of the
+// repositories Perch watches stay in Perch: no other GitHub page, and no other site.
 import AppKit
 
 @MainActor
 enum Links {
   private static let probe = URL(string: "https://example.com")!
 
-  /// On unless the user turned it off.
+  /// Off unless the user turned it on.
   static var wanted: Bool {
-    get { UserDefaults.standard.object(forKey: "openLinks") as? Bool ?? true }
+    get { UserDefaults.standard.bool(forKey: "openLinks") }
     set { UserDefaults.standard.set(newValue, forKey: "openLinks") }
   }
 
@@ -46,11 +47,10 @@ enum Links {
     }
   }
 
-  /// First start of this version: links come to Perch unless the user said no before. Asked once only.
+  /// At start: Perch never takes web links by itself. An earlier version took them without being asked, so
+  /// when the user did not choose it, the links go back to their browser.
   static func startUp() {
-    guard wanted, !active, !UserDefaults.standard.bool(forKey: "askedForLinks") else { return }
-    UserDefaults.standard.set(true, forKey: "askedForLinks")
-    take()
+    if !wanted, active { giveBack() }
   }
 
   /// The pull request a link points to, when it is one of the watched repository: its number and the tab to open.

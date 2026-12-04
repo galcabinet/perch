@@ -295,15 +295,15 @@ struct SetupView: View {
 
   @ViewBuilder private var s10: some View {
     group(page ? "Shortcut and links" : "",
-          note: Links.active || !links.v
-            ? "Links to pull requests of \(Repos.all.count == 1 ? Repos.all[0] : "your repositories"), from Slack or anywhere on this Mac, open here. Every other link opens in \(Links.browser.map { $0.deletingPathExtension().lastPathComponent } ?? "your browser") as before."
-            : "macOS asks you once to let Perch receive links. It passes every link that is not a pull request on to your browser.") {
+          note: links.v
+            ? "Links to your pull requests open here. For that, macOS makes Perch the default browser, and Perch passes every other link on to \(Links.browser.map { $0.deletingPathExtension().lastPathComponent } ?? "your browser")."
+            : "") {
       HStack {
         Text(page ? "Quick look from any app" : "Open Perch from any app")
         Spacer()
         KeyCaps(keys: ["⌥", "Space"])
       }
-      Toggle("Open GitHub links in Perch", isOn: $links.v)
+      Toggle("Open pull request links in Perch", isOn: $links.v)
     }
   }
 
