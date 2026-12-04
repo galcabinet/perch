@@ -555,6 +555,7 @@ h1{font-size:clamp(2.25rem,3.3vw,3.5rem);line-height:1.04;letter-spacing:-.04em;
 html.zo{--vh:var(--ph);font-size:clamp(100%,calc(var(--pw)*.0045 + .6rem),137.5%)}
 html.zo body{max-width:var(--pw);margin-inline:auto}
 
+#win .sr0[data-s]{cursor:pointer}#win .sr0[data-s]:not(.on):hover{background:#ffffff0d}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -750,7 +751,6 @@ html.zo body{max-width:var(--pw);margin-inline:auto}
     </ul>
   </div>
   <div class="pn vis">
-    <div class="seg" data-for="win" role="group" aria-label="Lists in the window"><button type="button" data-k="mine" aria-pressed="true">My PRs</button><button type="button" data-k="review" aria-pressed="false">Review</button><button type="button" data-k="tasks" aria-pressed="false">Tasks</button></div>
     <div class="frame" id="win" aria-hidden="true"><div class="w" data-app="mine servers" style="--u:1.25"></div></div>
   </div>
 </section>
@@ -1091,9 +1091,9 @@ if(nb){var pills=nb.querySelectorAll(".herald"),conf=nb.querySelector(".conf"),d
 var wr=document.querySelector(".wrapped .deck");
 if(wr&&!still)(async function(){var t=gate(wr),cs=wr.children,i=0;for(;;){await t(2600);cs[i].classList.remove("up");i=(i+1)%cs.length;cs[i].classList.add("up")}})();
 
-/* one window, three lists */
-document.querySelectorAll(".seg[data-for]").forEach(function(seg){var box=document.getElementById(seg.dataset.for);
-  seg.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;seg.querySelectorAll("button").forEach(function(x){x.setAttribute("aria-pressed",x===b)});show(box,b.dataset.k)})});
+/* one window, three lists: the sidebar of the window switches them, as in the app */
+(function(){var box=document.getElementById("win");if(!box)return;
+  box.addEventListener("click",function(e){var s=e.target.closest(".sr0[data-s]");if(s)show(box,s.dataset.s)})})();
 
 /* a different line on each visit. PR also means personal record. */
 (function(){var h=document.getElementById("line");if(!h)return;
