@@ -325,12 +325,17 @@ final class Nav: ObservableObject {
   @Published var settings = false
   /// With several repositories: the one the list is narrowed to, or nil for all of them.
   @Published var focus: String?
+  /// On the task board: the task being read, or the memory page.
+  @Published var task: String?
+  @Published var memory = false
+  /// On the review side: the one author whose pull requests the list is narrowed to.
+  @Published var person: String?
   /// Sections the user folded or opened by hand, by side and repository. The rest fold when nothing in them needs you.
   @Published var folded: [String: Bool] = UserDefaults.standard.dictionary(forKey: "folded") as? [String: Bool] ?? [:] {
     didSet { UserDefaults.standard.set(folded, forKey: "folded") }
   }
   /// Your own pull requests, or the ones that wait for your review.
-  @Published var side: Side = CommandLine.arguments.contains("--review") ? .review : Side(rawValue: UserDefaults.standard.string(forKey: "side") ?? "") ?? .mine {
+  @Published var side: Side = CommandLine.arguments.contains("--tasks") ? .tasks : CommandLine.arguments.contains("--review") ? .review : Side(rawValue: UserDefaults.standard.string(forKey: "side") ?? "") ?? .mine {
     didSet { UserDefaults.standard.set(side.rawValue, forKey: "side") }
   }
 }
@@ -453,6 +458,7 @@ final class PRStore: ObservableObject {
     known[id] = now
     guard !quiet, !demo, let before, before != now, status != .unreviewed else { return }
     fresh.insert(id)
+    if status == .blocked { Journal.note(.sentBack) }
     Herald.post(.init(id: id, status: status, image: thumbs[id]))
     if status == .approved { NSApp.requestUserAttention(.informationalRequest) }
   }
@@ -482,6 +488,7 @@ final class PRStore: ObservableObject {
   /// The push is on GitHub: the list says so now, and is read again once GitHub has caught up.
   func settledClash(_ id: Int) {
     settledAt[id] = Date()
+    Journal.note(.solved)
     if let i = lastList.firstIndex(where: { $0.id == id }) { lastList[i].conflicting = false; lastList[i].conflictFiles = nil }
     prs = demo ? prs.map { var p = $0; if p.id == id { p.conflicting = false }; return p } : layout(lastList)
     if demo { return }
@@ -1110,6 +1117,7 @@ final class PRStore: ObservableObject {
       if ok {
         if !key.isEmpty {
           relayed[tag] = Date()
+          Journal.note(.relayed)
           if let d = try? JSONEncoder().encode(relayed) { try? d.write(to: relayURL) }
         }
         if !auto { Feel.play(.sent) }
@@ -1179,6 +1187,7 @@ final class PRStore: ObservableObject {
           // The button turns into "Merged" with a sound and confetti. A moment later the row folds away.
           merging[pr.id] = nil
           withAnimation(.spring(response: 0.32, dampingFraction: 0.6)) { merged.insert(pr.id) }
+          Journal.note(.merged)
           cheer([pr])
           flash("Merged #\(pr.number)")
           try? await Task.sleep(nanoseconds: 1_400_000_000)
@@ -1264,6 +1273,7 @@ final class PRStore: ObservableObject {
       }
       for p in part { merging[p.id] = nil }
       withAnimation(.spring(response: 0.32, dampingFraction: 0.6)) { for p in part { merged.insert(p.id) } }
+      Journal.note(.merged, part.count)
       cheer(part)
       flash(part.count == 1 ? "Merged #\(top.number)" : "Merged \(part.count) pull requests")
       try? await Task.sleep(nanoseconds: 1_600_000_000)
@@ -1319,6 +1329,7 @@ final class PRStore: ObservableObject {
       if failed == nil {
         sent.insert(pr.id)
         markSent(pr)
+        Journal.note(.slack)
         Feel.play(.sent)
         flash("Sent #\(pr.number) to Slack")
         try? await Task.sleep(nanoseconds: 2_500_000_000)

@@ -147,7 +147,7 @@ struct SectionHead<Mark: View, Tail: View>: View {
       .background(RoundedRectangle(cornerRadius: z(10), style: .continuous).fill(Color.primary.opacity(h.v && !fixed ? 0.06 : 0)))
       .contentShape(Rectangle())
     }
-    .buttonStyle(.plain).onHover { h.v = $0 }.disabled(fixed).help(help)
+    .buttonStyle(.plain).onHover { Hover.set(h, $0) }.disabled(fixed).help(help)
   }
 }
 
@@ -157,13 +157,14 @@ struct RepoHead: View {
   let open: Bool
   let review: Bool
   let solo: Bool
+  var small = false  // the small views: the name alone, no colored tile
   let toggle: () -> Void
 
   var body: some View {
     let prs = section.all
     SectionHead(title: Repos.short(section.id), count: prs.count, open: open, fixed: solo,
                 help: solo ? section.id : (open ? "Fold \(section.id)" : "Show the pull requests of \(section.id)"), toggle: toggle) {
-      RepoTile(repo: section.id, size: 20)
+      if !small { RepoTile(repo: section.id, size: 20) }
     } tail: {
       if !open {
         HStack(spacing: z(4)) {
@@ -297,6 +298,6 @@ struct RepoPickRow: View {
       .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(on ? 0.08 : (h.v ? 0.05 : 0))))
       .contentShape(Rectangle())
     }
-    .buttonStyle(.plain).onHover { h.v = $0 }
+    .buttonStyle(.plain).onHover { Hover.set(h, $0) }
   }
 }

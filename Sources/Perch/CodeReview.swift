@@ -1,0 +1,1035 @@
+// Reviewing code in Perch, the way GitHub's "Files changed" page does it, and a little quicker.
+//
+// What a reviewer does there, all of it here: tick each file off as viewed (the same box GitHub keeps, so the
+// two never disagree), comment on a line or a range of lines, suggest a change, keep those comments waiting
+// until the review is sent in one go, answer and resolve the threads others started, and read only what changed
+// since the last review. The keys are the ones a reviewer keeps pressing: j and k between files, v for viewed.
+import AppKit
+import SwiftUI
+
+/// A comment on a line that waits to be sent with the review.
+struct Draft: Codable, Identifiable, Equatable {
+  var id = UUID().uuidString
+  var path: String
+  var line: Int
+  var side: String  // RIGHT: a line of the new file, LEFT: of the old one
+  var start: Int?   // the first line, when the comment is about several
+  var body: String
+}
+
+/// The line where the comment box is open.
+struct Spot: Equatable {
+  var path: String
+  var line: Int
+  var side: String
+  var start: Int?
+  var code: String     // the lines it is about, for a suggested change
+  var draft: String?   // the comment being edited, if it is one already written
+}
+
+/// The diff of what changed after your last review.
+struct SinceDiff {
+  var oid: String
+  var files: [DiffFile] = []
+  var note: String?
+  var loading = true
+}
+
+@MainActor
+final class Reviewing: ObservableObject {
+  static let shared = Reviewing()
+  private static let file = Config.supportDir.appendingPathComponent("drafts.json")
+  private struct Saved: Codable { var drafts: [Int: [Draft]]; var summary: [Int: String] }
+  private struct Mark { var state: String; var at: Date }
+
+  /// Comments not sent yet, by pull request. Kept on disk, so a quit or a crash loses none of them.
+  @Published var drafts: [Int: [Draft]] = [:] { didSet { save() } }
+  /// The words of a review being written, by pull request.
+  var summary: [Int: String] = [:] { didSet { save() } }
+  /// A Viewed box ticked here, until GitHub's own copy has caught up with it.
+  @Published private var viewed: [Int: [String: Mark]] = [:]
+  @Published var spot: [Int: Spot] = [:]
+  /// The line clicked first. A shift-click on a second line makes the comment about all the lines between.
+  var anchor: [Int: (path: String, line: Int, side: String)] = [:]
+  /// Your choice between every change and the ones since your review. Unset follows the pull request.
+  @Published var since: [Int: Bool] = [:]
+  @Published var sinceFiles: [Int: SinceDiff] = [:]
+  @Published var split = !demo && UserDefaults.standard.bool(forKey: "splitDiff") { didSet { if !demo { UserDefaults.standard.set(split, forKey: "splitDiff") } } }
+  @Published var finishing: Int?
+  /// The file the keys act on, by its place in the list.
+  @Published var cursor: [Int: Int] = [:]
+  @Published var sending: Set<Int> = []
+  @Published var busy: Set<String> = []  // threads being answered or resolved
+
+  private init() {
+    guard !demo, let d = try? Data(contentsOf: Self.file), let s = try? JSONDecoder().decode(Saved.self, from: d) else { return }
+    drafts = s.drafts.filter { !$0.value.isEmpty }
+    summary = s.summary
+  }
+
+  private func save() {
+    guard !demo, let d = try? JSONEncoder().encode(Saved(drafts: drafts.filter { !$0.value.isEmpty }, summary: summary.filter { !$0.value.isEmpty })) else { return }
+    try? d.write(to: Self.file, options: .atomic)
+  }
+
+  // MARK: Viewed
+
+  /// VIEWED, UNVIEWED or DISMISSED: viewed once, and changed since.
+  func state(_ id: Int, _ path: String, _ d: PRDetail?) -> String {
+    if let m = viewed[id]?[path], m.at > (d?.fetched ?? .distantPast) { return m.state }
+    return d?.viewed?[path] ?? "UNVIEWED"
+  }
+
+  func viewedCount(_ id: Int, _ files: [DiffFile], _ d: PRDetail?) -> Int { files.filter { state(id, $0.path, d) == "VIEWED" }.count }
+
+  /// Ticks the box, or clears it. GitHub hears about it too, so the website shows the same.
+  func toggleViewed(_ store: PRStore, _ id: Int, _ path: String) {
+    let d = store.details[id]
+    let was = state(id, path, d) == "VIEWED"
+    viewed[id, default: [:]][path] = Mark(state: was ? "UNVIEWED" : "VIEWED", at: Date())
+    Feel.play(.step)
+    guard !demo, let node = d?.nodeId, !node.isEmpty else { return }
+    let q = was ? "mutation($id:ID!,$p:String!){unmarkFileAsViewed(input:{pullRequestId:$id,path:$p}){clientMutationId}}"
+                : "mutation($id:ID!,$p:String!){markFileAsViewed(input:{pullRequestId:$id,path:$p}){clientMutationId}}"
+    Task {
+      let r = await GitHub.call(q, ["id": node, "p": path])
+      if r.data == nil || r.error != nil {
+        viewed[id]?[path] = nil
+        store.flash("GitHub did not take the Viewed mark")
+      }
+    }
+  }
+
+  // MARK: Since your review
+
+  /// True when there is something newer than your last review to show apart.
+  func canSince(_ d: PRDetail?) -> Bool {
+    guard let d, let old = d.myLastOid, let head = d.headOid else { return false }
+    return old != head
+  }
+  /// Showing only the changes since your review. On by itself when the author changed it after you looked.
+  func showsSince(_ id: Int, _ pr: PR?, _ d: PRDetail?) -> Bool {
+    guard canSince(d) else { return false }
+    return since[id] ?? (pr?.ask == .back)
+  }
+
+  func loadSince(_ store: PRStore, _ id: Int) {
+    guard let d = store.details[id], let old = d.myLastOid, let head = d.headOid, old != head else { return }
+    if let s = sinceFiles[id], s.oid == head, s.loading || !s.files.isEmpty || s.note != nil { return }
+    sinceFiles[id] = SinceDiff(oid: head)
+    if demo {
+      // In the pictures: the author changed one file after your review.
+      sinceFiles[id] = SinceDiff(oid: head, files: Array(store.parsed[id]?.files.prefix(1) ?? []), loading: false)
+      return
+    }
+    let repo = Repos.repo(of: id)
+    Task.detached(priority: .userInitiated) {
+      let r = await GitHub.compare(repo, old, head)
+      let files = DiffFile.parse(r.text ?? "")
+      await MainActor.run {
+        Reviewing.shared.sinceFiles[id] = SinceDiff(oid: head, files: files, note: r.note, loading: false)
+        if r.text == nil { Reviewing.shared.since[id] = false }
+      }
+    }
+  }
+
+  // MARK: Comments on lines
+
+  /// The comment box opens on a line. With shift held, it covers every line since the one clicked before.
+  func pick(_ id: Int, _ file: DiffFile, _ line: DiffLine, side: String, shift: Bool) {
+    let n = side == "LEFT" ? line.old : line.new
+    guard n > 0 else { return }
+    var start: Int?
+    if shift, let a = anchor[id], a.path == file.path, a.side == side, a.line != n { start = min(a.line, n) }
+    let end = start == nil ? n : max(anchor[id]?.line ?? n, n)
+    let code = file.lines.filter { l in
+      let k = side == "LEFT" ? l.old : l.new
+      return l.kind != 3 && k >= (start ?? end) && k <= end && (side == "LEFT" ? l.kind != 1 : l.kind != 2)
+    }.map(\.text).joined(separator: "\n")
+    anchor[id] = (file.path, n, side)
+    spot[id] = Spot(path: file.path, line: end, side: side, start: start, code: code)
+  }
+
+  func add(_ id: Int, _ s: Spot, _ body: String) {
+    if let old = s.draft, let i = drafts[id]?.firstIndex(where: { $0.id == old }) { drafts[id]?[i].body = body }
+    else { drafts[id, default: []].append(Draft(path: s.path, line: s.line, side: s.side, start: s.start, body: body)) }
+    spot[id] = nil
+    Feel.play(.step)
+  }
+
+  func remove(_ id: Int, _ draft: String) { drafts[id]?.removeAll { $0.id == draft } }
+
+  func edit(_ id: Int, _ x: Draft, code: String) {
+    spot[id] = Spot(path: x.path, line: x.line, side: x.side, start: x.start, code: code, draft: x.id)
+  }
+
+  /// One comment, sent now, on its own: GitHub's "Add single comment".
+  func commentNow(_ store: PRStore, _ id: Int, _ s: Spot, _ body: String) async -> Bool {
+    let ok = await store.review(id, "COMMENT", "", drafts: [Draft(path: s.path, line: s.line, side: s.side, start: s.start, body: body)])
+    if ok { spot[id] = nil }
+    return ok
+  }
+
+  /// Sends the review: its words, the verdict, and every comment that waited for it.
+  func submit(_ store: PRStore, _ id: Int, event: String, text: String) async -> Bool {
+    sending.insert(id)
+    defer { sending.remove(id) }
+    let ok = await store.review(id, event, text, drafts: drafts[id] ?? [])
+    if ok { drafts[id] = nil; summary[id] = nil; finishing = nil; spot[id] = nil }
+    return ok
+  }
+
+  // MARK: Threads
+
+  func reply(_ store: PRStore, _ id: Int, thread: String, _ body: String) async -> Bool {
+    if demo { store.flash("Reply sent"); return true }
+    busy.insert(thread)
+    defer { busy.remove(thread) }
+    let r = await GitHub.call("mutation($t:ID!,$b:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$t,body:$b}){comment{id}}}", ["t": thread, "b": body])
+    guard r.data?["addPullRequestReviewThreadReply"] is [String: Any] else {
+      store.flash(r.error?.lowercased().contains("pending") == true ? "Send or delete your review started on GitHub first" : "The reply was not sent")
+      return false
+    }
+    Feel.play(.sent)
+    store.warm(id, stamp: store.details[id]?.stamp ?? "", first: true, force: true)
+    return true
+  }
+
+  func resolve(_ store: PRStore, _ id: Int, thread: String, _ on: Bool) async {
+    if demo { store.flash(on ? "Resolved" : "Opened again"); return }
+    busy.insert(thread)
+    defer { busy.remove(thread) }
+    let q = on ? "mutation($t:ID!){resolveReviewThread(input:{threadId:$t}){thread{id}}}" : "mutation($t:ID!){unresolveReviewThread(input:{threadId:$t}){thread{id}}}"
+    let r = await GitHub.call(q, ["t": thread])
+    guard r.error == nil, r.data != nil else { store.flash("GitHub did not take it"); return }
+    Feel.play(.step)
+    store.warm(id, stamp: store.details[id]?.stamp ?? "", first: true, force: true)
+  }
+}
+
+// MARK: - Syntax colors
+
+/// A light coloring of code by its kind of word: enough to read a diff the way it reads in an editor, done once
+/// when the diff is read, off the main thread.
+enum Syntax {
+  enum Kind { case key, str, com, num, type, fn }
+  struct Lang: Sendable { var words: Set<String>; var line: [[Character]]; var block: Bool }
+
+  private static let cWords: Set<String> = [
+    "func", "let", "var", "if", "else", "guard", "return", "for", "while", "in", "switch", "case", "default", "break", "continue",
+    "struct", "class", "enum", "protocol", "extension", "import", "init", "self", "Self", "super", "nil", "true", "false", "static",
+    "private", "public", "internal", "fileprivate", "final", "override", "mutating", "async", "await", "throws", "throw", "try", "catch",
+    "do", "some", "any", "where", "as", "is", "defer", "typealias", "const", "function", "export", "from", "new", "this", "null",
+    "undefined", "typeof", "instanceof", "interface", "type", "implements", "extends", "package", "go", "chan", "map", "range", "fn",
+    "pub", "mut", "impl", "trait", "use", "mod", "match", "loop", "crate", "void", "int", "bool", "char", "float", "double", "long",
+    "unsigned", "signed", "sizeof", "goto", "volatile", "yield", "val", "fun", "object", "when", "readonly", "declare", "namespace",
+    "abstract", "delete", "of", "lazy", "weak", "unowned", "inout", "operator", "get", "set", "didSet", "willSet", "@MainActor",
+  ]
+  private static let scriptWords: Set<String> = [
+    "def", "class", "if", "elif", "else", "for", "while", "in", "return", "import", "from", "as", "with", "try", "except", "finally",
+    "raise", "pass", "break", "continue", "lambda", "yield", "None", "True", "False", "and", "or", "not", "is", "global", "async",
+    "await", "self", "end", "do", "then", "fi", "done", "case", "esac", "function", "local", "export", "echo", "unless", "module",
+    "require", "nil", "true", "false", "null", "elsif", "begin", "rescue", "ensure",
+  ]
+  private static let sqlWords: Set<String> = [
+    "select", "from", "where", "insert", "into", "update", "delete", "create", "table", "alter", "drop", "join", "left", "right",
+    "inner", "outer", "on", "and", "or", "not", "null", "as", "order", "by", "group", "having", "limit", "values", "set", "index",
+    "SELECT", "FROM", "WHERE", "INSERT", "INTO", "UPDATE", "DELETE", "CREATE", "TABLE", "ALTER", "DROP", "JOIN", "LEFT", "ON", "AND",
+    "OR", "NOT", "NULL", "AS", "ORDER", "BY", "GROUP", "LIMIT", "VALUES", "SET", "INDEX", "local", "function", "end", "then", "if",
+    "return", "else", "elseif", "nil", "true", "false",
+  ]
+
+  static func lang(_ path: String) -> Lang? {
+    let name = (path as NSString).lastPathComponent.lowercased()
+    let ext = (path as NSString).pathExtension.lowercased()
+    if name == "dockerfile" || name == "makefile" { return Lang(words: scriptWords, line: [["#"]], block: false) }
+    switch ext {
+    case "swift", "ts", "tsx", "js", "jsx", "mjs", "cjs", "go", "rs", "java", "kt", "kts", "c", "h", "cc", "cpp", "hpp", "m", "mm",
+         "cs", "scala", "dart", "php", "css", "scss", "less", "zig", "vue", "svelte":
+      return Lang(words: cWords, line: [["/", "/"]], block: true)
+    case "py", "rb", "sh", "bash", "zsh", "fish", "pl", "r", "toml", "yml", "yaml", "ex", "exs", "nix", "conf", "ini", "tf":
+      return Lang(words: scriptWords, line: [["#"]], block: false)
+    case "sql", "lua", "hs":
+      return Lang(words: sqlWords, line: [["-", "-"]], block: false)
+    case "json", "jsonc":
+      return Lang(words: ["true", "false", "null"], line: [], block: false)
+    default:
+      return nil
+    }
+  }
+
+  private static func tone(_ light: UInt32, _ dark: UInt32) -> Color {
+    func c(_ v: UInt32) -> NSColor { NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
+    return Color(nsColor: Tone.of(dark: c(dark), light: c(light)))
+  }
+  // The colors code takes on GitHub, in light and in dark.
+  static let colors: [Kind: Color] = [
+    .key: tone(0xCF222E, 0xFF7B72), .str: tone(0x0A3069, 0xA5D6FF), .com: tone(0x6E7781, 0x8B949E),
+    .num: tone(0x0550AE, 0x79C0FF), .type: tone(0x953800, 0xFFA657), .fn: tone(0x8250DF, 0xD2A8FF),
+  ]
+
+  static func paint(_ s: String, _ l: Lang) -> AttributedString {
+    let c = Array(s)
+    var out = AttributedString()
+    var plain = ""
+    func flush() { if !plain.isEmpty { out += AttributedString(plain); plain = "" } }
+    func put(_ t: String, _ k: Kind) { flush(); var a = AttributedString(t); a.foregroundColor = colors[k]; out += a }
+    func at(_ i: Int, _ p: [Character]) -> Bool {
+      guard i + p.count <= c.count else { return false }
+      for j in 0..<p.count where c[i + j] != p[j] { return false }
+      return true
+    }
+    var i = 0
+    while i < c.count {
+      let ch = c[i]
+      if l.line.contains(where: { at(i, $0) }) { put(String(c[i...]), .com); break }
+      if l.block, at(i, ["/", "*"]) {
+        var j = i + 2
+        while j < c.count, !at(j, ["*", "/"]) { j += 1 }
+        j = min(c.count, j + 2)
+        put(String(c[i..<j]), .com); i = j; continue
+      }
+      if ch == "\"" || ch == "'" || ch == "`" {
+        var j = i + 1
+        while j < c.count, c[j] != ch { if c[j] == "\\" { j += 1 }; j += 1 }
+        j = min(c.count, j + 1)
+        put(String(c[i..<j]), .str); i = j; continue
+      }
+      if ch.isNumber, i == 0 || !(c[i - 1].isLetter || c[i - 1] == "_") {
+        var j = i
+        while j < c.count, c[j].isHexDigit || c[j] == "." || c[j] == "_" || c[j] == "x" { j += 1 }
+        put(String(c[i..<j]), .num); i = j; continue
+      }
+      if ch.isLetter || ch == "_" || ch == "@" || ch == "$" {
+        var j = i + 1
+        while j < c.count, c[j].isLetter || c[j].isNumber || c[j] == "_" { j += 1 }
+        let w = String(c[i..<j])
+        if l.words.contains(w) { put(w, .key) }
+        else if ch.isUppercase { put(w, .type) }
+        else if j < c.count, c[j] == "(" { put(w, .fn) }
+        else { plain += w }
+        i = j; continue
+      }
+      plain.append(ch); i += 1
+    }
+    flush()
+    return out
+  }
+}
+
+// MARK: - Small parts
+
+/// How much of the pull request you have looked at.
+struct ViewedRing: View {
+  let done: Int
+  let total: Int
+  var size: CGFloat = 14
+
+  var body: some View {
+    let all = total > 0 && done >= total
+    ZStack {
+      Circle().stroke(Color.primary.opacity(0.14), lineWidth: z(2))
+      Circle().trim(from: 0, to: total == 0 ? 0 : CGFloat(done) / CGFloat(total))
+        .stroke(all ? Status.approved.color : Color.accentColor, style: StrokeStyle(lineWidth: z(2), lineCap: .round))
+        .rotationEffect(.degrees(-90))
+      if all { Image(systemName: "checkmark").font(.system(size: Zoom.s * size * 0.5, weight: .heavy)).foregroundStyle(Status.approved.color) }
+    }
+    .frame(width: z(size), height: z(size))
+    .animation(.snappy(duration: 0.25), value: done)
+  }
+}
+
+/// The Viewed box at the end of a file's header, as on GitHub.
+struct ViewedBox: View {
+  let state: String
+  let toggle: () -> Void
+  @StateObject private var h = Box(false)
+
+  var body: some View {
+    let on = state == "VIEWED"
+    Button(action: toggle) {
+      HStack(spacing: z(5)) {
+        ZStack {
+          RoundedRectangle(cornerRadius: z(3.5)).strokeBorder(on ? Color.clear : Color.primary.opacity(0.35), lineWidth: 1.2)
+            .background(RoundedRectangle(cornerRadius: z(3.5)).fill(on ? Color.accentColor : Color.clear))
+          if on { Image(systemName: "checkmark").font(.system(size: Zoom.s * 8, weight: .heavy)).foregroundStyle(.white) }
+        }
+        .frame(width: z(13), height: z(13))
+        Text("Viewed").font(.system(size: Zoom.s * 11, weight: .medium)).foregroundStyle(on ? Color.primary : Color.secondary)
+      }
+      .padding(.horizontal, z(7)).frame(height: z(22))
+      .background(Capsule().fill(Color.primary.opacity(h.v ? 0.08 : 0)))
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain).onHover { Hover.set(h, $0) }
+    .help(state == "DISMISSED" ? "Changed since you viewed it. Tick it again once you have read the change (v)" : on ? "Mark as not viewed (v)" : "Mark as viewed and fold it (v)")
+  }
+}
+
+/// A small switch between two ways of showing the same thing.
+struct TwoWay: View {
+  let left: String
+  let right: String
+  let on: Bool  // the right one is picked
+  let pick: (Bool) -> Void
+
+  var body: some View {
+    HStack(spacing: z(2)) {
+      part(left, !on) { pick(false) }
+      part(right, on) { pick(true) }
+    }
+    .padding(z(2))
+    .background(Capsule().fill(Color.primary.opacity(0.07)))
+  }
+
+  private func part(_ t: String, _ sel: Bool, _ run: @escaping () -> Void) -> some View {
+    Button(action: run) {
+      Text(t).font(.system(size: Zoom.s * 11, weight: .semibold)).foregroundStyle(sel ? Color.primary : Color.secondary)
+        .padding(.horizontal, z(10)).frame(height: z(22))
+        .background { if sel { Capsule().fill(Color.primary.opacity(0.12)) } }
+        .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+/// An icon that switches something on and off.
+struct ToolIcon: View {
+  let icon: String
+  var on = false
+  let help: String
+  let run: () -> Void
+  @StateObject private var h = Box(false)
+
+  var body: some View {
+    Button(action: run) {
+      Image(systemName: icon).font(.system(size: Zoom.s * 11.5, weight: .semibold))
+        .foregroundStyle(on ? Color.accentColor : Color.secondary)
+        .frame(width: z(26), height: z(24))
+        .background(RoundedRectangle(cornerRadius: z(7)).fill(on ? Color.accentColor.opacity(0.14) : Color.primary.opacity(h.v ? 0.08 : 0)))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain).onHover { Hover.set(h, $0) }.help(help)
+  }
+}
+
+// MARK: - The file list at the side
+
+/// Every file of the change, at the side of the diff: what is viewed, where the comments are, and a click to go there.
+struct FileRail: View {
+  @ObservedObject var rv: Reviewing
+  let store: PRStore
+  let id: Int
+  let files: [DiffFile]
+  let d: PRDetail?
+  let notes: [String: Int]  // comments by path, threads and the ones waiting
+  let go: (Int) -> Void
+  @StateObject private var filter = Box("")
+
+  var body: some View {
+    let cur = rv.cursor[id] ?? -1
+    let q = filter.v.trimmingCharacters(in: .whitespaces).lowercased()
+    VStack(alignment: .leading, spacing: z(6)) {
+      HStack(spacing: z(6)) {
+        Image(systemName: "line.3.horizontal.decrease").font(.system(size: Zoom.s * 10, weight: .semibold)).foregroundStyle(.tertiary)
+        TextField("Filter files", text: $filter.v).textFieldStyle(.plain).font(.system(size: Zoom.s * 12))
+      }
+      .padding(.horizontal, z(9)).frame(height: z(28))
+      .background(RoundedRectangle(cornerRadius: z(8), style: .continuous).fill(Color.primary.opacity(0.06)))
+      .padding(.horizontal, z(8)).padding(.top, z(8))
+      ScrollView(showsIndicators: false) {
+        VStack(alignment: .leading, spacing: z(1)) {
+          ForEach(Array(files.enumerated()), id: \.element.id) { i, f in
+            if q.isEmpty || f.path.lowercased().contains(q) {
+              RailRow(file: f, state: rv.state(id, f.path, d), notes: notes[f.path] ?? 0, current: i == cur,
+                      tick: { rv.toggleViewed(store, id, f.path) }, open: { go(i) })
+            }
+          }
+        }
+        .padding(.horizontal, z(6)).padding(.bottom, z(12))
+      }
+    }
+  }
+}
+
+private struct RailRow: View {
+  let file: DiffFile
+  let state: String
+  let notes: Int
+  let current: Bool
+  let tick: () -> Void
+  let open: () -> Void
+  @StateObject private var h = Box(false)
+
+  var body: some View {
+    let name = (file.path as NSString).lastPathComponent
+    let dir = (file.path as NSString).deletingLastPathComponent
+    HStack(spacing: z(7)) {
+      Button(action: tick) {
+        Image(systemName: state == "VIEWED" ? "checkmark.circle.fill" : (state == "DISMISSED" ? "circle.dashed" : "circle"))
+          .font(.system(size: Zoom.s * 12, weight: .medium))
+          .foregroundStyle(state == "VIEWED" ? Color.accentColor : (state == "DISMISSED" ? Ask.back.color : Color.secondary.opacity(0.6)))
+      }
+      .buttonStyle(.plain).help(state == "VIEWED" ? "Viewed" : "Mark as viewed")
+      VStack(alignment: .leading, spacing: z(0)) {
+        Text(name).font(.system(size: Zoom.s * 12, weight: current ? .semibold : .medium)).lineLimit(1).truncationMode(.middle)
+          .foregroundStyle(state == "VIEWED" ? Color.secondary : Color.primary)
+        if !dir.isEmpty { Text(dir).font(.system(size: Zoom.s * 10)).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.head) }
+      }
+      Spacer(minLength: z(2))
+      if notes > 0 {
+        HStack(spacing: z(2)) {
+          Image(systemName: "bubble.left.fill").font(.system(size: Zoom.s * 8))
+          Text("\(notes)").font(.system(size: Zoom.s * 10, weight: .semibold).monospacedDigit())
+        }
+        .foregroundStyle(.secondary)
+      }
+      Text(file.note == "Deleted" ? "−" : file.note == "New file" ? "+" : "")
+        .font(.system(size: Zoom.s * 10, weight: .bold)).foregroundStyle(file.note == "Deleted" ? Status.blocked.color : Status.approved.color)
+    }
+    .padding(.horizontal, z(7)).padding(.vertical, z(5))
+    .background(RoundedRectangle(cornerRadius: z(7)).fill(Color.primary.opacity(current ? 0.11 : h.v ? 0.06 : 0)))
+    .contentShape(Rectangle())
+    .onHover { Hover.set(h, $0) }
+    .onTapGesture(perform: open)
+    .help(file.path)
+  }
+}
+
+// MARK: - Comments in the diff
+
+/// What hangs under one line of the diff: the threads already there, your waiting comments, and the comment box.
+struct LineNotes: View {
+  @ObservedObject var rv: Reviewing
+  let store: PRStore
+  let id: Int
+  let file: DiffFile
+  let threads: [PRDetail.Thread]
+  let drafts: [Draft]
+  let box: Spot?
+  let parsed: Parsed?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: z(8)) {
+      ForEach(threads) { t in
+        if let parsed { ThreadView(thread: t, parsed: parsed, act: ThreadAct(store: store, id: id), inDiff: true) }
+      }
+      ForEach(drafts) { x in
+        if box?.draft != x.id { DraftCard(draft: x, edit: { rv.edit(id, x, code: code(x)) }, delete: { rv.remove(id, x.id) }) }
+      }
+      if let box { LineComposer(rv: rv, store: store, id: id, spot: box, text: drafts.first { $0.id == box.draft }?.body ?? "") }
+    }
+    .padding(.horizontal, z(12)).padding(.vertical, z(10))
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Color.primary.opacity(0.025))
+    .padding(.top, z(-8))
+  }
+
+  private func code(_ x: Draft) -> String {
+    file.lines.filter { l in
+      let k = x.side == "LEFT" ? l.old : l.new
+      return l.kind != 3 && k >= (x.start ?? x.line) && k <= x.line && (x.side == "LEFT" ? l.kind != 1 : l.kind != 2)
+    }.map(\.text).joined(separator: "\n")
+  }
+}
+
+/// A comment you wrote that waits for the review to be sent.
+struct DraftCard: View {
+  let draft: Draft
+  let edit: () -> Void
+  let delete: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: z(6)) {
+      HStack(spacing: z(6)) {
+        Text("Pending").font(.system(size: Zoom.s * 10, weight: .semibold)).foregroundStyle(Ask.back.color)
+          .padding(.horizontal, z(6)).frame(height: z(17))
+          .background(Capsule().fill(Ask.back.color.opacity(0.14)))
+        if let s = draft.start { Text("Lines \(s) to \(draft.line)").font(.system(size: Zoom.s * 10.5)).foregroundStyle(.secondary) }
+        Spacer()
+        Button("Edit", action: edit).buttonStyle(.plain).font(.system(size: Zoom.s * 11, weight: .medium)).foregroundStyle(.secondary)
+        Button(action: delete) { Image(systemName: "trash").font(.system(size: Zoom.s * 10.5)) }
+          .buttonStyle(.plain).foregroundStyle(.secondary).help("Delete this comment")
+      }
+      NoteBody(text: draft.body, code: nil)
+    }
+    .padding(z(10))
+    .background(RoundedRectangle(cornerRadius: z(10), style: .continuous).fill(Tone.well))
+    .overlay(RoundedRectangle(cornerRadius: z(10), style: .continuous).strokeBorder(Ask.back.color.opacity(0.35), lineWidth: 1))
+  }
+}
+
+/// The text of a comment. A suggested change shows as one: the lines it takes out and the ones it puts in.
+struct NoteBody: View {
+  let text: String
+  let code: String?  // the lines the comment is on, for the "before" side of a suggestion
+
+  var body: some View {
+    let body = text
+    if let r = body.range(of: "```suggestion") {
+      let rest = body[r.upperBound...]
+      let start = rest.firstIndex(of: "\n").map { rest.index(after: $0) } ?? rest.endIndex
+      let end = rest[start...].range(of: "```")
+      let new = String(rest[start..<(end?.lowerBound ?? rest.endIndex)]).trimmingCharacters(in: .newlines)
+      let before = String(body[..<r.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+      let after = end.map { String(rest[$0.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+      VStack(alignment: .leading, spacing: z(6)) {
+        if !before.isEmpty { MarkdownView(blocks: Markdown.parse(before)) }
+        VStack(alignment: .leading, spacing: 0) {
+          Label("Suggested change", systemImage: "plus.forwardslash.minus").font(.system(size: Zoom.s * 10.5, weight: .semibold)).foregroundStyle(.secondary)
+            .padding(.horizontal, z(9)).frame(height: z(24))
+          if let code, !code.isEmpty {
+            ForEach(Array(code.split(separator: "\n", omittingEmptySubsequences: false).enumerated()), id: \.offset) { _, l in codeLine("−", String(l), Status.blocked.color) }
+          }
+          ForEach(Array(new.split(separator: "\n", omittingEmptySubsequences: false).enumerated()), id: \.offset) { _, l in codeLine("+", String(l), Status.approved.color) }
+        }
+        .padding(.bottom, z(4))
+        .background(RoundedRectangle(cornerRadius: z(8), style: .continuous).fill(Color.primary.opacity(0.05)))
+        .clipShape(RoundedRectangle(cornerRadius: z(8), style: .continuous))
+        if !after.isEmpty { MarkdownView(blocks: Markdown.parse(after)) }
+      }
+    } else {
+      MarkdownView(blocks: Markdown.parse(body))
+    }
+  }
+
+  private func codeLine(_ mark: String, _ t: String, _ c: Color) -> some View {
+    HStack(spacing: z(6)) {
+      Text(mark).foregroundStyle(c).frame(width: z(12))
+      Text(t).lineLimit(1)
+    }
+    .font(.system(size: Zoom.s * 11, design: .monospaced))
+    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, z(8)).frame(height: z(18))
+    .background(c.opacity(0.13))
+  }
+}
+
+/// The box to write a comment on a line.
+struct LineComposer: View {
+  @ObservedObject var rv: Reviewing
+  let store: PRStore
+  let id: Int
+  let spot: Spot
+  @StateObject private var text: Box<String>
+  @StateObject private var sending = Box(false)
+  @FocusState private var focused: Bool
+
+  init(rv: Reviewing, store: PRStore, id: Int, spot: Spot, text: String) {
+    self.rv = rv; self.store = store; self.id = id; self.spot = spot
+    _text = StateObject(wrappedValue: Box(text))
+  }
+
+  var body: some View {
+    let words = text.v.trimmingCharacters(in: .whitespacesAndNewlines)
+    VStack(alignment: .leading, spacing: z(8)) {
+      HStack(spacing: z(6)) {
+        Text(spot.start.map { "Comment on lines \($0) to \(spot.line)" } ?? "Comment on line \(spot.line)")
+          .font(.system(size: Zoom.s * 11, weight: .semibold)).foregroundStyle(.secondary)
+        if spot.start == nil { Text("Shift-click another line for a range").font(.system(size: Zoom.s * 10.5)).foregroundStyle(.tertiary) }
+        Spacer()
+        if !spot.code.isEmpty, spot.side == "RIGHT" {
+          Button {
+            text.v += (text.v.isEmpty || text.v.hasSuffix("\n") ? "" : "\n") + "```suggestion\n" + spot.code + "\n```\n"
+            focused = true
+          } label: {
+            Label("Suggest a change", systemImage: "plus.forwardslash.minus").font(.system(size: Zoom.s * 11, weight: .medium))
+          }
+          .buttonStyle(.plain).foregroundStyle(.secondary).help("Write the lines as they should be. The author can take them with one click on GitHub.")
+        }
+      }
+      TextEditor(text: $text.v).font(.system(size: Zoom.s * 13)).scrollContentBackground(.hidden)
+        .focused($focused)
+        .frame(minHeight: z(60), maxHeight: z(220)).padding(z(6))
+        .background(RoundedRectangle(cornerRadius: z(9), style: .continuous).fill(Color(nsColor: .textBackgroundColor).opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: z(9), style: .continuous).strokeBorder(Color.accentColor.opacity(focused ? 0.6 : 0.2), lineWidth: 1))
+        .overlay(alignment: .topLeading) {
+          if text.v.isEmpty { Text("Leave a comment").font(.system(size: Zoom.s * 13)).foregroundStyle(.tertiary).padding(.horizontal, z(11)).padding(.vertical, z(6)).allowsHitTesting(false) }
+        }
+      HStack(spacing: z(8)) {
+        Text("Markdown works").font(.system(size: Zoom.s * 10.5)).foregroundStyle(.tertiary)
+        Spacer()
+        Button("Cancel") { rv.spot[id] = nil }.buttonStyle(.plain).font(.system(size: Zoom.s * 11.5, weight: .medium)).foregroundStyle(.secondary)
+          .keyboardShortcut(.cancelAction)
+        if spot.draft == nil {
+          pill("Comment now", primary: false, off: words.isEmpty || sending.v) {
+            sending.v = true
+            Task { _ = await rv.commentNow(store, id, spot, words); sending.v = false }
+          }
+          .help("Send this one comment now, on its own")
+        }
+        pill(spot.draft == nil ? (rv.drafts[id]?.isEmpty ?? true ? "Start a review" : "Add to review") : "Save", primary: true, off: words.isEmpty) {
+          rv.add(id, spot, words)
+        }
+        .keyboardShortcut(.return, modifiers: .command)
+        .help("Keep it with your review, and send them all together (⌘↩)")
+      }
+    }
+    .padding(z(10))
+    .background(RoundedRectangle(cornerRadius: z(11), style: .continuous).fill(Tone.well))
+    .onAppear { DispatchQueue.main.async { focused = true } }
+  }
+
+  private func pill(_ t: String, primary: Bool, off: Bool, _ run: @escaping () -> Void) -> some View {
+    Button(action: run) {
+      Text(t).font(.system(size: Zoom.s * 11.5, weight: .semibold))
+        .padding(.horizontal, z(12)).frame(height: z(26))
+        .foregroundStyle(primary ? Color.white : Color.primary)
+        .background(Capsule().fill(primary ? Color.accentColor : Color.primary.opacity(0.1)))
+        .contentShape(Capsule())
+    }
+    .buttonStyle(.plain).disabled(off).opacity(off ? 0.45 : 1)
+  }
+}
+
+/// What a thread can do: answer it, resolve it.
+struct ThreadAct {
+  let store: PRStore
+  let id: Int
+}
+
+/// The answer box and the Resolve button under a thread.
+struct ThreadFoot: View {
+  @ObservedObject var rv = Reviewing.shared
+  let act: ThreadAct
+  let thread: PRDetail.Thread
+  @StateObject private var text = Box("")
+  @StateObject private var open = Box(false)
+
+  var body: some View {
+    let busy = rv.busy.contains(thread.id)
+    VStack(alignment: .leading, spacing: z(6)) {
+      if open.v {
+        TextEditor(text: $text.v).font(.system(size: Zoom.s * 12.5)).scrollContentBackground(.hidden)
+          .frame(minHeight: z(44), maxHeight: z(140)).padding(z(5))
+          .background(RoundedRectangle(cornerRadius: z(8), style: .continuous).fill(Color(nsColor: .textBackgroundColor).opacity(0.6)))
+      }
+      HStack(spacing: z(8)) {
+        if open.v {
+          Button("Cancel") { open.v = false; text.v = "" }.buttonStyle(.plain).foregroundStyle(.secondary).keyboardShortcut(.cancelAction)
+          Spacer()
+          let words = text.v.trimmingCharacters(in: .whitespacesAndNewlines)
+          Button {
+            Task { if await rv.reply(act.store, act.id, thread: thread.id, words) { text.v = ""; open.v = false } }
+          } label: {
+            Text(busy ? "Sending" : "Reply").font(.system(size: Zoom.s * 11.5, weight: .semibold)).foregroundStyle(.white)
+              .padding(.horizontal, z(12)).frame(height: z(24)).background(Capsule().fill(Color.accentColor))
+          }
+          .buttonStyle(.plain).disabled(words.isEmpty || busy).opacity(words.isEmpty ? 0.45 : 1)
+          .keyboardShortcut(.return, modifiers: .command)
+        } else {
+          Button { open.v = true } label: {
+            Text("Reply").font(.system(size: Zoom.s * 11.5)).foregroundStyle(.secondary)
+              .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, z(9)).frame(height: z(26))
+              .background(RoundedRectangle(cornerRadius: z(7)).fill(Color(nsColor: .textBackgroundColor).opacity(0.5)))
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          Button {
+            Task { await rv.resolve(act.store, act.id, thread: thread.id, !thread.resolved) }
+          } label: {
+            Text(thread.resolved ? "Unresolve" : "Resolve").font(.system(size: Zoom.s * 11.5, weight: .semibold))
+              .padding(.horizontal, z(11)).frame(height: z(26)).foregroundStyle(.primary)
+              .background(Capsule().fill(Color.primary.opacity(0.09)))
+          }
+          .buttonStyle(.plain).disabled(busy)
+        }
+      }
+      .font(.system(size: Zoom.s * 11.5, weight: .medium))
+    }
+  }
+}
+
+// MARK: - The review bar
+
+/// At the foot of a pull request: how far the review has come, and the one button that sends it.
+struct ReviewBar: View {
+  @ObservedObject var rv: Reviewing
+  @ObservedObject var store: PRStore
+  let id: Int
+  let d: PRDetail
+  let files: [DiffFile]
+  let mine: Bool
+  let toFiles: () -> Void
+
+  var body: some View {
+    let drafts = rv.drafts[id]?.count ?? 0
+    let done = rv.viewedCount(id, files, d)
+    let open = rv.finishing == id
+    VStack(spacing: z(8)) {
+      if open { FinishReview(rv: rv, store: store, id: id, mine: mine, drafts: drafts) }
+      HStack(spacing: z(10)) {
+        if !files.isEmpty {
+          Button(action: toFiles) {
+            HStack(spacing: z(6)) {
+              ViewedRing(done: done, total: files.count)
+              Text("\(done) of \(files.count) viewed").font(.system(size: Zoom.s * 11.5, weight: .medium).monospacedDigit())
+            }
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain).foregroundStyle(.secondary).help("Go to the files (f)")
+        }
+        if drafts > 0 {
+          HStack(spacing: z(4)) {
+            Circle().fill(Ask.back.color).frame(width: z(6), height: z(6))
+            Text(drafts == 1 ? "1 comment waits" : "\(drafts) comments wait").font(.system(size: Zoom.s * 11.5, weight: .medium))
+          }
+          .foregroundStyle(.secondary)
+        }
+        Spacer(minLength: z(4))
+        Button { withAnimation(.snappy(duration: 0.22)) { rv.finishing = open ? nil : id } } label: {
+          HStack(spacing: z(5)) {
+            Text(mine ? (drafts > 0 ? "Send comments" : "Comment") : (drafts > 0 ? "Finish review" : "Review"))
+              .font(.system(size: Zoom.s * 12, weight: .semibold))
+            if drafts > 0 { Text("\(drafts)").font(.system(size: Zoom.s * 10.5, weight: .bold).monospacedDigit()).padding(.horizontal, z(5)).frame(height: z(16)).background(Capsule().fill(.white.opacity(0.25))) }
+            Image(systemName: "chevron.up").font(.system(size: Zoom.s * 9, weight: .bold)).rotationEffect(.degrees(open ? 180 : 0))
+          }
+          .padding(.horizontal, z(13)).frame(height: z(28)).foregroundStyle(.white)
+          .background(Capsule().fill(Status.approved.color))
+          .contentShape(Capsule())
+        }
+        .buttonStyle(.plain).help("Write the review and send it (r)")
+      }
+    }
+    .padding(.horizontal, z(12)).padding(.vertical, z(9))
+    .plate(RoundedRectangle(cornerRadius: z(16), style: .continuous), glass: true)
+    .padding(.horizontal, z(10)).padding(.bottom, z(10))
+  }
+}
+
+/// The review itself: a few words, the verdict, and send.
+struct FinishReview: View {
+  @ObservedObject var rv: Reviewing
+  let store: PRStore
+  let id: Int
+  let mine: Bool
+  let drafts: Int
+  @StateObject private var text: Box<String>
+  @StateObject private var verdict = Box("COMMENT")
+  @FocusState private var focused: Bool
+
+  init(rv: Reviewing, store: PRStore, id: Int, mine: Bool, drafts: Int) {
+    self.rv = rv; self.store = store; self.id = id; self.mine = mine; self.drafts = drafts
+    _text = StateObject(wrappedValue: Box(rv.summary[id] ?? ""))
+  }
+
+  private let choices: [(String, String, String, Color)] = [
+    ("COMMENT", "Comment", "bubble.left", Color.accentColor),
+    ("APPROVE", "Approve", "checkmark", Status.approved.color),
+    ("REQUEST_CHANGES", "Request changes", "arrow.uturn.backward", Status.blocked.color),
+  ]
+
+  var body: some View {
+    let words = text.v.trimmingCharacters(in: .whitespacesAndNewlines)
+    // GitHub needs words or a comment for anything but the yes.
+    let off = rv.sending.contains(id) || (verdict.v != "APPROVE" && words.isEmpty && drafts == 0)
+    let pick = choices.first { $0.0 == verdict.v } ?? choices[0]
+    VStack(alignment: .leading, spacing: z(10)) {
+      TextEditor(text: $text.v).font(.system(size: Zoom.s * 13)).scrollContentBackground(.hidden)
+        .focused($focused)
+        .frame(height: z(72)).padding(z(6))
+        .background(RoundedRectangle(cornerRadius: z(9), style: .continuous).fill(Color(nsColor: .textBackgroundColor).opacity(0.6)))
+        .overlay(alignment: .topLeading) {
+          if text.v.isEmpty { Text(mine ? "Leave a comment" : "Leave a summary, or just pick a verdict").font(.system(size: Zoom.s * 13)).foregroundStyle(.tertiary).padding(.horizontal, z(11)).padding(.vertical, z(6)).allowsHitTesting(false) }
+        }
+        .onChange(of: text.v) { _, v in rv.summary[id] = v }
+      HStack(spacing: z(6)) {
+        if !mine {
+          ForEach(choices, id: \.0) { c in
+            let on = verdict.v == c.0
+            Button { verdict.v = c.0 } label: {
+              HStack(spacing: z(5)) {
+                Image(systemName: c.2).font(.system(size: Zoom.s * 10, weight: .bold))
+                Text(c.1).font(.system(size: Zoom.s * 11.5, weight: .semibold))
+              }
+              .padding(.horizontal, z(11)).frame(height: z(26))
+              .foregroundStyle(on ? c.3 : Color.secondary)
+              .background(Capsule().fill(on ? c.3.opacity(0.16) : Color.primary.opacity(0.05)))
+              .overlay(Capsule().strokeBorder(on ? c.3.opacity(0.5) : .clear, lineWidth: 1))
+              .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+          }
+        }
+        Spacer(minLength: z(4))
+        if drafts > 0 {
+          Button("Discard") { rv.drafts[id] = nil; rv.finishing = nil }.buttonStyle(.plain)
+            .font(.system(size: Zoom.s * 11.5, weight: .medium)).foregroundStyle(.secondary).help("Delete the \(drafts) comments that wait")
+        }
+        Button {
+          Task { _ = await rv.submit(store, id, event: mine ? "COMMENT" : verdict.v, text: words) }
+        } label: {
+          Text(rv.sending.contains(id) ? "Sending" : (mine || verdict.v == "COMMENT" ? "Send" : pick.1))
+            .font(.system(size: Zoom.s * 12, weight: .semibold)).foregroundStyle(.white)
+            .padding(.horizontal, z(14)).frame(height: z(28))
+            .background(Capsule().fill(mine ? Color.accentColor : pick.3))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain).disabled(off).opacity(off ? 0.45 : 1)
+        .keyboardShortcut(.return, modifiers: .command)
+        .help("Send the review (⌘↩)")
+      }
+    }
+    .onAppear { DispatchQueue.main.async { focused = true } }
+    .transition(.move(edge: .bottom).combined(with: .opacity))
+  }
+}
+
+// MARK: - Reviewers
+
+/// The people on a pull request's review, each with what they said last.
+struct ReviewersRow: View {
+  let reviewers: [PRDetail.Reviewer]
+
+  var body: some View {
+    HStack(spacing: z(10)) {
+      ForEach(reviewers) { r in
+        let (icon, color): (String, Color) = r.state == "APPROVED" ? ("checkmark", Status.approved.color)
+          : r.state == "CHANGES_REQUESTED" ? ("arrow.uturn.backward", Status.blocked.color)
+          : r.state == "REQUESTED" ? ("clock", Color.secondary) : ("bubble.left", Color.secondary)
+        HStack(spacing: z(5)) {
+          Face(login: r.login, url: r.avatar, size: 18)
+            .overlay(alignment: .bottomTrailing) {
+              Image(systemName: icon).font(.system(size: Zoom.s * 6.5, weight: .heavy)).foregroundStyle(.white)
+                .frame(width: z(11), height: z(11)).background(Circle().fill(r.state == "REQUESTED" || r.state == "COMMENTED" ? Color.gray : color))
+                .offset(x: z(3), y: z(3))
+            }
+          Text(r.login).font(.system(size: Zoom.s * 11.5, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .help(r.login + ": " + (["APPROVED": "approved", "CHANGES_REQUESTED": "asked for changes", "REQUESTED": "asked to review, not yet", "COMMENTED": "commented", "DISMISSED": "dismissed"][r.state] ?? r.state.lowercased()))
+      }
+    }
+  }
+}
+
+// MARK: - The review list, by person
+
+/// Above the list of pull requests to review: one chip for each author, to see only theirs.
+struct PeopleStrip: View {
+  @ObservedObject var nav: Nav
+  let asks: [PR]
+  var small = false
+
+  var body: some View {
+    let authors = Dictionary(grouping: asks, by: \.author).map { (login: $0.key, prs: $0.value) }
+      .sorted { a, b in
+        let x = a.prs.filter { $0.ask?.yours == true }.count, y = b.prs.filter { $0.ask?.yours == true }.count
+        return x != y ? x > y : a.login < b.login
+      }
+    if authors.count > 1 {
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: z(4)) {
+          chip(nil, "Everyone", asks.filter { $0.ask?.yours == true }.count, avatar: "")
+          ForEach(authors, id: \.login) { a in
+            chip(a.login, a.login, a.prs.filter { $0.ask?.yours == true }.count, avatar: a.prs.first?.avatar ?? "")
+          }
+        }
+        .padding(.horizontal, z(small ? 8 : 4))
+      }
+    }
+  }
+
+  private func chip(_ login: String?, _ title: String, _ count: Int, avatar: String) -> some View {
+    let on = nav.person == login
+    return Button { Feel.play(.step); withAnimation(.snappy(duration: 0.2)) { nav.person = on ? nil : login } } label: {
+      HStack(spacing: z(5)) {
+        if let login { Face(login: login, url: avatar, size: small ? 14 : 16) }
+        Text(title).font(.system(size: Zoom.s * (small ? 11 : 12), weight: .medium)).foregroundStyle(on ? Color.primary : Color.secondary)
+        if count > 0 { Text("\(count)").font(.system(size: Zoom.s * (small ? 10 : 11), weight: .semibold).monospacedDigit()).foregroundStyle(Ask.new.color) }
+      }
+      .padding(.leading, z(login == nil ? 10 : 4)).padding(.trailing, z(10)).frame(height: z(small ? 22 : 26))
+      .background(Capsule().fill(Color.primary.opacity(on ? 0.13 : 0.05)))
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .help(login.map { "Only the pull requests \($0) wrote" } ?? "Everyone's pull requests")
+  }
+}
+
+// MARK: - Window and keys
+
+/// The window a view is in, for keys that belong to that window only.
+final class WindowRef { weak var window: NSWindow? }
+
+struct WindowReader: NSViewRepresentable {
+  let ref: WindowRef
+  func makeNSView(context: Context) -> NSView { let v = Probe(); v.ref = ref; return v }
+  func updateNSView(_ v: NSView, context: Context) {}
+  private final class Probe: NSView {
+    var ref: WindowRef?
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); ref?.window = window }
+  }
+}
+
+/// True while the person types into a text box, so a letter is a letter and not a key command.
+@MainActor func typing(_ w: NSWindow?) -> Bool {
+  guard let r = w?.firstResponder else { return false }
+  if let t = r as? NSTextView { return t.isEditable }
+  return r is NSTextField
+}
+
+// MARK: - Pictures
+
+extension PRStore {
+  /// The pictures' pull request to review: someone else's, a few files, one thread open on a line, a comment
+  /// waiting, a file already viewed.
+  func dressDemoReview(_ d: inout PRDetail, _ pr: PR?) {
+    guard let pr, pr.ask != nil else { return }
+    d.author = pr.author
+    d.headOid = "c3d4e5f6a7"
+    d.myLastOid = pr.ask == .back ? "b2c3d4e5f6" : nil
+    d.myLastAt = pr.rounds.last?.at
+    d.diff = (d.diff ?? "") + "\n" + """
+    diff --git a/web/src/billing/InvoiceRow.tsx b/web/src/billing/InvoiceRow.tsx
+    index 3c4d5e6..7f8a9b0 100644
+    --- a/web/src/billing/InvoiceRow.tsx
+    +++ b/web/src/billing/InvoiceRow.tsx
+    @@ -1,14 +1,22 @@
+     import { formatMoney } from "../money";
+    +import { downloadPdf } from "./pdf";
+
+     export function InvoiceRow({ invoice }: { invoice: Invoice }) {
+    -  const total = invoice.lines.reduce((a, l) => a + l.amount, 0);
+    +  // Totals come from the server now, so rounding matches the PDF.
+    +  const total = invoice.total;
+       return (
+         <tr>
+           <td>{invoice.number}</td>
+           <td>{formatMoney(total, invoice.currency)}</td>
+    +      <td>
+    +        <button onClick={() => downloadPdf(invoice.id)}>Download</button>
+    +      </td>
+         </tr>
+       );
+     }
+    diff --git a/web/src/billing/pdf.ts b/web/src/billing/pdf.ts
+    new file mode 100644
+    --- /dev/null
+    +++ b/web/src/billing/pdf.ts
+    @@ -0,0 +1,9 @@
+    +export async function downloadPdf(id: string) {
+    +  const res = await fetch(`/api/invoices/${id}/pdf`);
+    +  if (!res.ok) throw new Error("PDF failed: " + res.status);
+    +  const blob = await res.blob();
+    +  const url = URL.createObjectURL(blob);
+    +  window.open(url, "_blank");
+    +  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    +}
+    +
+    """
+    d.changedFiles = 4
+    d.viewed = ["Tests/SyncTests/QueueTests.swift": "VIEWED", "web/src/billing/pdf.ts": "UNVIEWED", "Sources/Sync/Queue.swift": pr.ask == .back ? "DISMISSED" : "UNVIEWED"]
+    let now = Date()
+    d.reviewers = [.init(login: "you", avatar: "", state: pr.ask == .back ? "CHANGES_REQUESTED" : "REQUESTED"),
+                   .init(login: "sam", avatar: "", state: "APPROVED"), .init(login: "review-agent", avatar: "", state: "COMMENTED")]
+    let thread = PRDetail.Thread(id: "tt1", path: "web/src/billing/InvoiceRow.tsx", line: 7, resolved: false, outdated: false,
+                                 hunk: "@@ -1,14 +1,22 @@\n+  // Totals come from the server now, so rounding matches the PDF.\n+  const total = invoice.total;",
+                                 notes: [.init(id: "tn1", author: "sam", body: "Is `invoice.total` already in the smallest unit, like the lines were?", at: now.addingTimeInterval(-7200)),
+                                         .init(id: "tn2", author: pr.author, body: "Yes, cents. Same as before.", at: now.addingTimeInterval(-5000))],
+                                 side: "RIGHT", start: nil)
+    d.events.append(.init(id: "rv1", review: true, author: "sam", state: "COMMENTED", body: "", at: now.addingTimeInterval(-7200), key: "rv1", threads: [thread]))
+    d.events.sort { $0.at < $1.at }
+    if Reviewing.shared.drafts[pr.id] == nil {
+      Reviewing.shared.drafts[pr.id] = [Draft(path: "web/src/billing/pdf.ts", line: 6, side: "RIGHT", body: "Opening a new tab gets blocked in Safari after an await. A link with `download` works everywhere:\n\n```suggestion\n  const a = Object.assign(document.createElement(\"a\"), { href: url, download: `invoice-${id}.pdf` });\n  a.click();\n```")]
+    }
+  }
+}

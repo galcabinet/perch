@@ -43,7 +43,7 @@ struct ServerRow: View {
     .frame(height: rowHeight)
     .background(RoundedRectangle(cornerRadius: z(9), style: .continuous).fill(Color.primary.opacity(h.v ? 0.07 : 0)))
     .opacity(stopping ? 0.45 : 1)
-    .onHover { h.v = $0 }
+    .onHover { Hover.set(h, $0) }
     .disabled(stopping)
   }
 }
@@ -93,6 +93,7 @@ struct JobRow: View {
 struct RunButton: View {
   @ObservedObject var store: RunStore
   let project: Project
+  var side = false  // in the sidebar: a small quiet play mark, not a blue button
   @StateObject private var open = Box(false)
 
   var body: some View {
@@ -100,6 +101,10 @@ struct RunButton: View {
     Button {
       if simple { store.run(project) } else { store.loadBranches(project); open.v.toggle() }
     } label: {
+      if side {
+        Image(systemName: "play.fill").font(.system(size: Zoom.s * 9, weight: .bold)).foregroundStyle(.secondary)
+          .frame(width: z(22), height: z(22)).glass(Circle(), plain: Color.primary.opacity(0.08)).contentShape(Circle())
+      } else {
       HStack(spacing: z(4)) {
         Image(systemName: "play.fill").font(.system(size: Zoom.s * 8.5, weight: .bold))
         Text("Run").font(.system(size: Zoom.s * 11, weight: .semibold))
@@ -107,12 +112,13 @@ struct RunButton: View {
       }
       .padding(.horizontal, z(10)).frame(height: z(24)).foregroundStyle(.white)
       .glass(Capsule(), tint: .accentColor, plain: Color.accentColor.opacity(0.4)).contentShape(Capsule())
+      }
     }
     .buttonStyle(.plain)
     .disabled(store.jobs[project.id] != nil)
     .opacity(store.jobs[project.id] != nil ? 0.4 : 1)
     .help(simple ? "Run: \(project.command)" : "Choose how to run it")
-    .popover(isPresented: $open.v, arrowEdge: .bottom) {
+    .popover(isPresented: $open.v, arrowEdge: side ? .trailing : .bottom) {
       VStack(alignment: .leading, spacing: z(4)) {
         if project.runs.contains(where: \.asksBranch) {
           HStack(spacing: z(8)) {
@@ -172,7 +178,7 @@ struct MoreRow: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .onHover { h.v = $0 }
+    .onHover { Hover.set(h, $0) }
   }
 }
 

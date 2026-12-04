@@ -209,8 +209,10 @@ extension PRStore {
                         .init(id: "c3d4e5f6a7", message: "Drop the connection between two edits in the test", author: "build-agent", at: ago(6), state: "SUCCESS")],
                        checks: [.init(id: "0", name: "unit tests", state: "SUCCESS", url: "", seconds: 94), .init(id: "1", name: "build", state: "SUCCESS", url: "", seconds: 212)],
                        events: ev, diff: diff, diffNote: nil, fetched: now)
-      parsed[id] = Parsed.make(d)
-      details[id] = d
+      var dressed = d
+      dressDemoReview(&dressed, pr)
+      parsed[id] = Parsed.make(dressed)
+      details[id] = dressed
       return
     }
     var events: [PRDetail.Event] = rounds.enumerated().map { i, r in
@@ -235,8 +237,10 @@ extension PRStore {
                       .init(id: "2", name: "lint", state: "SUCCESS", url: "", seconds: 31),
                       .init(id: "3", name: "preview deploy", state: "SKIPPED", url: "", seconds: nil)],
                      events: events, diff: diff, diffNote: nil, fetched: now)
-    parsed[id] = Parsed.make(d)
-    details[id] = d
+    var dressed = d
+    dressDemoReview(&dressed, pr)
+    parsed[id] = Parsed.make(dressed)
+    details[id] = dressed
   }
 }
 

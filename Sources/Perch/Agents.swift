@@ -383,7 +383,7 @@ private struct AgentRow: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .onHover { h.v = $0 }
+    .onHover { Hover.set(h, $0) }
   }
 }
 

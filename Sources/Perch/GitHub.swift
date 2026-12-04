@@ -30,6 +30,21 @@ struct PRDetail: Codable, Equatable {
   var diff: String?
   var diffNote: String?
   var fetched: Date
+  /// Added later, so a copy saved by an older Perch still reads: all of them may be missing.
+  var headOid: String?
+  /// Each file's "Viewed" box on GitHub: VIEWED, UNVIEWED, or DISMISSED (changed since it was viewed).
+  var viewed: [String: String]?
+  /// The commit your newest review was about. What came after it is "since your review".
+  var myLastOid: String?
+  var myLastAt: Date?
+  var reviewers: [Reviewer]?
+
+  struct Reviewer: Codable, Equatable, Identifiable {
+    var login: String
+    var avatar: String
+    var state: String  // APPROVED, CHANGES_REQUESTED, COMMENTED, REQUESTED
+    var id: String { login }
+  }
 
   struct Commit: Codable, Equatable, Identifiable {
     var id: String
@@ -74,6 +89,8 @@ struct PRDetail: Codable, Equatable {
     var outdated: Bool
     var hunk: String
     var notes: [Note]
+    var side: String?   // RIGHT: the new file, LEFT: the old one
+    var start: Int?     // the first line, when it is about several
   }
   struct Note: Codable, Equatable, Identifiable {
     var id: String
@@ -152,12 +169,15 @@ enum GitHub {
   }
 
   static let query = """
-  query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){
-  id number title url state isDraft createdAt body additions deletions changedFiles headRefName baseRefName
+  query($o:String!,$r:String!,$n:Int!){viewer{login} repository(owner:$o,name:$r){pullRequest(number:$n){
+  id number title url state isDraft createdAt body additions deletions changedFiles headRefName baseRefName headRefOid
   author{login}
+  files(first:100){nodes{path viewerViewedState}}
+  reviewRequests(first:20){nodes{requestedReviewer{... on User{login avatarUrl(size:64)}}}}
+  latestReviews(first:20){nodes{author{login avatarUrl(size:64)} state}}
   comments(last:100){nodes{id author{login} body createdAt}}
-  reviews(last:100){nodes{id author{login} state body submittedAt}}
-  reviewThreads(first:100){nodes{id isResolved isOutdated path line comments(first:40){nodes{id author{login} body createdAt diffHunk pullRequestReview{id}}}}}
+  reviews(last:100){nodes{id author{login} state body submittedAt commit{oid}}}
+  reviewThreads(first:100){nodes{id isResolved isOutdated path line startLine diffSide comments(first:40){nodes{id author{login} body createdAt diffHunk pullRequestReview{id}}}}}
   commits(last:100){totalCount nodes{commit{oid messageHeadline committedDate author{name user{login}} statusCheckRollup{state}}}}
   last:commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename ... on CheckRun{name conclusion status detailsUrl startedAt completedAt} ... on StatusContext{context state targetUrl}}}}}}}
   }}}
@@ -168,7 +188,9 @@ enum GitHub {
     guard parts.count == 2 else { return nil }
     async let page = graphql(query, ["o": parts[0], "r": parts[1], "n": n])
     async let change = diff(repo, n)
-    guard let pr = ((await page)?["repository"] as? [String: Any])?["pullRequest"] as? [String: Any] else { return nil }
+    let data = await page
+    guard let pr = (data?["repository"] as? [String: Any])?["pullRequest"] as? [String: Any] else { return nil }
+    let me = ((data?["viewer"] as? [String: Any])?["login"] as? String ?? "").lowercased()
     let iso = ISO8601DateFormatter()
     func nodes(_ o: [String: Any], _ k: String) -> [[String: Any]] { (o[k] as? [String: Any])?["nodes"] as? [[String: Any]] ?? [] }
     func login(_ o: [String: Any]) -> String { (o["author"] as? [String: Any])?["login"] as? String ?? "ghost" }
@@ -189,7 +211,27 @@ enum GitHub {
         id: t["id"] as? String ?? UUID().uuidString, path: t["path"] as? String ?? "", line: t["line"] as? Int,
         resolved: t["isResolved"] as? Bool ?? false, outdated: t["isOutdated"] as? Bool ?? false,
         hunk: first["diffHunk"] as? String ?? "",
-        notes: notes.map { .init(id: $0["id"] as? String ?? UUID().uuidString, author: login($0), body: $0["body"] as? String ?? "", at: date($0["createdAt"])) }))
+        notes: notes.map { .init(id: $0["id"] as? String ?? UUID().uuidString, author: login($0), body: $0["body"] as? String ?? "", at: date($0["createdAt"])) },
+        side: t["diffSide"] as? String, start: t["startLine"] as? Int))
+    }
+    var myLastOid: String?, myLastAt: Date?
+    for r in nodes(pr, "reviews") where login(r).lowercased() == me {
+      guard let at = r["submittedAt"] as? String, let oid = (r["commit"] as? [String: Any])?["oid"] as? String else { continue }
+      if myLastAt == nil || date(at) > myLastAt! { myLastAt = date(at); myLastOid = oid }
+    }
+    var viewed: [String: String] = [:]
+    for f in nodes(pr, "files") { if let p = f["path"] as? String { viewed[p] = f["viewerViewedState"] as? String ?? "UNVIEWED" } }
+    // Who reviews it: what each said last, then the ones asked who have not said anything yet.
+    var reviewers: [PRDetail.Reviewer] = []
+    for r in nodes(pr, "latestReviews") {
+      let a = r["author"] as? [String: Any]
+      guard let l = a?["login"] as? String, l.lowercased() != login(pr).lowercased() else { continue }
+      reviewers.append(.init(login: l, avatar: a?["avatarUrl"] as? String ?? "", state: r["state"] as? String ?? "COMMENTED"))
+    }
+    for r in nodes(pr, "reviewRequests") {
+      guard let u = r["requestedReviewer"] as? [String: Any], let l = u["login"] as? String else { continue }
+      if let i = reviewers.firstIndex(where: { $0.login == l }) { reviewers[i].state = "REQUESTED" }
+      else { reviewers.append(.init(login: l, avatar: u["avatarUrl"] as? String ?? "", state: "REQUESTED")) }
     }
     for r in nodes(pr, "reviews") {
       guard let at = r["submittedAt"] as? String else { continue }  // not sent yet
@@ -228,7 +270,39 @@ enum GitHub {
       additions: pr["additions"] as? Int ?? 0, deletions: pr["deletions"] as? Int ?? 0, changedFiles: pr["changedFiles"] as? Int ?? 0,
       head: pr["headRefName"] as? String ?? "", base: pr["baseRefName"] as? String ?? "",
       commitCount: (pr["commits"] as? [String: Any])?["totalCount"] as? Int ?? commits.count,
-      commits: commits, checks: checks, events: events, diff: d.text, diffNote: d.note, fetched: Date())
+      commits: commits, checks: checks, events: events, diff: d.text, diffNote: d.note, fetched: Date(),
+      headOid: pr["headRefOid"] as? String, viewed: viewed, myLastOid: myLastOid, myLastAt: myLastAt, reviewers: reviewers)
+  }
+
+  /// A query or a change, with GitHub's own words when it says no.
+  static func call(_ query: String, _ vars: [String: Any]) async -> (data: [String: Any]?, error: String?) {
+    var req = URLRequest(url: URL(string: "https://api.github.com/graphql")!)
+    req.httpMethod = "POST"
+    req.setValue("bearer \(await auth())", forHTTPHeaderField: "Authorization")
+    req.httpBody = try? JSONSerialization.data(withJSONObject: ["query": query, "variables": vars])
+    guard let (d, _) = try? await session.data(for: req), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return (nil, "GitHub could not be reached") }
+    let err = (o["errors"] as? [[String: Any]])?.first?["message"] as? String
+    return (o["data"] as? [String: Any], err)
+  }
+
+  /// What changed between two commits, as one diff: the "since your review" view.
+  static func compare(_ repo: String, _ from: String, _ to: String) async -> (text: String?, note: String?) {
+    var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(repo)/compare/\(from)...\(to)")!)
+    req.setValue("bearer \(await auth())", forHTTPHeaderField: "Authorization")
+    req.setValue("application/vnd.github.v3.diff", forHTTPHeaderField: "Accept")
+    guard let (d, resp) = try? await session.data(for: req), let http = resp as? HTTPURLResponse else { return (nil, "The changes could not be read") }
+    if http.statusCode == 200 { return (String(decoding: d, as: UTF8.self), nil) }
+    if http.statusCode == 404 { return (nil, "The commit you reviewed is gone: the branch was rewritten. Showing every change.") }
+    return (nil, "The changes since your review could not be read")
+  }
+
+  /// Runs the failed jobs of a GitHub Actions run again.
+  static func rerunFailed(_ repo: String, run: String) async -> Bool {
+    var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(repo)/actions/runs/\(run)/rerun-failed-jobs")!)
+    req.httpMethod = "POST"
+    req.setValue("bearer \(await auth())", forHTTPHeaderField: "Authorization")
+    guard let (_, resp) = try? await session.data(for: req), let http = resp as? HTTPURLResponse else { return false }
+    return http.statusCode == 201
   }
 }
 

@@ -70,6 +70,7 @@ final class DropWindow: NSPanel {
     watchers = []
     guard shown else { return }
     shown = false
+    Hover.clear()
     closedAt = Date()
     ignoresMouseEvents = true
     NSAnimationContext.runAnimationGroup({ c in
@@ -123,7 +124,6 @@ struct DropRoot: View {
         else if let o = nav.opened { DetailView(store: prs, opened: o).id(o.id) }
       }
       PRFooter(store: prs, review: review.v, focus: Repos.many ? nav.focus : nil, quiet: true)
-      if home { commands }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .background(PeekGlass())
@@ -133,36 +133,52 @@ struct DropRoot: View {
   }
 
   static var bar: CGFloat { z(48) }
-  /// The one row under the list: the way into the app, and the few commands as small buttons.
-  static var commandsHeight: CGFloat { z(46) }
+  /// The sheet has no row of its own for commands: they sit at the right of its top bar, as four quiet
+  /// marks, so the list starts at the top and nothing waits under it.
+  static var commandsHeight: CGFloat { 0 }
+}
 
-  private var commands: some View {
-    HStack(spacing: z(4)) {
-      Button { app?.drop?.orderOut(nil); app?.showWindow() } label: {
-        HStack(spacing: z(6)) {
-          Text("Open Perch").font(.system(size: Zoom.s * 12.5, weight: .medium))
-          Image(systemName: "arrow.up.right").font(.system(size: Zoom.s * 10, weight: .semibold))
-        }
-        .foregroundStyle(.secondary).padding(.horizontal, z(10)).frame(height: z(28)).contentShape(Rectangle())
-      }
-      .buttonStyle(.plain).help("Open the Perch app")
-      Spacer(minLength: 0)
-      IconButton(icon: "arrow.clockwise", help: "Refresh") { app?.refreshAll() }
-      IconButton(icon: "gearshape", help: "Settings") { app?.drop?.orderOut(nil); app?.openSettings() }
+/// Refresh, Settings, the app and the rest, at the right of the sheet's top bar. Plain marks with no
+/// plate, lit only under the pointer, so the two lists stay what the eye goes to.
+struct DropTools: View {
+  private var app: AppDelegate? { NSApp.delegate as? AppDelegate }
+
+  var body: some View {
+    HStack(spacing: z(2)) {
+      Tool(icon: "arrow.clockwise", help: "Refresh (⌘R)") { app?.refreshAll() }
+      Tool(icon: "gearshape", help: "Settings (⌘,)") { app?.drop?.orderOut(nil); app?.openSettings() }
+      Tool(icon: "arrow.up.forward.app", help: "Open Perch") { app?.drop?.orderOut(nil); app?.showWindow() }
       Menu {
+        Button("Perch Wrapped") { app?.openWrapped() }
         Button("Check for Updates…") { app?.checkForUpdates() }
         Divider()
         Text("Perch \(Updater.current)")
         Button("Quit Perch") { NSApp.terminate(nil) }
       } label: {
-        Image(systemName: "ellipsis").font(.system(size: Zoom.s * 13, weight: .semibold)).foregroundStyle(.secondary)
-          .frame(width: z(28), height: z(28)).contentShape(Rectangle())
+        Image(systemName: "ellipsis").font(.system(size: Zoom.s * 12.5, weight: .medium))
+          .frame(width: z(26), height: z(26)).contentShape(Rectangle())
       }
-      .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("More")
+      .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().foregroundStyle(.secondary).help("More")
     }
-    .padding(.horizontal, z(8))
-    .frame(height: DropRoot.commandsHeight)
-    .overlay(alignment: .top) { Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1) }
+  }
+
+  private struct Tool: View {
+    let icon: String
+    let help: String
+    let action: () -> Void
+    @StateObject private var h = Box(false)
+    var body: some View {
+      Button(action: action) {
+        Image(systemName: icon).font(.system(size: Zoom.s * 12.5, weight: .medium))
+          .foregroundStyle(h.v ? Color.primary : Color.secondary)
+          .frame(width: z(26), height: z(26))
+          .background(RoundedRectangle(cornerRadius: z(7), style: .continuous).fill(Color.primary.opacity(h.v ? 0.08 : 0)))
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain).help(help)
+      .onHover { Hover.set(h, $0) }
+      .animation(.easeOut(duration: 0.1), value: h.v)
+    }
   }
 }
 

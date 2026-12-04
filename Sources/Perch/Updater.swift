@@ -2,7 +2,7 @@ import AppKit
 import Security
 
 /// Keeps the app on the latest published build. It asks where "latest" points, and when that is newer it
-/// downloads the build, checks it was signed by the same signer as this copy, swaps the app and starts it again.
+/// downloads the build, checks it was signed with Perch's certificate, swaps the app and starts it again.
 /// The swap waits until the window is out of sight, so it never happens under the user's hands.
 @MainActor
 enum Updater {
@@ -78,12 +78,15 @@ enum Updater {
     return r.ok && fm.fileExists(atPath: app.path) ? app : nil
   }
 
-  /// True when `url` satisfies this running copy's own signing requirement: same app id, same certificate.
+  /// What every published build is signed with: Perch's app id and Perch's own certificate. A copy built on a Mac
+  /// without that certificate is signed ad hoc, and its own signature matches no release, so the new build is held
+  /// to this fixed rule and not to the running copy's.
+  static let requirement = #"identifier "dev.perch.Perch" and certificate leaf = H"cf455986ab4c4e89269a3307ec4b784731115f56""#
+
+  /// True when the app at `url` was signed by Perch.
   static func sameSigner(_ url: URL) -> Bool {
-    var me: SecCode?, mine: SecStaticCode?, req: SecRequirement?, other: SecStaticCode?
-    guard SecCodeCopySelf([], &me) == errSecSuccess, let me,
-          SecCodeCopyStaticCode(me, [], &mine) == errSecSuccess, let mine,
-          SecCodeCopyDesignatedRequirement(mine, [], &req) == errSecSuccess, let req,
+    var req: SecRequirement?, other: SecStaticCode?
+    guard SecRequirementCreateWithString(requirement as CFString, [], &req) == errSecSuccess, let req,
           SecStaticCodeCreateWithPath(url as CFURL, [], &other) == errSecSuccess, let other else { return false }
     let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate)
     return SecStaticCodeCheckValidity(other, flags, req) == errSecSuccess

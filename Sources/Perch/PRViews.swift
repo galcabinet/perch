@@ -15,14 +15,17 @@ struct PRRow: View, Equatable {
   let chats: [Chat]
   var narrow = false
   var history = true  // every review dot, or only the last
+  var open = false    // this is the pull request being read
   var quick = false  // the quick look: the name and what it waits for, nothing more
+  var roomy = false  // the app's list: a mark, the title and a time, with air around them
+  var waiting = 0    // your comments on it that wait for the review to be sent
   let minute: Int  // changes once a minute, so "5m ago" stays true
   let store: PRStore
   @StateObject private var pressBox = Box(false)
 
   static func == (a: PRRow, b: PRRow) -> Bool {
     a.pr == b.pr && a.first == b.first && a.last == b.last && a.thumb === b.thumb && a.merging == b.merging && a.merged == b.merged
-      && a.sent == b.sent && a.fresh == b.fresh && a.chats == b.chats && a.narrow == b.narrow && a.quick == b.quick && a.history == b.history && a.minute == b.minute
+      && a.sent == b.sent && a.fresh == b.fresh && a.chats == b.chats && a.narrow == b.narrow && a.quick == b.quick && a.history == b.history && a.open == b.open && a.waiting == b.waiting && a.roomy == b.roomy && a.minute == b.minute
   }
   @StateObject private var hoverBox = Box(false)
   private var hover: Bool { hoverBox.v }
@@ -41,6 +44,116 @@ struct PRRow: View, Equatable {
   }
 
   var body: some View {
+    Group { if quick { small } else { full } }
+    .padding(.horizontal, z(10))
+    .frame(height: z(roomy ? 46 : quick ? 42 : 54))
+    // The one open beside the list, on the full screen desk, stays marked.
+    .background(RoundedRectangle(cornerRadius: z(8)).fill(Color.primary.opacity(open ? 0.14 : hover ? 0.07 : 0)))
+    .background { if fresh { FreshGlow(color: pr.status.color) } }
+    .contentShape(Rectangle())
+    .help(pr.title)
+    // Pointing at a row with news is looking at it.
+    // Pointing at a row is the moment before a click: the page is read now, if it is not current, so it opens ready.
+    .onHover { Hover.set(hoverBox, $0, row: true); if $0 { store.seen(pr.id); store.warm(pr.id, stamp: pr.stamp, first: true) } }
+    .onTapGesture {
+      // The pull request opens here, in the window. With Command held it opens on GitHub.
+      if NSEvent.modifierFlags.contains(.command) { openLink(pr.url) } else { store.open(pr.id) }
+    }
+    .contextMenu {
+      Button("Open") { store.open(pr.id) }
+      if pr.ask != nil { Button("Review the files") { store.open(pr.id, tab: .files) } }
+      Button("Open on GitHub") { openLink(pr.url) }
+      ForEach(chats.prefix(4)) { c in Button("Open the chat: \(c.title)") { T3.open(c) } }
+      Button("Copy link") {
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(pr.url, forType: .string)
+        Feel.play(.copied)
+      }
+      Divider()
+      if pr.ask == nil { Button(pr.sentAt != nil || sent ? "Send to Slack again" : "Send to Slack for review") { store.sendToSlack(pr) } }
+      if pr.ask == nil, pr.status == .blocked, !chats.isEmpty { Button("Send the review to the chat") { store.relay(pr) } }
+      if let a = pr.ask, a != .approved { Button("Approve") { Task { _ = await store.review(pr.id, "APPROVE", "") } } }
+      if pr.ciFailed { Button("See the failed checks") { store.open(pr.id, tab: .checks) } }
+      if pr.canMerge { Button("Squash and merge") { store.merge(pr) } }
+      if pr.conflicting, pr.ask == nil { Button("Resolve conflicts") { store.openClash(pr) } }
+    }
+  }
+
+  /// The small views (the quick look and the sheet under the menu bar): a small dot is the only color,
+  /// then the title and one grey line. The age sits on the right; under the pointer it makes room for the one action.
+  private var small: some View {
+    HStack(spacing: z(11)) {
+      ZStack {
+        VStack(spacing: 0) {
+          Rectangle().fill((pr.kind == .stack || pr.hasParent) && !first ? Color.primary.opacity(0.12) : .clear).frame(width: z(1.5))
+          Rectangle().fill((pr.kind == .stack || pr.hasChild) && !last ? Color.primary.opacity(0.12) : .clear).frame(width: z(1.5))
+        }
+        if roomy { mark } else { Circle().fill(pr.dot).frame(width: z(7), height: z(7)).opacity(pr.status == .checking ? 0.45 : 1) }
+      }
+      .frame(width: z(roomy ? 20 : 10))
+      VStack(alignment: .leading, spacing: z(2)) {
+        Text(pr.title).font(.system(size: Zoom.s * (roomy ? 14 : 13), weight: .medium)).lineLimit(1).truncationMode(.tail)
+        if !roomy { Text(meta).font(.system(size: Zoom.s * 11)).foregroundStyle(.secondary).lineLimit(1) }
+      }
+      Spacer(minLength: z(8))
+      if merged {
+        Text("Merged").font(.system(size: Zoom.s * 11, weight: .semibold)).foregroundStyle(Status.approved.color)
+      } else if hover || merging != nil {
+        if !chats.isEmpty { ChatButton(chats: chats) }
+        if pr.canMerge || (merging != nil && !pr.inStack) {
+          quiet(merging ?? "Merge", help: "Squash and merge into main") { store.merge(pr) }
+        } else if pr.conflicting, pr.ask == nil {
+          quiet("Resolve", help: "See the conflicts and pick what to keep") { store.openClash(pr) }
+        } else if let a = pr.ask, a.yours {
+          quiet("Review", help: a == .new ? "Open its files and review" : "The author changed it since your review") { store.open(pr.id, tab: .files) }
+        }
+      } else if let at = pr.sentAt ?? pr.pendingSince ?? pr.rounds.last?.at {
+        Text(ago(at)).font(.system(size: Zoom.s * 11, design: .rounded).monospacedDigit()).foregroundStyle(.tertiary)
+      }
+    }
+  }
+
+  /// Where it stands, as one small mark: the color says how it is, the shape says why. The words are a pointer away.
+  private var mark: some View {
+    let quiet = pr.ask == nil && (pr.status == .unreviewed || pr.status == .checking) && !pr.ciFailed && !pr.conflicting
+    let color = pr.conflicting || pr.ciFailed ? Status.blocked.color : pr.dot
+    let icon = pr.conflicting ? "arrow.triangle.merge" : pr.ciFailed ? "xmark" : pr.ask?.icon ?? pr.status.icon
+    return ZStack {
+      if quiet { Circle().strokeBorder(Color.secondary.opacity(0.6), lineWidth: z(1.5)).frame(width: z(13), height: z(13)) }
+      else {
+        Circle().fill(color).frame(width: z(18), height: z(18))
+        Image(systemName: icon).font(.system(size: Zoom.s * 8.5, weight: .heavy)).foregroundStyle(pr.status == .waiting && color == pr.dot && pr.ask == nil ? Color.black.opacity(0.75) : .white)
+      }
+    }
+    .help(meta)
+  }
+
+  /// The grey line of a small row: the number, then who wrote it or what it waits for.
+  private var meta: String {
+    var parts = ["#\(pr.number)"]
+    if pr.ask != nil {
+      parts.append(pr.author)
+      if waiting > 0 { parts.append(waiting == 1 ? "1 comment not sent" : "\(waiting) comments not sent") }
+      else if pr.ask == .back { parts.append("changed since your review") }
+    } else if let step = merging { parts.append(step) }
+    else if pr.ciFailed { parts.append("Checks failed") }
+    else if pr.conflicting { parts.append("Conflicts") }
+    else if pr.sentAt != nil { parts.append("Waiting for review") }
+    else if pr.pendingSince != nil { parts.append(pr.rounds.isEmpty ? "No review yet" : "Needs a new review") }
+    else { parts.append(pr.note.isEmpty ? pr.status.label : pr.note) }
+    return parts.joined(separator: " · ")
+  }
+
+  private func quiet(_ title: String, help: String, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Text(title).font(.system(size: Zoom.s * 11.5, weight: .semibold)).foregroundStyle(.primary)
+        .padding(.horizontal, z(10)).frame(height: z(24))
+        .background(Capsule().fill(Color.primary.opacity(0.09)))
+        .contentShape(Capsule())
+    }
+    .buttonStyle(.plain).disabled(merging != nil).help(help)
+  }
+
+  private var full: some View {
     HStack(spacing: z(12)) {
       ZStack {
         // The line that ties a stack together.
@@ -130,39 +243,10 @@ struct PRRow: View, Equatable {
       } else if pr.conflicting, pr.ask == nil {
         pill("arrow.triangle.merge", "Resolve", Status.blocked.color, help: "See the conflicts and pick what to keep") { store.openClash(pr) }
       } else if let a = pr.ask {
-        if a.yours { pill("eye.fill", "Review", a.color, help: a == .new ? "Open it and review" : "The author changed it since your review") { store.open(pr.id) } }
+        if a.yours { pill("eye.fill", "Review", a.color, help: a == .new ? "Open its files and review" : "The author changed it since your review") { store.open(pr.id, tab: .files) } }
       }
       // Sending for review has no button: it made rows with and without it line up differently.
       // It is in the right-click menu, where it says when the link is already sent.
-    }
-    .padding(.horizontal, z(10))
-    .frame(height: z(54))
-    // The one open beside the list, on the full screen desk, stays marked.
-    .background(RoundedRectangle(cornerRadius: z(8)).fill(Color.primary.opacity(store.opened?.id == pr.id ? 0.14 : hover ? 0.07 : 0)))
-    .background { if fresh { FreshGlow(color: pr.status.color) } }
-    .contentShape(Rectangle())
-    .help(pr.title)
-    // Pointing at a row with news is looking at it.
-    // Pointing at a row is the moment before a click: the page is read now, if it is not current, so it opens ready.
-    .onHover { hoverBox.v = $0; if $0 { store.seen(pr.id); store.warm(pr.id, stamp: pr.stamp, first: true) } }
-    .onTapGesture {
-      // The pull request opens here, in the window. With Command held it opens on GitHub.
-      if NSEvent.modifierFlags.contains(.command) { openLink(pr.url) } else { store.open(pr.id) }
-    }
-    .contextMenu {
-      Button("Open") { store.open(pr.id) }
-      Button("Open on GitHub") { openLink(pr.url) }
-      ForEach(chats.prefix(4)) { c in Button("Open the chat: \(c.title)") { T3.open(c) } }
-      Button("Copy link") {
-        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(pr.url, forType: .string)
-        Feel.play(.copied)
-      }
-      Divider()
-      if pr.ask == nil { Button(pr.sentAt != nil || sent ? "Send to Slack again" : "Send to Slack for review") { store.sendToSlack(pr) } }
-      if pr.ask == nil, pr.status == .blocked, !chats.isEmpty { Button("Send the review to the chat") { store.relay(pr) } }
-      if pr.ciFailed { Button("See the failed checks") { store.open(pr.id, tab: .checks) } }
-      if pr.canMerge { Button("Squash and merge") { store.merge(pr) } }
-      if pr.conflicting, pr.ask == nil { Button("Resolve conflicts") { store.openClash(pr) } }
     }
   }
 
@@ -259,7 +343,7 @@ struct RoundDot<Mark: View>: View {
     .frame(width: z(28) * scale, height: z(40) * scale)
     .background(RoundedRectangle(cornerRadius: z(7), style: .continuous).fill(Color.primary.opacity(h.v ? 0.1 : 0)))
     .contentShape(Rectangle())
-    .onHover { h.v = $0 }
+    .onHover { Hover.set(h, $0) }
     .onTapGesture(perform: action)
     .animation(.easeOut(duration: 0.12), value: h.v)
     .help(help)
@@ -357,10 +441,13 @@ struct PRList: View {
   @ObservedObject var nav: Nav
   var review = false  // the pull requests that wait for you, in the same cards
   var fits = false    // in the panel: the panel takes the list's height
+  var calm = false    // the app's list: plain rows on the sheet, no boxes
   var mini = false    // under the menu bar: one dot a row, the last one
   var measured: ((CGFloat) -> Void)? = nil  // the sheet under the menu bar takes the height itself
+  @ObservedObject private var rv = Reviewing.shared
   private var shown: [PR] {
-    let all = review ? store.asks : store.prs
+    var all = review ? store.asks : store.prs
+    if review, let who = nav.person, all.contains(where: { $0.author == who }) { all = all.filter { $0.author == who } }
     guard Repos.many, let f = nav.focus else { return all }
     return all.filter { $0.repo == f }
   }
@@ -388,26 +475,40 @@ struct PRList: View {
 
   var body: some View {
     // The panel always shows the short form of a row, whatever its width and the zoom.
-    GeometryReader { geo in list(narrow: fits || geo.size.width < z(600), room: geo.size.height) }
+    GeometryReader { geo in list(narrow: fits || calm || geo.size.width < z(600), room: geo.size.height) }
   }
 
   /// Narrow: each row drops its picture and keeps fewer reviews, so the title keeps room to read.
+  /// One row, built on its own so the list above stays quick to compile. What a row is given here is all it is
+  /// drawn again for: a thing it reads from the store by itself, and not from here, would show late or never.
+  private func row(_ p: PR, first: Bool, last: Bool, shared: [Chat], narrow: Bool) -> some View {
+    let chats: [Chat] = (store.chats[p.id] ?? []).filter { c in !shared.contains { $0.id == c.id } }
+    let history: Bool = !mini && (review ? Settings.historyReview : Settings.historyMine)
+    let open: Bool = nav.opened?.id == p.id
+    return PRRow(pr: p, first: first, last: last, thumb: store.thumbs[p.id], merging: store.merging[p.id], merged: store.merged.contains(p.id),
+                 sent: store.sent.contains(p.id), fresh: store.fresh.contains(p.id), chats: chats,
+                 narrow: narrow, history: history, open: open, quick: fits || calm, roomy: calm, waiting: rv.drafts[p.id]?.count ?? 0, minute: Int(Date().timeIntervalSince1970 / 60), store: store).equatable()
+  }
+
   private func list(narrow: Bool, room: CGFloat) -> some View {
-    ScrollView(showsIndicators: true) {
-      VStack(alignment: .leading, spacing: z(8)) {
+    let plain = fits || calm
+    return ScrollView(showsIndicators: true) {
+      VStack(alignment: .leading, spacing: z(calm ? 18 : 8)) {
+        // Who wrote what waits for you: a chip each, to take one person's pull requests at a time.
+        if review, !mini { PeopleStrip(nav: nav, asks: Repos.many && nav.focus != nil ? store.asks.filter { $0.repo == nav.focus } : store.asks, small: plain) }
         ForEach(sections) { s in
           if Repos.many {
-            RepoHead(section: s, open: isOpen(s), review: review, solo: nav.focus == s.id) {
+            RepoHead(section: s, open: isOpen(s), review: review, solo: nav.focus == s.id, small: plain) {
               Feel.play(.step); withAnimation(.snappy(duration: 0.22)) { nav.folded[key(s)] = isOpen(s) }
             }
           }
           if isOpen(s) {
         ForEach(s.groups, id: \.[0].cardID) { g in
           let shared = store.sharedChats(g)
-          Card(tint: g[0].tint, flat: fits) {
+          Card(tint: g[0].tint, flat: plain) {
             HStack(spacing: z(8)) {
-              if !fits { ColorTile(pr: g[0], store: store) }
-              Text(g[0].groupName).font(.system(size: Zoom.s * (fits ? 12 : 16), weight: fits ? .semibold : .bold, design: fits ? .default : .rounded)).foregroundStyle(fits ? Color.secondary : Color.primary).lineLimit(1)
+              if !plain { ColorTile(pr: g[0], store: store) }
+              Text(g[0].groupName).font(.system(size: Zoom.s * (calm ? 12.5 : plain ? 12 : 16), weight: plain ? .semibold : .bold, design: plain ? .default : .rounded)).foregroundStyle(plain ? Color.secondary : Color.primary).lineLimit(1)
               if g[0].kind == .stack, let num = g[0].stackNumber {
                 Button { openLink("https://github.com/\(g[0].repo)/stack/\(num)") } label: {
                   Text("#\(String(num))").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
@@ -426,8 +527,10 @@ struct PRList: View {
                     if busy { ProgressView().controlSize(.mini) } else { Image(systemName: "arrow.triangle.merge").font(.system(size: Zoom.s * 10, weight: .bold)) }
                     Text(busy ? "Merging" : (g.count == 1 ? "Merge" : "Merge all \(g.count)")).font(.system(size: Zoom.s * 11.5, weight: .semibold))
                   }
-                  .padding(.horizontal, z(12)).frame(height: z(26)).foregroundStyle(.white)
-                  .glass(Capsule(), tint: Status.approved.color, plain: Status.approved.color.opacity(0.3))
+                  // The small views keep it quiet: green text on a faint plate, not a filled pill.
+                  .padding(.horizontal, z(plain ? 10 : 12)).frame(height: z(plain ? 24 : 26)).foregroundStyle(plain ? Status.approved.color : .white)
+                  .background { if plain { Capsule().fill(Color.primary.opacity(0.09)) } }
+                  .glass(Capsule(), tint: plain ? nil : Status.approved.color, plain: plain ? .clear : Status.approved.color.opacity(0.3))
                   .contentShape(Capsule())
                 }
                 .buttonStyle(.plain).disabled(busy)
@@ -443,7 +546,7 @@ struct PRList: View {
                 .menuStyle(.borderlessButton).fixedSize()
                 .help("The stack merges in one click when all \(g.count) are approved")
               }
-              if !fits { HStack(spacing: z(4)) {
+              if !plain { HStack(spacing: z(4)) {
                 Image(systemName: g[0].kind == .stack ? "arrow.down" : (g[0].kind == .group ? "circle.grid.2x2.fill" : "circle.dotted"))
                   .font(.system(size: Zoom.s * 9, weight: .bold))
                 Text(g[0].kind == .stack ? (narrow ? "Stack of \(g.count)" : "Stack of \(g.count), in order") : (g[0].kind == .group ? (narrow ? "Group of \(g.count)" : "Group of \(g.count), no order") : "\(g.count) not linked"))
@@ -456,9 +559,7 @@ struct PRList: View {
             }
             .padding(.horizontal, z(10)).padding(.top, z(8)).padding(.bottom, z(4))
             ForEach(Array(g.enumerated()), id: \.element.id) { i, p in
-              PRRow(pr: p, first: i == 0, last: i == g.count - 1, thumb: store.thumbs[p.id], merging: store.merging[p.id], merged: store.merged.contains(p.id),
-                    sent: store.sent.contains(p.id), fresh: store.fresh.contains(p.id), chats: (store.chats[p.id] ?? []).filter { c in !shared.contains { $0.id == c.id } },
-                    narrow: narrow, history: !mini && (review ? Settings.historyReview : Settings.historyMine), quick: fits, minute: Int(Date().timeIntervalSince1970 / 60), store: store).equatable()
+              row(p, first: i == 0, last: i == g.count - 1, shared: shared, narrow: narrow)
                 .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 0.97, anchor: .top))))
             }
           }
@@ -505,7 +606,7 @@ struct ColorTile: View {
         .background(RoundedRectangle(cornerRadius: z(7), style: .continuous).fill(pr.tint.opacity(h.v ? 0.5 : 0.35)))
         .contentShape(Rectangle())
     }
-    .buttonStyle(.plain).help("Change the color").onHover { h.v = $0 }
+    .buttonStyle(.plain).help("Change the color").onHover { Hover.set(h, $0) }
     .popover(isPresented: $open.v, arrowEdge: .bottom) {
       VStack(alignment: .leading, spacing: z(10)) {
         HStack(spacing: z(8)) {
@@ -537,6 +638,8 @@ struct PRFooter: View {
   var review = false
   var focus: String? = nil
   var quiet = false  // the quick look: nothing at all unless there is something to say
+  var tasks = false  // the task board: how many agents work and how many tasks wait on you
+  @ObservedObject private var board = Board.shared
   @ViewBuilder var body: some View {
     if !quiet || store.toast != nil || store.error != nil || store.blocked != nil { bar }
   }
@@ -545,7 +648,8 @@ struct PRFooter: View {
       Text(store.toast ?? store.error ?? store.blocked?.text ?? (store.updated.map { "Updated \($0.formatted(date: .omitted, time: .shortened))" } ?? ""))
         .lineLimit(1)
       Spacer()
-      if !quiet { Text(review ? "\(store.asks.filter { $0.ask?.yours == true && (focus == nil || $0.repo == focus) }.count) for you" : "\(store.prs.filter { focus == nil || $0.repo == focus }.count) open") }
+      if tasks { Text(board.all.isEmpty ? "" : "\(board.all.filter { $0.phase == .working }.count) working · \(board.waiting) for you") }
+      else if !quiet { Text(review ? "\(store.asks.filter { $0.ask?.yours == true && (focus == nil || $0.repo == focus) }.count) for you" : "\(store.prs.filter { focus == nil || $0.repo == focus }.count) open") }
     }
     .font(.system(size: Zoom.s * 10.5)).foregroundStyle(.tertiary)
     .padding(.horizontal, z(16)).padding(.vertical, z(7))

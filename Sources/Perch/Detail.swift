@@ -8,6 +8,14 @@ struct DiffLine: Identifiable {
   let old: Int
   let new: Int
   let text: String
+  var rich: AttributedString? = nil  // the text in the colors of its language
+}
+
+/// One row of the side by side view: the old line at the left, the new one at the right.
+struct Pair: Identifiable {
+  let id: Int
+  let left: DiffLine?
+  let right: DiffLine?
 }
 
 struct DiffFile: Identifiable {
@@ -17,6 +25,7 @@ struct DiffFile: Identifiable {
   var dels = 0
   var note = ""
   var lines: [DiffLine] = []
+  var pairs: [Pair] = []
   /// Long or machine-written files start folded, so the page opens on what a person wrote.
   var folded: Bool {
     lines.count > 400 || path.hasSuffix(".lock") || path.hasSuffix("lock.yaml") || path.hasSuffix("lock.json") || path.hasSuffix(".snap") || path.hasSuffix(".svg") || path.hasSuffix(".min.js")
@@ -26,10 +35,12 @@ struct DiffFile: Identifiable {
     var files: [DiffFile] = []
     var n = 0, old = 0, new = 0
     var inHunk = false
+    var lang: Syntax.Lang?
     diff.enumerateLines { line, _ in
       if line.hasPrefix("diff --git ") {
         let path = line.range(of: " b/", options: .backwards).map { String(line[$0.upperBound...]) } ?? line
         files.append(DiffFile(id: files.count, path: path))
+        lang = Syntax.lang(path)
         inHunk = false
         return
       }
@@ -53,12 +64,36 @@ struct DiffFile: Identifiable {
         n += 1
         // A line no person reads to the end: keep the page light.
         let text = line.count > 600 ? String(line.dropFirst().prefix(600)) + " …" : String(line.dropFirst())
-        if line.hasPrefix("+") { files[i].adds += 1; files[i].lines.append(DiffLine(id: n, kind: 1, old: 0, new: new, text: text)); new += 1 }
-        else if line.hasPrefix("-") { files[i].dels += 1; files[i].lines.append(DiffLine(id: n, kind: 2, old: old, new: 0, text: text)); old += 1 }
-        else { files[i].lines.append(DiffLine(id: n, kind: 0, old: old, new: new, text: text)); old += 1; new += 1 }
+        let rich = files[i].lines.count < 3000 ? lang.map { Syntax.paint(text, $0) } : nil
+        if line.hasPrefix("+") { files[i].adds += 1; files[i].lines.append(DiffLine(id: n, kind: 1, old: 0, new: new, text: text, rich: rich)); new += 1 }
+        else if line.hasPrefix("-") { files[i].dels += 1; files[i].lines.append(DiffLine(id: n, kind: 2, old: old, new: 0, text: text, rich: rich)); old += 1 }
+        else { files[i].lines.append(DiffLine(id: n, kind: 0, old: old, new: new, text: text, rich: rich)); old += 1; new += 1 }
       }
     }
+    for i in files.indices { files[i].pairs = pair(files[i].lines) }
     return files
+  }
+
+  /// Lines taken out sit beside the lines put in their place; a line both sides share sits on both.
+  static func pair(_ lines: [DiffLine]) -> [Pair] {
+    var out: [Pair] = []
+    var gone: [DiffLine] = [], came: [DiffLine] = []
+    func flush() {
+      for k in 0..<max(gone.count, came.count) {
+        let l = k < gone.count ? gone[k] : nil, r = k < came.count ? came[k] : nil
+        out.append(Pair(id: (r ?? l)!.id, left: l, right: r))
+      }
+      gone = []; came = []
+    }
+    for l in lines {
+      switch l.kind {
+      case 2: if !came.isEmpty { flush() }; gone.append(l)
+      case 1: came.append(l)
+      default: flush(); out.append(Pair(id: l.id, left: l, right: l.kind == 3 ? nil : l))
+      }
+    }
+    flush()
+    return out
   }
 }
 
@@ -113,13 +148,17 @@ struct DetailBar: View {
 struct DetailView: View {
   @ObservedObject var store: PRStore
   @ObservedObject var pages: Pages
+  @ObservedObject var rv = Reviewing.shared
   let opened: Opened
   @StateObject private var tab: Box<DetailTab>
-  @StateObject private var flipped = Box(Set<Int>())  // files folded or unfolded by hand
+  @StateObject private var flipped = Box(Set<String>())  // files folded or unfolded by hand, by path
   @StateObject private var lit = Box<String?>(nil)
   @StateObject private var checkout = Box<(root: String, exact: Bool)?>(nil)  // this repository on this Mac
   @StateObject private var built = Box(0)  // how many comments and reviews are built so far
   @StateObject private var whole = Box(false)  // false for the first frame: only the top of a long description is drawn
+  @StateObject private var width = Box<CGFloat>(0)
+  @StateObject private var keys = Box<Any?>(nil)
+  private let home = WindowRef()
 
   init(store: PRStore, opened: Opened) {
     self.store = store
@@ -128,27 +167,55 @@ struct DetailView: View {
     _tab = StateObject(wrappedValue: Box(opened.tab))
   }
 
+  private var id: Int { opened.id }
   private var pr: PR? { store.find(opened.id) }
   private var tint: Color { pr?.tint ?? Palette.colors[Palette.graphite].color }
+  /// Your own pull request: GitHub lets you comment on it, not approve it.
+  private var mine: Bool { (store.details[id]?.author ?? "").lowercased() == store.viewer.lowercased() || (pr != nil && pr?.ask == nil) }
+  /// The files on screen: every change, or only the ones since your review.
+  private func shown(_ d: PRDetail?, _ p: Parsed?) -> [DiffFile] {
+    if rv.showsSince(id, pr, d), let s = rv.sinceFiles[id], !s.loading, s.note == nil { return s.files }
+    return p?.files ?? []
+  }
+  /// The list of files stands at the side when the page is wide enough for it and the code.
+  private var rail: Bool { tab.v == .files && width.v >= z(900) && store.details[id] != nil }
+  private var canSplit: Bool { width.v - (rail ? z(250) : 0) >= z(760) }
 
   var body: some View {
     let d = store.details[opened.id]
     let p = store.parsed[opened.id]
     ScrollViewReader { proxy in
-      ScrollView(showsIndicators: true) {
-        // Only the diff, thousands of lines of the same height, is built as it scrolls into view. The rest is built
-        // whole: its blocks of text differ in height, and a lazy stack that guesses their heights scrolls past the end
-        // into empty space when the guesses come out too big.
-        Group {
-          if tab.v == .files, d != nil {
-            LazyVStack(alignment: .leading, spacing: z(8)) { page(d, p) }
-          } else {
-            VStack(alignment: .leading, spacing: z(8)) { page(d, p) }
+      HStack(spacing: 0) {
+        if rail {
+          let files = shown(d, p)
+          FileRail(rv: rv, store: store, id: id, files: files, d: d, notes: notes(d, files), go: { go($0, files, proxy) })
+            .frame(width: z(250))
+          Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 1)
+        }
+        ScrollView(showsIndicators: true) {
+          // Only the diff, thousands of lines of the same height, is built as it scrolls into view. The rest is built
+          // whole: its blocks of text differ in height, and a lazy stack that guesses their heights scrolls past the end
+          // into empty space when the guesses come out too big.
+          Group {
+            if tab.v == .files, d != nil {
+              LazyVStack(alignment: .leading, spacing: z(8)) { page(d, p, proxy) }
+            } else {
+              VStack(alignment: .leading, spacing: z(8)) { page(d, p, proxy) }
+            }
+          }
+          // The code takes all the room there is. Everything else keeps a width that reads well, in the middle.
+          .frame(maxWidth: tab.v == .files ? .infinity : z(860)).frame(maxWidth: .infinity)
+          .padding(.horizontal, z(tab.v == .files ? 10 : 22)).padding(.bottom, z(10))
+          .background(QuietScroller())
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+          if let d, d.state == "OPEN" {
+            ReviewBar(rv: rv, store: store, id: id, d: d, files: p?.files ?? [], mine: mine) { tab.v = .files }
           }
         }
-        .padding(.horizontal, z(10)).padding(.bottom, z(10))
-        .background(QuietScroller())
       }
+      .background(GeometryReader { g in Color.clear.onAppear { width.v = g.size.width }.onChange(of: g.size.width) { _, w in width.v = w } })
+      .background(WindowReader(ref: home))
       .environment(\.pictureSet, p.map { p in
         var blocks: [MDBlock] = p.body
         for e in d?.events ?? [] { blocks += p.events[e.id] ?? [] }
@@ -160,7 +227,7 @@ struct DetailView: View {
       // A link to another pull request of this repository opens here, not in the browser.
       .environment(\.openURL, OpenURLAction { url in store.follow(url); return .handled })
       // A page read after it opened, or read again with new comments: build what is not there yet.
-      .onChange(of: pages.details[opened.id]?.fetched) { buildRest() }
+      .onChange(of: pages.details[opened.id]?.fetched) { buildRest(); rv.loadSince(store, id) }
       .onAppear {
         // Where this pull request's code is on this Mac: a worktree on its branch if there is one, else the main folder.
         let head = pages.details[opened.id]?.head ?? pr?.head ?? ""
@@ -174,12 +241,60 @@ struct DetailView: View {
         // The first frame shows what fits on screen. The rest of a long description follows right after.
         DispatchQueue.main.async { whole.v = true }
         buildRest()
+        rv.loadSince(store, id)
+        listen(proxy)
         guard let key = opened.focus else { return }
         lit.v = key
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { proxy.scrollTo(key, anchor: .top) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { lit.v = nil }
       }
+      .onDisappear { if let k = keys.v { NSEvent.removeMonitor(k); keys.v = nil } }
     }
+  }
+
+  // MARK: Keys
+
+  /// The keys a reviewer keeps pressing, as on GitHub: j and k between files, v for viewed, and a few more.
+  private func listen(_ proxy: ScrollViewProxy) {
+    guard keys.v == nil else { return }
+    keys.v = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+      MainActor.assumeIsolated { key(e, proxy) } ? nil : e
+    }
+  }
+
+  private func key(_ e: NSEvent, _ proxy: ScrollViewProxy) -> Bool {
+    guard let w = home.window, e.window === w, w.isKeyWindow, !typing(w) else { return false }
+    guard e.modifierFlags.intersection([.command, .option, .control]).isEmpty, let ch = e.charactersIgnoringModifiers else { return false }
+    let d = store.details[id], p = store.parsed[id]
+    let files = shown(d, p)
+    let cur = rv.cursor[id] ?? -1
+    switch ch {
+    case "f": tab.v = .files
+    case "c": tab.v = .talk
+    case "r": if d?.state == "OPEN" { withAnimation(.snappy(duration: 0.22)) { rv.finishing = rv.finishing == id ? nil : id } }
+    case "j" where tab.v == .files: go(min(files.count - 1, cur + 1), files, proxy)
+    case "k" where tab.v == .files: go(max(0, cur - 1), files, proxy)
+    case "v" where tab.v == .files:
+      let i = max(0, cur)
+      guard files.indices.contains(i) else { return false }
+      let was = rv.state(id, files[i].path, d) == "VIEWED"
+      rv.toggleViewed(store, id, files[i].path)
+      if !was { go(min(files.count - 1, i + 1), files, proxy) }
+    case "x" where tab.v == .files:
+      guard files.indices.contains(cur) else { return false }
+      flipped.v.formSymmetricDifference([files[cur].path])
+    case "s" where tab.v == .files && rv.canSince(d): rv.since[id] = !rv.showsSince(id, pr, d)
+    case "u" where tab.v == .files && canSplit: rv.split.toggle()
+    default: return false
+    }
+    return true
+  }
+
+  private func go(_ i: Int, _ files: [DiffFile], _ proxy: ScrollViewProxy) {
+    guard files.indices.contains(i) else { return }
+    if tab.v != .files { tab.v = .files }
+    rv.cursor[id] = i
+    withAnimation(.snappy(duration: 0.25)) { proxy.scrollTo("file:" + files[i].path, anchor: .top) }
   }
 
   /// Adds the remaining comments and reviews, three per frame, until all are there. A review to land on is built at once.
@@ -193,15 +308,21 @@ struct DetailView: View {
     more()
   }
 
-  @ViewBuilder private func page(_ d: PRDetail?, _ p: Parsed?) -> some View {
-    DetailHead(store: store, id: opened.id, pr: pr, d: d, tint: tint)
+  @ViewBuilder private func page(_ d: PRDetail?, _ p: Parsed?, _ proxy: ScrollViewProxy) -> some View {
+    // On the code the page is the code: the title shrinks to one line, and the big step waits on the other tabs.
+    if tab.v == .files, d != nil {
+      Text(pr?.title ?? d.map { store.clean($0.title) } ?? "").font(.system(size: Zoom.s * 17, weight: .bold, design: .rounded)).lineLimit(1)
+        .padding(.horizontal, z(6)).padding(.top, z(4)).padding(.bottom, z(4))
+    } else {
+      DetailHead(store: store, id: opened.id, pr: pr, d: d, tint: tint)
+    }
     if let d, let p {
       tabs(d)
       switch tab.v {
       case .talk: talk(d, p)
       case .commits: commits(d)
       case .checks: checks(d)
-      case .files: files(d, p)
+      case .files: files(d, p, proxy)
       }
     } else {
       Text("Reading the pull request").font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary)
@@ -228,6 +349,7 @@ struct DetailView: View {
           .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .help(t == .files ? "Files changed (f)" : t == .talk ? "Conversation (c)" : t.rawValue)
       }
       Spacer(minLength: z(0))
     }
@@ -248,9 +370,9 @@ struct DetailView: View {
     // The first cards come with the first frame, the rest a few at a time on the frames after, so the page opens
     // at once and is still built whole: no guessed heights, no empty space at the end.
     ForEach(d.events.prefix(built.v)) { e in
-      EventCard(event: e, round: pr?.rounds.first { $0.key == e.key }, parsed: p, lit: lit.v == e.key).id(e.key)
+      EventCard(event: e, round: pr?.rounds.first { $0.key == e.key }, parsed: p, lit: lit.v == e.key, act: d.state == "OPEN" ? ThreadAct(store: store, id: id) : nil).id(e.key)
     }
-    if built.v >= d.events.count, d.state == "OPEN" { CommentBox(store: store, id: opened.id, review: d.author.lowercased() != store.viewer.lowercased()) }
+    if built.v >= d.events.count, d.state == "OPEN" { CommentBox(store: store, id: opened.id) }
   }
 
   // MARK: Commits
@@ -263,6 +385,7 @@ struct DetailView: View {
             .frame(width: z(7), height: z(7)).frame(width: z(18))
           Text(String(c.id.prefix(7))).font(.system(size: Zoom.s * 11, design: .monospaced)).foregroundStyle(.secondary)
           Text(c.message).font(.system(size: Zoom.s * 13, weight: .medium)).lineLimit(1)
+          if d.myLastOid == c.id { Text("You reviewed this").font(.system(size: Zoom.s * 10.5, weight: .semibold)).foregroundStyle(Ask.new.color).fixedSize() }
           Spacer(minLength: z(8))
           Text(c.author + ", " + agoWords(c.at)).font(.system(size: Zoom.s * 11)).foregroundStyle(.secondary).fixedSize()
         }
@@ -279,6 +402,29 @@ struct DetailView: View {
     if d.checks.isEmpty {
       Card { Text("No checks ran on the newest commit").font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary).padding(.vertical, z(14)) }
     } else {
+      // GitHub Actions runs whose jobs failed can run those jobs again from here.
+      let runs = Set(d.checks.filter { $0.rank == 0 }.compactMap { c -> String? in
+        guard let r = c.url.range(of: "/actions/runs/") else { return nil }
+        return String(c.url[r.upperBound...].prefix { $0.isNumber })
+      }.filter { !$0.isEmpty })
+      if !runs.isEmpty {
+        HStack {
+          Spacer()
+          Button {
+            Task {
+              var ok = true
+              for r in runs { ok = await GitHub.rerunFailed(Repos.repo(of: id), run: r) && ok }
+              store.flash(ok ? "Running the failed jobs again" : "GitHub did not start them again")
+              if ok { Feel.play(.sent) }
+            }
+          } label: {
+            Label("Run failed jobs again", systemImage: "arrow.clockwise").font(.system(size: Zoom.s * 11, weight: .semibold))
+              .padding(.horizontal, z(11)).frame(height: z(26)).foregroundStyle(.primary)
+              .glass(Capsule(), plain: Color.primary.opacity(0.1)).contentShape(Capsule())
+          }
+          .buttonStyle(.plain)
+        }
+      }
       Card {
         ForEach(d.checks) { c in
           TapRow(action: { if !c.url.isEmpty { openLink(c.url) } }) {
@@ -297,12 +443,44 @@ struct DetailView: View {
 
   // MARK: Files
 
-  @ViewBuilder private func files(_ d: PRDetail, _ p: Parsed) -> some View {
+  /// Comments by path: the threads on the code, and yours that wait.
+  private func notes(_ d: PRDetail?, _ files: [DiffFile]) -> [String: Int] {
+    var n: [String: Int] = [:]
+    for e in d?.events ?? [] { for t in e.threads where !t.outdated { n[t.path, default: 0] += t.notes.count } }
+    for x in rv.drafts[id] ?? [] { n[x.path, default: 0] += 1 }
+    return n
+  }
+
+  @ViewBuilder private func files(_ d: PRDetail, _ p: Parsed, _ proxy: ScrollViewProxy) -> some View {
+    let list = shown(d, p)
+    let since = rv.showsSince(id, pr, d)
+    let split = rv.split && canSplit
+    let done = rv.viewedCount(id, p.files, d)
+    let cur = rv.cursor[id] ?? -1
     HStack(spacing: z(8)) {
-      Text("\(d.changedFiles) files").font(.system(size: Zoom.s * 12, weight: .semibold))
+      ViewedRing(done: done, total: p.files.count, size: 15)
+      Text("\(done) of \(p.files.count) viewed").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit())
       Text("+\(d.additions)").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit()).foregroundStyle(Status.approved.color)
       Text("−\(d.deletions)").font(.system(size: Zoom.s * 12, weight: .semibold).monospacedDigit()).foregroundStyle(Status.blocked.color)
-      Spacer()
+      Spacer(minLength: z(4))
+      if !rail, !list.isEmpty {
+        Menu {
+          ForEach(Array(list.enumerated()), id: \.element.id) { i, f in
+            Button((rv.state(id, f.path, d) == "VIEWED" ? "✓ " : "") + f.path) { go(i, list, proxy) }
+          }
+        } label: { Image(systemName: "list.bullet").font(.system(size: Zoom.s * 11.5, weight: .semibold)) }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().foregroundStyle(.secondary).help("Go to a file (j and k step through them)")
+      }
+      if canSplit {
+        ToolIcon(icon: "rectangle.split.2x1", on: split, help: split ? "One column (u)" : "Side by side (u)") { rv.split.toggle() }
+      }
+      if !list.isEmpty {
+        let allShut = list.allSatisfy { !isOpen($0, d) }
+        ToolIcon(icon: allShut ? "arrow.up.and.down.text.horizontal" : "arrow.down.and.line.horizontal.and.arrow.up", help: allShut ? "Unfold all" : "Fold all") {
+          let want = list.filter { isOpen($0, d) == allShut }.map(\.path)
+          flipped.v.formSymmetricDifference(want)
+        }
+      }
       if let home = checkout.v, let ed = Editors.current {
         Button { Editors.open(home.root, in: ed) } label: {
           Label("Open in \(ed.name)", systemImage: "chevron.left.forwardslash.chevron.right").font(.system(size: Zoom.s * 11, weight: .semibold))
@@ -313,28 +491,101 @@ struct DetailView: View {
         .help(home.exact ? "Open \(home.root)" : "Opens \(home.root). It is on another branch than this pull request.")
         .contextMenu { ForEach(Editors.installed, id: \.id) { e in Button(e.name) { Editors.choose(e); Editors.open(home.root, in: e) } } }
       }
-      if !p.files.isEmpty {
-        let allShut = p.files.allSatisfy { !isOpen($0) }
-        Button(allShut ? "Unfold all" : "Fold all") {
-          flipped.v = Set(p.files.filter { $0.folded == allShut }.map(\.id))
-        }
-        .buttonStyle(.plain).font(.system(size: Zoom.s * 11, weight: .medium)).foregroundStyle(.secondary)
-      }
     }
     .padding(.horizontal, z(8)).padding(.top, z(2))
+    if rv.canSince(d) {
+      HStack(spacing: z(8)) {
+        TwoWay(left: "All changes", right: "Since your review", on: since) { rv.since[id] = $0 }
+        if since, let s = rv.sinceFiles[id] {
+          if s.loading { ProgressView().controlSize(.small).scaleEffect(0.6) }
+          else if s.note == nil {
+            Text("\(s.files.count == 1 ? "1 file" : "\(s.files.count) files") changed after you reviewed \(d.myLastAt.map(agoWords) ?? "")")
+              .font(.system(size: Zoom.s * 11.5)).foregroundStyle(.secondary)
+          }
+        }
+        Spacer()
+      }
+      .padding(.horizontal, z(6))
+      if since, let note = rv.sinceFiles[id]?.note {
+        Text(note).font(.system(size: Zoom.s * 11.5)).foregroundStyle(.secondary).padding(.horizontal, z(8))
+      }
+    }
     if let note = d.diffNote {
       Card { Text(note).font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary).padding(.vertical, z(14)) }
     }
-    ForEach(p.files) { f in
-      FileHead(file: f, open: isOpen(f), edit: checkout.v.flatMap { home in
-        guard let ed = Editors.current, f.note != "Deleted" else { return nil }
-        return { Editors.open(home.root + "/" + f.path, line: f.lines.first { $0.kind == 1 }?.new ?? f.lines.first { $0.new > 0 }?.new, in: ed) }
-      }) { flipped.v.formSymmetricDifference([f.id]) }
-      if isOpen(f) { ForEach(f.lines) { DiffRow(line: $0) } }
+    let threads = d.events.flatMap(\.threads).filter { !$0.outdated }
+    let drafts = rv.drafts[id] ?? []
+    let box = rv.spot[id]
+    ForEach(Array(list.enumerated()), id: \.element.id) { i, f in
+      let state = rv.state(id, f.path, d)
+      let fileThreads = threads.filter { $0.path == f.path }
+      let fileDrafts = drafts.filter { $0.path == f.path }
+      let fileBox = box?.path == f.path ? box : nil
+      FileHead(file: f, open: isOpen(f, d), state: state, notes: fileThreads.reduce(0) { $0 + $1.notes.count } + fileDrafts.count, current: i == cur,
+               viewed: { rv.toggleViewed(store, id, f.path); if state != "VIEWED" { flipped.v.remove(f.path) } },
+               edit: checkout.v.flatMap { home in
+                 guard let ed = Editors.current, f.note != "Deleted" else { return nil }
+                 return { Editors.open(home.root + "/" + f.path, line: f.lines.first { $0.kind == 1 }?.new ?? f.lines.first { $0.new > 0 }?.new, in: ed) }
+               }) { rv.cursor[id] = i; flipped.v.formSymmetricDifference([f.path]) }
+        .id("file:" + f.path)
+      if isOpen(f, d) { code(f, i, p, split: split, threads: fileThreads, drafts: fileDrafts, box: fileBox) }
+    }
+    if since, let s = rv.sinceFiles[id], !s.loading, s.note == nil, s.files.isEmpty {
+      Card { Text("Nothing changed in the files since your review").font(.system(size: Zoom.s * 12)).foregroundStyle(.secondary).padding(.vertical, z(14)) }
     }
   }
 
-  private func isOpen(_ f: DiffFile) -> Bool { f.folded == flipped.v.contains(f.id) }
+  @ViewBuilder private func code(_ f: DiffFile, _ i: Int, _ p: Parsed, split: Bool, threads: [PRDetail.Thread], drafts: [Draft], box: Spot?) -> some View {
+    if split {
+      ForEach(f.pairs) { pair in
+        SplitRow(pair: pair, picked: { side, n in pickedLine(box, side, n) }) { side, line, shift in
+          rv.cursor[id] = i
+          rv.pick(id, f, line, side: side, shift: shift)
+        }
+        if let m = mark(pair, threads, drafts, box) {
+          LineNotes(rv: rv, store: store, id: id, file: f, threads: on(threads, m.side, m.line), drafts: on(drafts, m.side, m.line), box: at(box, m.side, m.line), parsed: p)
+        }
+      }
+    } else {
+      ForEach(f.lines) { l in
+        let side = l.kind == 2 ? "LEFT" : "RIGHT"
+        DiffRow(line: l, picked: l.kind != 3 && pickedLine(box, side, side == "LEFT" ? l.old : l.new)) { shift in
+          rv.cursor[id] = i
+          rv.pick(id, f, l, side: side, shift: shift)
+        }
+        if l.kind != 3, has(threads, drafts, box, side: side, line: l) {
+          LineNotes(rv: rv, store: store, id: id, file: f, threads: on(threads, side, l), drafts: on(drafts, side, l), box: at(box, side, l), parsed: p)
+        }
+      }
+    }
+  }
+
+  /// The side of a side by side row that has comments under it. A line both sides share counts once, as the new one.
+  private func mark(_ pair: Pair, _ ts: [PRDetail.Thread], _ xs: [Draft], _ box: Spot?) -> (side: String, line: DiffLine)? {
+    if let r = pair.right, r.kind != 3, has(ts, xs, box, side: "RIGHT", line: r) { return ("RIGHT", r) }
+    if let l = pair.left, l.kind == 2, has(ts, xs, box, side: "LEFT", line: l) { return ("LEFT", l) }
+    return nil
+  }
+
+  private func lineNo(_ side: String, _ l: DiffLine) -> Int { side == "LEFT" ? l.old : l.new }
+  private func pickedLine(_ box: Spot?, _ side: String, _ n: Int) -> Bool {
+    guard let box, box.side == side, n > 0 else { return false }
+    return n >= (box.start ?? box.line) && n <= box.line
+  }
+  private func on(_ ts: [PRDetail.Thread], _ side: String, _ l: DiffLine) -> [PRDetail.Thread] {
+    ts.filter { ($0.side ?? "RIGHT") == side && $0.line == lineNo(side, l) }
+  }
+  private func on(_ xs: [Draft], _ side: String, _ l: DiffLine) -> [Draft] { xs.filter { $0.side == side && $0.line == lineNo(side, l) } }
+  private func at(_ box: Spot?, _ side: String, _ l: DiffLine) -> Spot? { box.flatMap { $0.side == side && $0.line == lineNo(side, l) ? $0 : nil } }
+  private func has(_ ts: [PRDetail.Thread], _ xs: [Draft], _ box: Spot?, side: String, line l: DiffLine) -> Bool {
+    !on(ts, side, l).isEmpty || !on(xs, side, l).isEmpty || at(box, side, l) != nil
+  }
+
+  /// Folded when it is long or made by a machine, or when you have viewed it. A click turns that around.
+  private func isOpen(_ f: DiffFile, _ d: PRDetail?) -> Bool {
+    let shut = f.folded || rv.state(id, f.path, d) == "VIEWED"
+    return shut == flipped.v.contains(f.path)
+  }
 }
 
 /// A row in a card that does something when clicked.
@@ -348,7 +599,7 @@ struct TapRow<Content: View>: View {
       .padding(.horizontal, z(8)).frame(height: z(30))
       .background(RoundedRectangle(cornerRadius: z(8)).fill(Color.primary.opacity(h.v ? 0.07 : 0)))
       .contentShape(Rectangle())
-      .onHover { h.v = $0 }
+      .onHover { Hover.set(h, $0) }
       .onTapGesture(perform: action)
   }
 }
@@ -375,6 +626,7 @@ struct DetailHead: View {
   let pr: PR?
   let d: PRDetail?
   let tint: Color
+  @StateObject private var open = Box(false)
 
   private var state: (label: String, color: Color, icon: String) {
     if d?.state == "MERGED" { return ("Merged", merged, "arrow.triangle.merge") }
@@ -386,105 +638,101 @@ struct DetailHead: View {
     return (label, pr.status.color, pr.status.icon)
   }
 
+  /// What the state line says: the reason when there is one, or else where it stands.
+  private var words: String {
+    guard let pr, d?.state != "MERGED", d?.state != "CLOSED" else { return state.label }
+    if pr.conflicting { return "Conflicts with \(pr.base)" }
+    if pr.ciFailed { return "Checks failed" }
+    if !pr.note.isEmpty, pr.status == .waiting || pr.status == .blocked { return pr.note }
+    if pr.canMerge { return "Approved. Ready to merge" }
+    if pr.status == .approved, pr.held, pr.ask == nil { return pr.heldWhy }
+    return state.label
+  }
+
   var body: some View {
     let title = pr?.title ?? d.map { store.clean($0.title) } ?? store.closed.first { $0.id == id }?.title ?? ""
-    Card(tint: tint) {
-      VStack(alignment: .leading, spacing: z(10)) {
-        HStack(spacing: z(8)) {
-          HStack(spacing: z(5)) {
-            Image(systemName: state.icon).font(.system(size: Zoom.s * 9, weight: .heavy))
-            Text(state.label).font(.system(size: Zoom.s * 11.5, weight: .bold, design: .rounded))
-          }
-          .foregroundStyle(pr?.status == .waiting && d?.state == "OPEN" ? Color.black.opacity(0.8) : .white)
-          .padding(.horizontal, z(9)).frame(height: z(22))
-          .background(Capsule().fill(state.color))
-          if let d {
-            Text(d.head).font(.system(size: Zoom.s * 11, design: .monospaced)).lineLimit(1).truncationMode(.middle)
-            Image(systemName: "arrow.right").font(.system(size: Zoom.s * 8, weight: .bold))
-            Text(d.base).font(.system(size: Zoom.s * 11, design: .monospaced)).lineLimit(1).truncationMode(.middle)
-          }
-          Spacer(minLength: z(4))
-          if let d {
-            Text("+\(d.additions)").foregroundStyle(Status.approved.color)
-            Text("−\(d.deletions)").foregroundStyle(Status.blocked.color)
-          }
-        }
-        .font(.system(size: Zoom.s * 11.5, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
-
-        Text(title).font(.system(size: Zoom.s * 21, weight: .bold, design: .rounded)).lineSpacing(1)
-          .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-        if let line = pr?.short, !line.isEmpty {
-          Text(line).font(.system(size: Zoom.s * 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
-
-        if let pr, d?.state != "MERGED", d?.state != "CLOSED" {
-          if !pr.note.isEmpty, pr.status == .waiting || pr.status == .blocked {
-            HStack(spacing: z(6)) {
-              Circle().fill(pr.status.color).frame(width: z(7), height: z(7))
-              Text(pr.note).font(.system(size: Zoom.s * 12.5, weight: .medium))
-            }
-          }
-          if pr.kind == .stack { StackStrip(store: store, pr: pr) }
-          if !pr.rounds.isEmpty || pr.pendingSince != nil {
-            // Every review, in order. This is the story of the pull request, so it gets the room.
-            VStack(alignment: .leading, spacing: z(4)) {
-              Text(pr.ask != nil ? "Your reviews" : (pr.rounds.count == 1 ? "1 review" : "\(pr.rounds.count) reviews")).font(.system(size: Zoom.s * 11.5, weight: .semibold)).foregroundStyle(.secondary)
-              RoundsStrip(pr: pr, store: store, all: true)
-            }
-            .padding(.horizontal, z(10)).padding(.vertical, z(8)).frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: z(12), style: .continuous).fill(Tone.well))
-          }
-          HStack(spacing: z(8)) {
-            Spacer()
-            if pr.ciFailed {
-              Button { store.open(pr.id, tab: .checks) } label: {
-                Label("Checks failed", systemImage: "xmark.octagon.fill").font(.system(size: Zoom.s * 11, weight: .semibold))
-                  .padding(.horizontal, z(10)).frame(height: z(26)).foregroundStyle(.white)
-                  .glass(Capsule(), tint: Status.blocked.color, plain: Status.blocked.color.opacity(0.3)).contentShape(Capsule())
-              }
-              .buttonStyle(.plain).help(pr.failedChecks)
-            }
-            if store.merged.contains(pr.id) {
-              MergedPill()
-            } else if pr.canMerge || (store.merging[pr.id] != nil && !pr.inStack) {
-              action(store.merging[pr.id] ?? "Merge", "arrow.triangle.merge", Status.approved.color) { store.merge(pr) }
-            } else if pr.conflicting, pr.ask == nil {
-              action("Resolve conflicts", "arrow.triangle.merge", Status.blocked.color) { store.openClash(pr) }
-            }
-            if pr.ask == nil, pr.status == .blocked, !(store.chats[pr.id] ?? []).isEmpty {
-              let tag = "\(pr.id)|\(pr.rounds.last?.key ?? "")"
-              if let at = store.relayed[tag] {
-                HStack(spacing: z(4)) {
-                  Image(systemName: "checkmark.bubble.fill").font(.system(size: Zoom.s * 10, weight: .bold))
-                  Text("Sent to the chat \(agoWords(at))").font(.system(size: Zoom.s * 11, weight: .semibold))
-                }
-                .padding(.horizontal, z(11)).frame(height: z(26)).foregroundStyle(.secondary)
-                .glass(Capsule(), plain: Color.primary.opacity(0.08)).contentShape(Capsule())
-                .help("Perch handed this review to the chat that opened the pull request. The agent takes it from there.")
-              } else {
-                action(store.relaying.contains(pr.id) ? "Sending" : "Send to the chat", "bubble.left.and.text.bubble.right.fill", Color.accentColor) { store.relay(pr) }
-              }
-            }
-            if pr.ask == nil, pr.pendingSince != nil && pr.sentAt == nil {
-              action("Send for review", "paperplane.fill", nil) { store.sendToSlack(pr) }
-            }
-          }
-        }
+    let live = pr != nil && d?.state != "MERGED" && d?.state != "CLOSED"
+    VStack(alignment: .leading, spacing: z(14)) {
+      Text(title).font(.system(size: Zoom.s * 26, weight: .bold, design: .rounded)).lineSpacing(1)
+        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+      // One line: where it stands. The color is the state's own.
+      HStack(spacing: z(8)) {
+        Circle().fill(pr?.conflicting == true || pr?.ciFailed == true ? Status.blocked.color : state.color).frame(width: z(9), height: z(9))
+        Text(words).font(.system(size: Zoom.s * 14, weight: .medium)).foregroundStyle(.secondary).lineLimit(2)
       }
-      .padding(z(12))
+      if let pr, live {
+        HStack(spacing: z(10)) {
+          next(pr)
+          Spacer(minLength: 0)
+        }
+        .padding(.top, z(2))
+        if pr.kind == .stack { StackStrip(store: store, pr: pr) }
+      }
+      more
+    }
+    .padding(.horizontal, z(6)).padding(.top, z(4)).padding(.bottom, z(10))
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  /// The one next step, big. Everything else there is to do with a pull request is in the bar above and the tabs below.
+  @ViewBuilder private func next(_ pr: PR) -> some View {
+    let chats = store.chats[pr.id] ?? []
+    if store.merged.contains(pr.id) {
+      MergedPill()
+    } else if pr.canMerge || (store.merging[pr.id] != nil && !pr.inStack) {
+      BigButton(title: store.merging[pr.id] ?? "Merge", icon: "arrow.triangle.merge", color: Status.approved.color, busy: store.merging[pr.id] != nil) { store.merge(pr) }
+    } else if pr.conflicting, pr.ask == nil {
+      BigButton(title: "Resolve conflicts", icon: "arrow.triangle.merge", color: Status.blocked.color) { store.openClash(pr) }
+    } else if let a = pr.ask, a.yours {
+      BigButton(title: "Review the files", icon: "eye.fill", color: a.color) { store.open(pr.id, tab: .files) }
+    } else if pr.ciFailed {
+      BigButton(title: "See the checks", icon: "xmark.octagon.fill", color: Status.blocked.color) { store.open(pr.id, tab: .checks) }
+    } else if pr.ask == nil, pr.status == .blocked, !chats.isEmpty {
+      if let at = store.relayed["\(pr.id)|\(pr.rounds.last?.key ?? "")"] {
+        Label("Sent to the chat \(agoWords(at))", systemImage: "checkmark.bubble.fill").font(.system(size: Zoom.s * 13, weight: .medium)).foregroundStyle(.secondary)
+          .help("Perch handed this review to the chat that opened the pull request. The agent takes it from there.")
+      } else {
+        BigButton(title: store.relaying.contains(pr.id) ? "Sending" : "Send to the chat", icon: "bubble.left.and.text.bubble.right.fill", busy: store.relaying.contains(pr.id)) { store.relay(pr) }
+      }
+    } else if pr.ask == nil, pr.pendingSince != nil, pr.sentAt == nil {
+      BigButton(title: "Send for review", icon: "paperplane.fill", color: nil) { store.sendToSlack(pr) }
     }
   }
 
-  private func action(_ title: String, _ icon: String, _ color: Color?, _ run: @escaping () -> Void) -> some View {
-    Button(action: run) {
-      HStack(spacing: z(4)) {
-        Image(systemName: icon).font(.system(size: Zoom.s * 10, weight: .bold))
-        Text(title).font(.system(size: Zoom.s * 11, weight: .semibold))
+  /// The rest of what is known about it, folded away: the branches, the size, who reviews it and every review so far.
+  @ViewBuilder private var more: some View {
+    if d != nil || pr != nil {
+      VStack(alignment: .leading, spacing: z(10)) {
+        Button { Feel.play(.step); withAnimation(.snappy(duration: 0.2)) { open.v.toggle() } } label: {
+          HStack(spacing: z(5)) {
+            Image(systemName: "chevron.right").font(.system(size: Zoom.s * 8.5, weight: .bold)).rotationEffect(.degrees(open.v ? 90 : 0))
+            Text("Details").font(.system(size: Zoom.s * 12.5, weight: .medium))
+          }
+          .foregroundStyle(.secondary).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        if open.v {
+          VStack(alignment: .leading, spacing: z(10)) {
+            if let d {
+              HStack(spacing: z(8)) {
+                Text(d.head).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "arrow.right").font(.system(size: Zoom.s * 8, weight: .bold))
+                Text(d.base).lineLimit(1).truncationMode(.middle)
+                Text("+\(d.additions)").foregroundStyle(Status.approved.color)
+                Text("−\(d.deletions)").foregroundStyle(Status.blocked.color)
+              }
+              .font(.system(size: Zoom.s * 11.5, design: .monospaced)).foregroundStyle(.secondary)
+            }
+            if let line = pr?.short, !line.isEmpty { Text(line).font(.system(size: Zoom.s * 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            if let r = d?.reviewers, !r.isEmpty { ScrollView(.horizontal, showsIndicators: false) { ReviewersRow(reviewers: r) } }
+            if let pr, !pr.rounds.isEmpty || pr.pendingSince != nil {
+              ScrollView(.horizontal, showsIndicators: false) { RoundsStrip(pr: pr, store: store, all: true) }.defaultScrollAnchor(.trailing)
+            }
+          }
+          .transition(.opacity)
+        }
       }
-      .padding(.horizontal, z(11)).frame(height: z(26)).foregroundStyle(color == nil ? Color.primary : Color.white)
-      .glass(Capsule(), tint: color, plain: (color ?? Color.primary).opacity(0.2)).contentShape(Capsule())
     }
-    .buttonStyle(.plain).disabled(store.merging[pr?.id ?? 0] != nil)
   }
 }
 
@@ -518,6 +766,7 @@ struct EventCard: View {
   let round: Round?
   let parsed: Parsed
   let lit: Bool
+  var act: ThreadAct? = nil
 
   private var color: Color? {
     if let round { return round.status.color }
@@ -543,7 +792,7 @@ struct EventCard: View {
           }
         }
         if let blocks = parsed.events[event.id], !blocks.isEmpty { MarkdownView(blocks: blocks) }
-        ForEach(event.threads) { ThreadView(thread: $0, parsed: parsed) }
+        ForEach(event.threads) { ThreadView(thread: $0, parsed: parsed, act: act) }
       }
       .padding(z(12))
     }
@@ -552,47 +801,74 @@ struct EventCard: View {
   }
 }
 
-/// Comments on one place in the code, under the lines they are about.
+/// Comments on one place in the code, under the lines they are about. In the diff the lines are already there
+/// above it, so it shows only the comments. A resolved one stays folded until it is clicked.
 struct ThreadView: View {
   let thread: PRDetail.Thread
   let parsed: Parsed
+  var act: ThreadAct? = nil
+  var inDiff = false
+  @StateObject private var unfolded = Box(false)
 
   var body: some View {
+    let open = !thread.resolved || unfolded.v
     VStack(alignment: .leading, spacing: z(0)) {
       HStack(spacing: z(6)) {
-        Image(systemName: "doc.text").font(.system(size: Zoom.s * 10))
-        Text(thread.path + (thread.line.map { ":\($0)" } ?? "")).font(.system(size: Zoom.s * 11, design: .monospaced)).lineLimit(1).truncationMode(.head)
+        if inDiff {
+          Image(systemName: "bubble.left.and.bubble.right").font(.system(size: Zoom.s * 10))
+          Text(thread.notes.count == 1 ? "1 comment" : "\(thread.notes.count) comments").font(.system(size: Zoom.s * 11, weight: .medium))
+          if let s = thread.start, let l = thread.line, s < l { Text("on lines \(s) to \(l)").font(.system(size: Zoom.s * 11)) }
+        } else {
+          Image(systemName: "doc.text").font(.system(size: Zoom.s * 10))
+          Text(thread.path + (thread.line.map { ":\($0)" } ?? "")).font(.system(size: Zoom.s * 11, design: .monospaced)).lineLimit(1).truncationMode(.head)
+        }
         Spacer(minLength: z(4))
-        if thread.resolved { Label("Resolved", systemImage: "checkmark").font(.system(size: Zoom.s * 10.5, weight: .semibold)).foregroundStyle(Status.approved.color) }
-        else if thread.outdated { Text("Outdated").font(.system(size: Zoom.s * 10.5, weight: .semibold)) }
+        if thread.resolved {
+          Label("Resolved", systemImage: "checkmark").font(.system(size: Zoom.s * 10.5, weight: .semibold)).foregroundStyle(Status.approved.color)
+          Image(systemName: "chevron.right").font(.system(size: Zoom.s * 9, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+        } else if thread.outdated { Text("Outdated").font(.system(size: Zoom.s * 10.5, weight: .semibold)) }
       }
       .foregroundStyle(.secondary).padding(.horizontal, z(10)).frame(height: z(28))
-      let lines = thread.hunk.split(separator: "\n", omittingEmptySubsequences: false).suffix(5)
-      ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
-        Text(String(l)).font(.system(size: Zoom.s * 11, design: .monospaced)).lineLimit(1)
-          .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, z(10)).frame(height: z(17))
-          .background(l.hasPrefix("+") ? Status.approved.color.opacity(0.16) : (l.hasPrefix("-") ? Status.blocked.color.opacity(0.16) : Color.clear))
-      }
-      VStack(alignment: .leading, spacing: z(10)) {
-        ForEach(thread.notes) { n in
-          VStack(alignment: .leading, spacing: z(5)) {
-            Byline(author: n.author, words: agoWords(n.at))
-            if let b = parsed.notes[n.id] { MarkdownView(blocks: b) }
+      .contentShape(Rectangle())
+      .onTapGesture { if thread.resolved { withAnimation(.snappy(duration: 0.2)) { unfolded.v.toggle() } } }
+      if open {
+        if !inDiff {
+          let lines = thread.hunk.split(separator: "\n", omittingEmptySubsequences: false).suffix(5)
+          ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
+            Text(String(l)).font(.system(size: Zoom.s * 11, design: .monospaced)).lineLimit(1)
+              .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, z(10)).frame(height: z(17))
+              .background(l.hasPrefix("+") ? Status.approved.color.opacity(0.16) : (l.hasPrefix("-") ? Status.blocked.color.opacity(0.16) : Color.clear))
           }
         }
+        VStack(alignment: .leading, spacing: z(10)) {
+          ForEach(thread.notes) { n in
+            VStack(alignment: .leading, spacing: z(5)) {
+              Byline(author: n.author, words: agoWords(n.at))
+              if n.body.contains("```suggestion") { NoteBody(text: n.body, code: lastLine) }
+              else if let b = parsed.notes[n.id] { MarkdownView(blocks: b) }
+            }
+          }
+          if let act { ThreadFoot(act: act, thread: thread) }
+        }
+        .padding(z(10))
       }
-      .padding(z(10))
     }
     .background(RoundedRectangle(cornerRadius: z(10), style: .continuous).fill(Tone.well))
     .clipShape(RoundedRectangle(cornerRadius: z(10), style: .continuous))
-    .opacity(thread.resolved ? 0.6 : 1)
+    .opacity(thread.resolved && !open ? 0.7 : 1)
+  }
+
+  /// The line a suggestion replaces: the last one of the piece of diff the thread hangs on.
+  private var lastLine: String? {
+    guard let l = thread.hunk.split(separator: "\n").last, l.first == "+" || l.first == " " else { return nil }
+    return String(l.dropFirst())
   }
 }
 
+/// A comment on the whole pull request. The verdict, approve or send back, is in the review bar at the foot.
 struct CommentBox: View {
   @ObservedObject var store: PRStore
   let id: Int
-  var review = false  // somebody else's pull request: it can also be approved or sent back
   @StateObject private var text = Box("")
   @StateObject private var sending = Box(false)
 
@@ -607,11 +883,6 @@ struct CommentBox: View {
           }
         HStack(spacing: z(8)) {
           Spacer()
-          if review {
-            // The whole review from here: a plain comment, back to the author, or the yes.
-            send("Request changes", "arrow.uturn.backward", Status.blocked.color, needsWords: true) { await store.review(id, "REQUEST_CHANGES", $0) }
-            send("Approve", "checkmark", Status.approved.color, needsWords: false) { await store.review(id, "APPROVE", $0) }
-          }
           send(sending.v ? "Posting" : "Comment", nil, .accentColor, needsWords: true) { await store.comment(id, $0) }
         }
       }
@@ -668,16 +939,34 @@ enum Editors {
 struct FileHead: View {
   let file: DiffFile
   let open: Bool
+  var state = "UNVIEWED"
+  var notes = 0
+  var current = false
+  var viewed: (() -> Void)? = nil
   var edit: (() -> Void)? = nil
   let toggle: () -> Void
 
   var body: some View {
+    let name = (file.path as NSString).lastPathComponent
+    let dir = (file.path as NSString).deletingLastPathComponent
     HStack(spacing: z(8)) {
       Image(systemName: "chevron.right").font(.system(size: Zoom.s * 9, weight: .bold)).foregroundStyle(.secondary)
         .rotationEffect(.degrees(open ? 90 : 0)).frame(width: z(14))
-      Text(file.path).font(.system(size: Zoom.s * 12, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.head)
+      // The folder quiet, the file's own name plain: the eye finds the file.
+      (Text(dir.isEmpty ? "" : dir + "/").foregroundStyle(.secondary) + Text(name))
+        .font(.system(size: Zoom.s * 12, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.head)
       if !file.note.isEmpty { Text(file.note).font(.system(size: Zoom.s * 11)).foregroundStyle(.secondary).lineLimit(1) }
+      if state == "DISMISSED" {
+        Text("Changed since you viewed it").font(.system(size: Zoom.s * 10.5, weight: .semibold)).foregroundStyle(Ask.back.color).lineLimit(1)
+      }
       Spacer(minLength: z(6))
+      if notes > 0 {
+        HStack(spacing: z(3)) {
+          Image(systemName: "bubble.left.fill").font(.system(size: Zoom.s * 9))
+          Text("\(notes)")
+        }
+        .foregroundStyle(.secondary)
+      }
       Text("+\(file.adds)").foregroundStyle(Status.approved.color)
       Text("−\(file.dels)").foregroundStyle(Status.blocked.color)
       if let edit {
@@ -687,18 +976,25 @@ struct FileHead: View {
         }
         .buttonStyle(.plain).help("Open this file in your editor, at the first changed line")
       }
+      if let viewed { ViewedBox(state: state, toggle: viewed) }
     }
     .font(.system(size: Zoom.s * 11, weight: .semibold).monospacedDigit())
-    .padding(.horizontal, z(10)).frame(height: z(34))
+    .padding(.leading, z(10)).padding(.trailing, z(viewed == nil ? 10 : 4)).frame(height: z(36))
     .plate(RoundedRectangle(cornerRadius: z(11), style: .continuous))
+    .overlay(RoundedRectangle(cornerRadius: z(11), style: .continuous).strokeBorder(Color.accentColor.opacity(current ? 0.55 : 0), lineWidth: 1.5))
     .contentShape(Rectangle())
     .onTapGesture(perform: toggle)
     .padding(.top, z(4))
+    .opacity(state == "VIEWED" && !open ? 0.7 : 1)
   }
 }
 
+/// One line of the diff. Pointing at it shows the + that opens a comment on it.
 struct DiffRow: View {
   let line: DiffLine
+  var picked = false
+  var comment: ((Bool) -> Void)? = nil  // shift held: a range
+  @StateObject private var h = Box(false)
 
   var body: some View {
     if line.kind == 3 {
@@ -712,13 +1008,80 @@ struct DiffRow: View {
         Text(line.new > 0 ? String(line.new) : "").frame(width: z(36), alignment: .trailing)
         Text(line.kind == 1 ? "+" : (line.kind == 2 ? "−" : " ")).frame(width: z(18))
           .foregroundStyle(line.kind == 1 ? Status.approved.color : Status.blocked.color)
-        Text(line.text).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+        Text(line.rich ?? AttributedString(line.text)).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
       .font(.system(size: Zoom.s * 11.5, design: .monospaced)).foregroundStyle(.tertiary)
       .padding(.vertical, z(1.5)).padding(.trailing, z(8))
-      .background(line.kind == 1 ? Status.approved.color.opacity(0.15) : (line.kind == 2 ? Status.blocked.color.opacity(0.15) : Tone.well))
+      .background(picked ? Color.accentColor.opacity(0.16) : line.kind == 1 ? Status.approved.color.opacity(0.15) : (line.kind == 2 ? Status.blocked.color.opacity(0.15) : Tone.well))
+      .overlay(alignment: .leading) { if h.v, comment != nil { PlusMark { comment?(NSEvent.modifierFlags.contains(.shift)) } } }
+      .contentShape(Rectangle())
+      .onHover { Hover.set(h, $0) }
       .padding(.top, z(-8))
+    }
+  }
+}
+
+/// The small blue + at the start of a line, under the pointer.
+struct PlusMark: View {
+  let run: () -> Void
+  var body: some View {
+    Button(action: run) {
+      Image(systemName: "plus").font(.system(size: Zoom.s * 9, weight: .heavy)).foregroundStyle(.white)
+        .frame(width: z(17), height: z(17)).background(RoundedRectangle(cornerRadius: z(5)).fill(Color.accentColor))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain).padding(.leading, z(3))
+    .help("Comment on this line. Shift-click a second line for a range.")
+  }
+}
+
+/// One row of the side by side view: the old line at the left, the new one at the right.
+struct SplitRow: View {
+  let pair: Pair
+  let picked: (String, Int) -> Bool
+  let comment: (String, DiffLine, Bool) -> Void
+
+  var body: some View {
+    if let l = pair.left, l.kind == 3 {
+      DiffRow(line: l)
+    } else {
+      HStack(spacing: 0) {
+        Half(line: pair.left, side: "LEFT", picked: pair.left.map { picked("LEFT", $0.old) } ?? false, comment: comment)
+        Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 1)
+        Half(line: pair.right, side: "RIGHT", picked: pair.right.map { picked("RIGHT", $0.new) } ?? false, comment: comment)
+      }
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(.top, z(-8))
+    }
+  }
+
+  private struct Half: View {
+    let line: DiffLine?
+    let side: String
+    let picked: Bool
+    let comment: (String, DiffLine, Bool) -> Void
+    @StateObject private var h = Box(false)
+
+    var body: some View {
+      let n = line.map { side == "LEFT" ? $0.old : $0.new } ?? 0
+      let changed = line.map { side == "LEFT" ? $0.kind == 2 : $0.kind == 1 } ?? false
+      let color = side == "LEFT" ? Status.blocked.color : Status.approved.color
+      HStack(alignment: .firstTextBaseline, spacing: z(0)) {
+        Text(n > 0 ? String(n) : "").frame(width: z(36), alignment: .trailing).foregroundStyle(.tertiary)
+        Text(changed ? (side == "LEFT" ? "−" : "+") : " ").frame(width: z(16)).foregroundStyle(color)
+        Text(line.map { $0.rich ?? AttributedString($0.text) } ?? "").fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .font(.system(size: Zoom.s * 11.5, design: .monospaced))
+      .padding(.vertical, z(1.5)).padding(.trailing, z(6))
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .background(picked ? Color.accentColor.opacity(0.16) : line == nil ? Color.primary.opacity(0.04) : changed ? color.opacity(0.15) : Tone.well)
+      .overlay(alignment: .leading) {
+        if h.v, let line, n > 0 { PlusMark { comment(side, line, NSEvent.modifierFlags.contains(.shift)) } }
+      }
+      .contentShape(Rectangle())
+      .onHover { Hover.set(h, $0) }
     }
   }
 }

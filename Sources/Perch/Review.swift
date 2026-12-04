@@ -41,7 +41,7 @@ enum Ask: String, Codable {
   var yours: Bool { self == .new || self == .back }
 }
 
-enum Side: String { case mine, review, agents }
+enum Side: String { case mine, review, agents, tasks }
 
 extension PR {
   /// The color of the dot at the start of the row.
@@ -175,15 +175,37 @@ extension PRStore {
     warmAll()
   }
 
-  /// Sends your review: the yes, back to the author, or a plain comment as a review.
-  func review(_ id: Int, _ event: String, _ text: String) async -> Bool {
-    guard let node = details[id]?.nodeId, !node.isEmpty else { return false }
-    var input: [String: Any] = ["pullRequestId": node, "event": event]
+  /// Sends your review: the yes, back to the author, or a plain comment, with the comments on lines of code
+  /// that waited for it. One call, so they all land together, the way GitHub sends a review.
+  func review(_ id: Int, _ event: String, _ text: String, drafts: [Draft] = []) async -> Bool {
+    let n = Repos.number(of: id)
+    if demo {
+      Feel.play(event == "APPROVE" ? .approved : .sent)
+      flash(event == "APPROVE" ? "Approved #\(n)" : event == "REQUEST_CHANGES" ? "Sent #\(n) back to the author" : "Review sent on #\(n)")
+      return true
+    }
+    guard let d = details[id], !d.nodeId.isEmpty else { flash("The pull request is still loading"); return false }
+    var input: [String: Any] = ["pullRequestId": d.nodeId, "event": event]
     if !text.isEmpty { input["body"] = text }
-    let r = await GitHub.graphql("mutation($in:AddPullRequestReviewInput!){addPullRequestReview(input:$in){clientMutationId}}", ["in": input])
-    guard r?["addPullRequestReview"] is [String: Any] else { Feel.play(.failed); flash("The review was not sent"); return false }
+    if let oid = d.headOid { input["commitOID"] = oid }
+    if !drafts.isEmpty {
+      input["threads"] = drafts.map { x -> [String: Any] in
+        var t: [String: Any] = ["path": x.path, "line": x.line, "side": x.side, "body": x.body]
+        if let s = x.start, s < x.line { t["startLine"] = s; t["startSide"] = x.side }
+        return t
+      }
+    }
+    let r = await GitHub.call("mutation($in:AddPullRequestReviewInput!){addPullRequestReview(input:$in){pullRequestReview{id}}}", ["in": input])
+    guard r.data?["addPullRequestReview"] is [String: Any] else {
+      Feel.play(.failed)
+      // GitHub keeps one unsent review per person. One started on the website stands in the way of this one.
+      if r.error?.lowercased().contains("pending") == true { flash("You have a review started on GitHub. Send or delete it there first.") }
+      else { flash(r.error.map { "Not sent: \($0)" } ?? "The review was not sent") }
+      return false
+    }
     Feel.play(event == "APPROVE" ? .approved : .sent)
-    flash(event == "APPROVE" ? "Approved #\(Repos.number(of: id))" : "Sent #\(Repos.number(of: id)) back to the author")
+    flash(event == "APPROVE" ? "Approved #\(n)" : event == "REQUEST_CHANGES" ? "Sent #\(n) back to the author" : "Review sent on #\(n)")
+    if event == "APPROVE" { Journal.note(.approved) }
     seen(id)
     warm(id, stamp: details[id]?.stamp ?? "", first: true, force: true)
     await refreshAsks()
@@ -213,6 +235,20 @@ extension PRStore {
     add(438, "Rotate API keys without downtime", "Keeps the old key alive for a day", by: "priya", .waiting, since: 0, size: (187, 90), group: 2, kind: .group, name: "API hardening", rounds: [(9, .blocked)])
     add(445, "Keyboard shortcuts for the board", "Moves cards with the arrow keys", by: "leo", .new, since: 0.4, size: (64, 8), group: 3, kind: .other, name: "On their own", picture: 1)
     add(433, "Faster first load of the dashboard", "Loads charts only when they scroll in", by: "priya", .approved, since: 0, size: (52, 130), group: 3, kind: .other, name: "On their own", rounds: [(20, .waiting), (2, .approved)])
+    // `--many` adds a long list in one repository, to see how a busy day looks.
+    if CommandLine.arguments.contains("--many") {
+      let more: [(String, String, String, Ask)] = [
+        ("Undo for card moves", "Keeps the last ten moves", "leo", .new), ("Drag files onto a card", "Uploads while you keep working", "mira", .new),
+        ("Show who is viewing a board", "Small faces in the corner", "jonas", .back), ("Archive old boards", "Hides boards nobody opened in a year", "priya", .new),
+        ("Faster image thumbnails", "Resizes once on upload", "leo", .waiting), ("Color labels for cards", "Six colors to pick from", "mira", .new),
+        ("Sort cards by due date", "A new sort menu on each list", "jonas", .new), ("Fix a flicker on scroll", "Keeps the header still", "priya", .back),
+        ("Mention people in comments", "Sends them a note", "leo", .new), ("Board templates", "Starts a board from a saved layout", "mira", .approved),
+      ]
+      for (i, m) in more.enumerated() {
+        add(460 + i, m.0, m.1, by: m.2, m.3, since: Double(i) * 0.8 + 0.3, size: (40 + i * 23, 3 + i * 7), group: 3, kind: .other, name: "On their own",
+            rounds: m.3 == .new ? [] : [(Double(i + 4), .blocked), (Double(i) * 0.5 + 0.2, m.3 == .approved ? .approved : .waiting)])
+      }
+    }
     colorGroups(&list, review: true)
     asks = list
     askUpdated = now
@@ -242,15 +278,18 @@ struct Face: View {
 struct SideSwitch: View {
   @ObservedObject var store: PRStore
   @ObservedObject var nav: Nav
+  @ObservedObject private var board = Board.shared
 
   var body: some View {
     let waiting = store.asks.filter { $0.ask?.yours == true }.count
     HStack(spacing: z(2)) {
+      // Work starts as a task, becomes a pull request, and ends in a review: the sides stand in that order.
+      if T3.installed || demo { part(.tasks, "Tasks", board.waiting, Phase.needs.color) }
       part(.mine, "My PRs", store.prs.count, nil)
       part(.review, "To review", waiting, waiting > 0 ? Ask.new.color : nil)
       if T3.installed || demo { part(.agents, "Agents", 0, nil) }
       Spacer(minLength: z(8))
-      if Repos.many { RepoMenu(store: store, nav: nav) }
+      if Repos.many, nav.side != .tasks { RepoMenu(store: store, nav: nav) }
     }
     .padding(.horizontal, z(12)).padding(.top, z(4)).padding(.bottom, z(8))
   }
@@ -270,6 +309,6 @@ struct SideSwitch: View {
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)
-    .help(side == .mine ? "The pull requests you wrote" : side == .review ? "Pull requests of others that wait for your review" : "The agents each chat started, what they were told, and what came of it")
+    .help(side == .tasks ? "What you want done, each one planned and handed to an agent" : side == .mine ? "The pull requests you wrote" : side == .review ? "Pull requests of others that wait for your review" : "The agents each chat started, what they were told, and what came of it")
   }
 }

@@ -132,7 +132,7 @@ struct HeraldView: View {
       .shadow(color: color.opacity(0.45), radius: hover.v ? 26 : 18, y: 6)
       .scaleEffect(hover.v ? 1.04 : 1)
       .contentShape(Capsule())
-      .onHover { hover.v = $0 }
+      .onHover { Hover.set(hover, $0) }
       .onTapGesture(perform: open)
       .offset(y: shown.v ? 14 : -90)
       .opacity(shown.v ? 1 : 0)

@@ -14,7 +14,6 @@ struct DeskRoot: View {
     ZStack {
       VStack(spacing: 0) {
         Desk(runs: runs, prs: prs, nav: nav, crews: prs.crews)
-        PRFooter(store: prs, review: nav.side == .review, focus: Repos.many ? nav.focus : nil)
       }
       .opacity(nav.settings ? 0 : 1).allowsHitTesting(!nav.settings)
       if nav.settings {
@@ -39,10 +38,13 @@ struct PeekRoot: View {
   let prs: PRStore
   @ObservedObject var nav: Nav
   @StateObject private var review: Box<Bool>
+  @StateObject private var tasks: Box<Bool>
 
   init(prs: PRStore, nav: Nav) {
     self.prs = prs; self.nav = nav
     _review = StateObject(wrappedValue: Box(nav.side == .review))
+    // The quick look is for pull requests. The task board is in the app.
+    _tasks = StateObject(wrappedValue: Box(false))
   }
 
   var body: some View {
@@ -61,7 +63,8 @@ struct PeekRoot: View {
       }
       // The list stays alive under an open pull request, so going back is instant and lands where you were.
       ZStack(alignment: .top) {
-        PRList(store: prs, nav: nav, review: review.v, fits: true).opacity(home ? 1 : 0).allowsHitTesting(home)
+        PRList(store: prs, nav: nav, review: review.v, fits: true).opacity(home && !tasks.v ? 1 : 0).allowsHitTesting(home && !tasks.v)
+        if home, tasks.v { TaskList(board: Board.shared, nav: nav, store: prs, fits: true) }
         if let c = nav.clash { ClashPage(store: prs, clashes: prs.clashPage, id: c).id(c) }
         else if let o = nav.opened { DetailView(store: prs, opened: o).id(o.id) }
       }
@@ -77,12 +80,15 @@ struct PeekRoot: View {
 struct PeekBar: View {
   @ObservedObject var store: PRStore
   @ObservedObject var review: Box<Bool>
-  var bare = false  // under the menu bar: the two lists and nothing else
+  var tasks: Box<Bool>? = nil  // the quick look also lists the task board
+  @ObservedObject private var board = Board.shared
+  var bare = false  // under the menu bar: the two lists, and the sheet's few commands at the right
   @Namespace private var tabs
 
   var body: some View {
     let waiting = store.asks.filter { $0.ask?.yours == true }.count
     HStack(spacing: z(2)) {
+      if tasks != nil { part(nil, "Tasks", board.waiting, Phase.needs.color) }
       part(false, "My PRs", store.prs.count, nil)
       part(true, "To review", waiting, waiting > 0 ? Ask.new.color : nil)
       Spacer(minLength: z(8))
@@ -94,15 +100,22 @@ struct PeekBar: View {
         .help("Esc closes the quick look")
         .padding(.trailing, z(6))
       IconButton(icon: "arrow.up.left.and.arrow.down.right", help: "Open Perch") { NotificationCenter.default.post(name: .openApp, object: nil) }
+      } else {
+        DropTools()
       }
     }
     .padding(.horizontal, z(12)).frame(height: z(48))
     .background { if !bare { WindowDragArea() } }
   }
 
-  private func part(_ side: Bool, _ title: String, _ count: Int, _ mark: Color?) -> some View {
-    let on = review.v == side
-    return Button { if !on { Feel.play(.step) }; withAnimation(.snappy(duration: 0.16)) { review.v = side } } label: {
+  /// A side of nil is the task board.
+  private func part(_ side: Bool?, _ title: String, _ count: Int, _ mark: Color?) -> some View {
+    let board = tasks?.v ?? false
+    let on = side == nil ? board : !board && review.v == side
+    return Button {
+      if !on { Feel.play(.step) }
+      withAnimation(.snappy(duration: 0.16)) { tasks?.v = side == nil; if let side { review.v = side } }
+    } label: {
       HStack(spacing: z(6)) {
         Text(title).font(.system(size: Zoom.s * 13, weight: .semibold)).foregroundStyle(on ? Color.primary : Color.secondary)
         if count > 0 {
@@ -118,69 +131,6 @@ struct PeekBar: View {
 }
 
 extension Notification.Name { static let openApp = Notification.Name("perch.openApp") }
-
-/// Full screen: the servers and the list stay on the left, and what you pick opens beside them. Nothing covers
-/// anything, and nothing is stretched from edge to edge: the reading side keeps a width that reads well.
-struct Desk: View {
-  @ObservedObject var runs: RunStore
-  let prs: PRStore
-  @ObservedObject var nav: Nav
-  @ObservedObject var crews: Crews
-
-  var body: some View {
-    let shelf = !runs.projects.isEmpty || !runs.others.isEmpty
-    let agents = nav.side == .agents
-    let line = Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 1)
-    GeometryReader { g in
-    // The two sides give way in a smaller window, so the page in the middle always has room to be read.
-    let left = min(z(560), max(z(400), g.size.width * 0.36)), right = min(z(320), max(z(250), g.size.width * 0.22))
-    HStack(spacing: 0) {
-      // The list, at the left edge.
-      VStack(spacing: 0) {
-        HStack(spacing: z(8)) {
-          StatusPills(store: prs, review: nav.side == .review, focus: Repos.many ? nav.focus : nil).allowsHitTesting(false)
-          Spacer(minLength: 0)
-        }
-        .padding(.leading, 78).padding(.trailing, z(12)).frame(height: titleBarHeight).background(WindowDragArea())
-        SideSwitch(store: prs, nav: nav)
-        ZStack(alignment: .top) {
-          PRList(store: prs, nav: nav, review: nav.side == .review).opacity(agents ? 0 : 1).allowsHitTesting(!agents)
-          if agents { AgentsPage(store: prs, crews: crews, pages: prs.pages, roomy: true) }
-        }
-      }
-      .frame(width: left)
-      line
-      // What you picked, in all the room between the two sides.
-      VStack(spacing: 0) {
-        HStack { if let c = nav.clash { ClashBar(store: prs, id: c, desk: true) } else if let o = nav.opened { DetailBar(store: prs, pages: prs.pages, opened: o, desk: true) } else { Spacer() } }
-          .padding(.horizontal, z(12)).frame(maxWidth: .infinity).frame(height: titleBarHeight).background(WindowDragArea())
-        Group {
-          if let c = nav.clash {
-            ClashPage(store: prs, clashes: prs.clashPage, id: c).id(c)
-          } else if let o = nav.opened {
-            DetailView(store: prs, opened: o).id(o.id)
-          } else if agents, let a = crews.picked, let c = crews.crew {
-            AgentPane(agent: a, crew: c, store: prs, pages: prs.pages, text: crews.texts[a.id]).id(a.id)
-          } else {
-            Text(agents ? "Pick an agent to read its brief and its report" : "Pick a pull request to read it here")
-              .font(.system(size: Zoom.s * 13)).foregroundStyle(.tertiary).frame(maxHeight: .infinity)
-          }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-      }
-      line
-      // Refresh and Settings in the top right corner, and what runs under them.
-      VStack(spacing: 0) {
-        HStack { Spacer(minLength: 0); PRHeader(store: prs) }
-          .padding(.horizontal, z(12)).frame(height: titleBarHeight).background(WindowDragArea())
-        if shelf { ServerShelf(store: runs, wide: true, room: 0, width: right) }
-        Spacer(minLength: 0)
-      }
-      .frame(width: right)
-    }
-    }
-  }
-}
 
 /// The first page: what runs, and the pull requests. In the window they stack, and the servers never take
 /// more than about four tenths of the height: past that they scroll in place, so the pull requests stay in view.
@@ -205,8 +155,9 @@ struct Home: View {
           SideSwitch(store: prs, nav: nav)
           // The list stays alive under the Agents page, so it is where it was on the way back.
           ZStack(alignment: .top) {
-            PRList(store: prs, nav: nav, review: nav.side == .review).opacity(agents ? 0 : 1).allowsHitTesting(!agents)
+            PRList(store: prs, nav: nav, review: nav.side == .review).opacity(agents || nav.side == .tasks ? 0 : 1).allowsHitTesting(!agents && nav.side != .tasks)
             if agents { AgentsPage(store: prs, crews: prs.crews, pages: prs.pages, roomy: roomy) }
+            if nav.side == .tasks { TaskList(board: Board.shared, nav: nav, store: prs) }
           }
         }
         .frame(maxWidth: agents && roomy ? .infinity : wide ? z(980) : .infinity)
@@ -275,6 +226,7 @@ final class MainWindow: NSWindow {
   func veil() {
     guard isVisible, !veiled else { return }
     veiled = true
+    Hover.clear()
     keptBehavior = collectionBehavior
     leave()
     ignoresMouseEvents = true
@@ -361,7 +313,7 @@ final class MainWindow: NSWindow {
     // A light tap on a trackpad that can give one.
     Feel.play(.step)
   }
-  override func orderOut(_ sender: Any?) { super.orderOut(sender); unveil(); policy() }
+  override func orderOut(_ sender: Any?) { super.orderOut(sender); Hover.clear(); unveil(); policy() }
   override func close() { super.close(); policy() }
 
   // Glass has a dimmer look for a window that is not in front. This window often is not, and at start it
@@ -405,7 +357,7 @@ var titleBarHeight: CGFloat { max(38, z(38)) }
 var minWindow: NSSize { NSSize(width: z(470), height: z(320)) }
 
 /// The smallest the app's window goes: its three columns still read.
-var minDesk: NSSize { NSSize(width: z(1080), height: z(560)) }
+var minDesk: NSSize { NSSize(width: z(Zoom.desk.width), height: z(Zoom.desk.height)) }
 
 /// The app's window. While it is open Perch is a normal app, in the Dock and in Command-Tab.
 final class DeskWindow: NSWindow {
@@ -495,6 +447,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     let testing = args.count > 1
 
     let screen = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+    // The size is held to what this screen can show, before any window takes its smallest size from it.
+    if !args.contains("--zoom") { Zoom.fit(screen.size) }
     var size = NSSize(width: 680, height: args.contains("--snapshot") ? 1500 : min(screen.height - 24, 980))
     if let i = args.firstIndex(of: "--size"), args.count > i + 2, let w = Double(args[i + 1]), let h = Double(args[i + 2]) { size = NSSize(width: w, height: h) }
     // The panel is a quick look: one small size that it picks itself. It cannot be dragged bigger, zoomed or
@@ -1087,7 +1041,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     // The picture viewer is built a moment after start, so the first click on a picture finds it made.
     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { PhotoViewer.warm() }
-    Herald.onOpen = { [weak self] id in self?.prs.open(id); self?.showWindow() }
+    Herald.onOpen = { [weak self] id in
+      // News about a task opens the task. Anything else is a pull request.
+      if let t = Board.shared.noticed(id) { self?.prs.nav.side = .tasks; self?.prs.nav.memory = false; self?.prs.nav.opened = nil; self?.prs.nav.task = t; self?.raise() }
+      else { self?.prs.open(id); self?.showWindow() }
+    }
+    Board.shared.start(prs)
     // Esc goes back from an open pull request, unless a text box has the keys.
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
       // Command-1 to 9 narrows the list to that repository, Command-0 shows all of them again.
@@ -1103,7 +1062,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       if e.window === self.window, !CommandLine.arguments.contains("--app"), self.prs.nav.clash == nil, self.prs.opened == nil {
         if self.summoned { self.dismissSummoned() } else { self.window.orderOut(nil) }
       } else if self.prs.nav.settings { self.prs.nav.settings = false
-      } else if self.prs.nav.clash != nil { self.prs.nav.clash = nil } else if self.prs.opened != nil { self.prs.opened = nil } else { return e }
+      } else if self.prs.nav.clash != nil { self.prs.nav.clash = nil } else if self.prs.opened != nil { self.prs.opened = nil }
+      else if self.prs.nav.side == .tasks, self.prs.nav.task != nil || self.prs.nav.memory { self.prs.nav.task = nil; self.prs.nav.memory = false } else { return e }
       return nil
     }
     NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
@@ -1137,6 +1097,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
           // After this turn, when the window that took the keys is known. A picture or a menu opened from the
           // quick look does not send it away. The app's own window does.
           DispatchQueue.main.async { if NSApp.keyWindow is DeskWindow || !NSApp.isActive { self.looksAway() } }
+        }
+      }
+    }
+    // Another screen, or a screen that changed its size: the limit on the size is taken again.
+    for name in [NSApplication.didChangeScreenParametersNotification, NSWindow.didChangeScreenNotification] {
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] n in
+        MainActor.assumeIsolated {
+          guard let self, CommandLine.arguments.count == 1, let a = self.app, n.object == nil || (n.object as? NSWindow) === a || n.object is NSApplication,
+                let v = (a.screen ?? NSScreen.main)?.visibleFrame else { return }
+          if Zoom.fit(v.size) { NotificationCenter.default.post(name: .zoomChanged, object: nil) }
         }
       }
     }
@@ -1211,6 +1181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   /// Something was opened or closed. The quick look, when it is the one in view, makes room to read it and
   /// goes back to the height of its list after. With no quick look in view, the app comes up.
   private func picked(_ open: Bool) {
+    Hover.clear()
     if let d = drop, d.shown { sizeDrop(list: nil); return }
     guard window.showing else { if open { showApp() }; return }
     guard CommandLine.arguments.count == 1 else { return }
@@ -1248,6 +1219,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   private func fill() {
     let desk = CommandLine.arguments.contains("--app")
     // `--drop` draws the sheet of the menu bar in the test window, for pictures.
+    // `--wrapped <card>` draws that card of Perch Wrapped, still, for pictures.
+    if let i = CommandLine.arguments.firstIndex(of: "--wrapped") {
+      let n = CommandLine.arguments.count > i + 1 ? Int(CommandLine.arguments[i + 1]) ?? 0 : 0
+      Story.shared.still = true; Story.shared.index = n
+      Wrapped.shared.stats = Wrapped.demoStats()
+      window.contentView = host(WrappedView(wrapped: Wrapped.shared, story: Story.shared))
+      window.minSize = .zero
+      return
+    }
     window.contentView = desk ? host(DeskRoot(runs: runs, prs: prs, nav: prs.nav))
       : CommandLine.arguments.contains("--drop") ? host(DropRoot(prs: prs, nav: prs.nav)) : host(PeekRoot(prs: prs, nav: prs.nav))
     window.minSize = desk ? minDesk : minWindow
@@ -1255,6 +1235,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   }
 
   // MARK: Zoom
+
+  @objc func openWrapped() { drop?.orderOut(nil); Wrapped.open() }
 
   @objc func zoomIn() { Zoom.grow() }
   @objc func zoomOut() { Zoom.shrink() }
@@ -1264,6 +1246,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   /// as the new smallest size.
   private func zoomChanged() {
     fill()
+    // The app's window grows to its new smallest size and stays on its screen. In full screen it already
+    // has the whole screen, and the limit on the size keeps the page inside it.
+    if let a = app, !a.styleMask.contains(.fullScreen), let v = (a.screen ?? NSScreen.main)?.visibleFrame {
+      var f = a.frame
+      let top = f.maxY
+      f.size = NSSize(width: min(max(f.width, minDesk.width), v.width), height: min(max(f.height, minDesk.height), v.height))
+      f.origin = NSPoint(x: min(max(f.minX, v.minX), v.maxX - f.width), y: min(max(top - f.height, v.minY), v.maxY - f.height))
+      if f != a.frame { a.setFrame(f, display: true, animate: a.isVisible) }
+    }
     var f = window.frame
     if f.width < minWindow.width || f.height < minWindow.height {
       let h = max(f.height, minWindow.height)
@@ -1317,6 +1308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       m.addItem(.separator())
       mine(m, "Check for Updates…", #selector(checkForUpdates))
       mine(m, "Settings…", #selector(openSettings), ",")
+      mine(m, "Perch Wrapped", #selector(openWrapped))
       mine(m, "Show the Welcome Again", #selector(openWelcome))
       m.addItem(.separator())
       m.addItem(withTitle: "Hide Perch", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
@@ -1421,6 +1413,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     // Once set up, Settings are a page of the app. The small panel is only for the first start.
     if Settings.isSetUp {
       raise()
+      Hover.clear()
       // The page asks which tools are on this Mac. The first ask reads the shell's environment, which must
       // not happen while the page is being drawn.
       _ = Assistant.current
@@ -1492,10 +1485,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
       if let i = args.firstIndex(of: "--open"), args.count > i + 1, let n = Int(args[i + 1]) {
         let tab = args.firstIndex(of: "--tab").flatMap { args.count > $0 + 1 ? DetailTab(rawValue: args[$0 + 1]) : nil } ?? .talk
         prs.open(n, tab: tab)
+        // `--finish` shows the review being written, `--split` the side by side diff.
+        if args.contains("--finish") { Reviewing.shared.finishing = n }
+        if args.contains("--split") { Reviewing.shared.split = true }
+        if args.contains("--comment"), let f = prs.parsed[n]?.files.first(where: { $0.path.hasSuffix("InvoiceRow.tsx") }), let l = f.lines.first(where: { $0.new == 13 }) {
+          Reviewing.shared.pick(n, f, l, side: "RIGHT", shift: false)
+        }
       }
       // `--clash` takes the picture of the conflicts page of the first pull request that has conflicts.
       // `--settings <part>` takes the picture of that part of Settings.
       if args.contains("--settings") { _ = Assistant.current; prs.nav.settings = true }
+      // `--tasks` shows the task board, `--task <n>` with that demo task open, `--memory` with the memory page.
+      if let i = args.firstIndex(of: "--task"), args.count > i + 1 { prs.nav.task = "demo" + args[i + 1] }
+      if args.contains("--memory") { prs.nav.memory = true }
       if args.contains("--clash"), let p = prs.prs.first(where: \.conflicting) { prs.openClash(p) }
       try? await Task.sleep(nanoseconds: demo ? 1_500_000_000 : 14_000_000_000)
       // `--grab` takes the picture from the screen instead, so the glass is in it. The window has to be in view

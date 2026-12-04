@@ -123,7 +123,7 @@ struct ClosedRow: View {
     .contentShape(Rectangle())
     .help(pr.title)
     // Pointing at a row starts reading it, so the click that follows finds it ready.
-    .onHover { h.v = $0; if $0 { store.warm(pr.id, stamp: "") } }
+    .onHover { Hover.set(h, $0, row: true); if $0 { store.warm(pr.id, stamp: "") } }
     .onTapGesture { if NSEvent.modifierFlags.contains(.command) { openLink(pr.url) } else { store.open(pr.id) } }
     .contextMenu {
       Button("Open") { store.open(pr.id) }

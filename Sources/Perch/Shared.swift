@@ -38,7 +38,7 @@ struct IconButton: View {
     }
     .buttonStyle(.plain)
     .help(help)
-    .onHover { h.v = $0 }
+    .onHover { Hover.set(h, $0) }
   }
 }
 
@@ -86,7 +86,7 @@ private struct FlatButton<S: Shape>: ViewModifier {
       .background(shape.fill(tint?.opacity(enabled || scheme == .dark ? 0.82 : 1) ?? plain))
       .overlay(shape.fill((tint == nil ? Color.primary : Color.white).opacity(h.v && enabled ? (tint == nil ? 0.07 : 0.12) : 0)).allowsHitTesting(false))
       .animation(.easeOut(duration: 0.12), value: h.v)
-      .onHover { h.v = $0 }
+      .onHover { Hover.set(h, $0) }
   }
 }
 
@@ -95,20 +95,37 @@ private struct FlatButton<S: Shape>: ViewModifier {
 @MainActor
 enum Zoom {
   nonisolated static let steps: [CGFloat] = [0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5]
-  nonisolated(unsafe) private(set) static var s: CGFloat = {
+  /// The size the user asked for. What is drawn is this, or less on a screen too small to hold the app at it.
+  nonisolated(unsafe) private static var wanted: CGFloat = {
     // `--zoom <factor>` draws the window at that size, for pictures taken without a screen.
     let args = CommandLine.arguments
     let v = args.firstIndex(of: "--zoom").flatMap { args.count > $0 + 1 ? Double(args[$0 + 1]) : nil } ?? UserDefaults.standard.double(forKey: "zoom")
     return v > 0 ? min(max(v, steps.first!), steps.last!) : 1
   }()
+  /// The biggest size at which the smallest app window still fits the screen. Past it the window could not
+  /// hold its own page, in full screen too, and the page was cut off at both edges.
+  nonisolated(unsafe) private(set) static var most: CGFloat = steps.last!
+  nonisolated(unsafe) private(set) static var s: CGFloat = wanted
+  /// The smallest app window at 100%.
+  nonisolated static let desk = CGSize(width: 1080, height: 560)
   static var percent: Int { Int((s * 100).rounded()) }
-  static var canGrow: Bool { s < steps.last! - 0.001 }
+  static var canGrow: Bool { s < most - 0.001 }
   static var canShrink: Bool { s > steps.first! + 0.001 }
 
+  /// The screen the app is on, or a new one: take the limit again. True when the size drawn changed.
+  @discardableResult static func fit(_ screen: CGSize) -> Bool {
+    most = steps.last { desk.width * $0 <= screen.width && desk.height * $0 <= screen.height } ?? steps.first!
+    let v = min(wanted, most)
+    guard abs(v - s) > 0.001 else { return false }
+    s = v
+    return true
+  }
+
   static func set(_ v: CGFloat) {
-    let v = min(max(v, steps.first!), steps.last!)
+    let v = min(max(v, steps.first!), most)
     guard abs(v - s) > 0.001 else { return }
     s = v
+    wanted = v
     UserDefaults.standard.set(Double(v), forKey: "zoom")
     Feel.play(.step)
     NotificationCenter.default.post(name: .zoomChanged, object: nil)
@@ -116,6 +133,33 @@ enum Zoom {
   static func grow() { set(steps.first { $0 > s + 0.001 } ?? s) }
   static func shrink() { set(steps.last { $0 < s - 0.001 } ?? s) }
   static func reset() { set(1) }
+}
+
+/// What the pointer is over. SwiftUI tells a view that the pointer came, and does not always tell it that the
+/// pointer left: not when the view is covered or hidden under it, not when its window turns clear, and not
+/// always after a click that changes the page. A row that was never told stayed lit, and so did the next one.
+/// So one place keeps the lit row and the lit control: lighting one puts the last one out, and anything that
+/// takes the page from under the pointer puts both out.
+@MainActor
+enum Hover {
+  private static weak var row: Box<Bool>?
+  private static weak var control: Box<Bool>?
+
+  static func set(_ box: Box<Bool>, _ on: Bool, row isRow: Bool = false) {
+    if on {
+      let last = isRow ? row : control
+      if let last, last !== box, last.v { last.v = false }
+      if isRow { row = box } else { control = box }
+    }
+    if box.v != on { box.v = on }
+  }
+
+  /// The page under the pointer changed or went away.
+  static func clear() {
+    if let r = row, r.v { r.v = false }
+    if let c = control, c.v { c.v = false }
+    row = nil; control = nil
+  }
 }
 
 extension Notification.Name { static let zoomChanged = Notification.Name("perch.zoomChanged") }

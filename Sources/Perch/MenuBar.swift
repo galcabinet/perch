@@ -174,6 +174,7 @@ extension AppDelegate {
     add("Refresh", #selector(refreshAll), "r")
     m.addItem(.separator())
     add("Settings…", #selector(openSettings), ",")
+    add("Perch Wrapped", #selector(openWrapped))
     add("Check for Updates…", #selector(checkForUpdates))
     m.addItem(.separator())
     m.addItem(withTitle: "Perch \(Updater.current)", action: nil, keyEquivalent: "").isEnabled = false
