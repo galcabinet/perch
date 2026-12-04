@@ -656,6 +656,13 @@ footer::after{content:none}
 .look .vig{background:linear-gradient(#141416 0,#141416f2 14%,#141416bf 28%,#14141666 42%,#14141600 60%)}
 .photo img{object-position:30% 45%}
 .photo img{object-position:36% 50%}
+
+/* one pane for both sides: your pull requests, and your turn to review */
+.ptx .seg{margin:2.25rem 0 0}
+.sides{display:grid;margin-top:1.5rem}
+.sides>*{grid-area:1/1;align-self:end;margin-top:0!important;transition:opacity .35s,translate .45s var(--out)}
+.sides>.off{opacity:0;translate:0 .5rem;visibility:hidden;transition:opacity .2s,translate .2s,visibility 0s .2s}
+@media (max-width:40rem){.ptx .seg{flex-wrap:nowrap}.ptx .seg button{padding:0 .8rem;font-size:.875rem}}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -848,21 +855,6 @@ footer::after{content:none}
   </div>
 </section>
 
-<section id="dots" class="row">
-  <div class="pn ptx">
-    <h2>Every pull request is one dot</h2>
-    <p>Three colors tell you where your work stands.</p>
-    <ul class="keyl">
-      <li><i style="--c:var(--green)"></i><b>Green</b>Approved. Merge it.</li>
-      <li><i style="--c:var(--amber)"></i><b>Amber</b>Needs only the yes.</li>
-      <li><i style="--c:var(--red)"></i><b>Red</b>Not ready, and why.</li>
-    </ul>
-  </div>
-  <div class="pn vis">
-    <div class="frame" id="win" aria-hidden="true"><div class="w" data-app="mine servers" style="--u:1.25"></div></div>
-  </div>
-</section>
-
 <section id="quick" class="row flip">
   <div class="pn vis wall peeking"><div class="quick" aria-hidden="true"><div class="peek" data-app="peek"></div></div><div class="keys" aria-hidden="true"><kbd>⌥</kbd><kbd>Space</kbd></div></div>
   <div class="pn ptx">
@@ -887,26 +879,36 @@ footer::after{content:none}
   </div>
 </section>
 
-<section id="review" class="row">
-  <div class="pn ptx">
-    <h2>Your turn to spot</h2>
-    <p>Every pull request that waits for your review.</p>
-    <ul class="turns" data-for="revbox">
-      <li tabindex="0"><i style="--c:var(--blue)"></i><div><b>New</b></div></li>
-      <li tabindex="0"><i style="--c:var(--amber)"></i><div><b>Back to you</b></div></li>
-      <li tabindex="0"><i style="--c:#6f6f73"></i><div><b>Waiting on author</b></div></li>
-      <li tabindex="0"><i style="--c:var(--green)"></i><div><b>Approved by you</b></div></li>
-    </ul>
-  </div>
-  <div class="pn vis"><div class="frame" id="revbox" aria-hidden="true"><div class="w" data-app="review" style="--u:1.25"></div></div></div>
-</section>
-
 <section id="tasks" class="row one">
   <div class="pn tasks">
     <h2>The model is not the hard part. <span>The software around it is.</span></h2>
     <p class="sub">Write one line. Perch plans it, hands it to an agent, and the work comes back as a pull request.</p>
     <ol class="flow" aria-hidden="true"><li><i></i>One line</li><li><i></i>A plan</li><li><i></i>An agent works</li><li><i></i>A pull request</li></ol>
     <div class="board" aria-hidden="true"><div class="w" data-app="tasks" style="--u:1.15"></div></div>
+  </div>
+</section>
+
+<section id="dots" class="row">
+  <div class="pn ptx">
+    <h2>Every pull request is one dot</h2>
+    <p>Where your work stands, and what waits for you.</p>
+    <div class="seg" role="group" aria-label="Which pull requests" data-for="win"><button type="button" data-s="mine" aria-pressed="true">Your pull requests</button><button type="button" data-s="review" aria-pressed="false">Your turn to review</button></div>
+    <div class="sides">
+      <ul class="keyl" data-side="mine">
+        <li><i style="--c:var(--green)"></i><b>Green</b>Approved. Merge it.</li>
+        <li><i style="--c:var(--amber)"></i><b>Amber</b>Needs only the yes.</li>
+        <li><i style="--c:var(--red)"></i><b>Red</b>Not ready, and why.</li>
+      </ul>
+      <ul class="turns off" data-for="win" data-side="review">
+        <li tabindex="0"><i style="--c:var(--blue)"></i><div><b>New</b></div></li>
+        <li tabindex="0"><i style="--c:var(--amber)"></i><div><b>Back to you</b></div></li>
+        <li tabindex="0"><i style="--c:#6f6f73"></i><div><b>Waiting on author</b></div></li>
+        <li tabindex="0"><i style="--c:var(--green)"></i><div><b>Approved by you</b></div></li>
+      </ul>
+    </div>
+  </div>
+  <div class="pn vis">
+    <div class="frame" id="win" aria-hidden="true"><div class="w" data-app="mine servers" style="--u:1.25"></div></div>
   </div>
 </section>
 
@@ -1205,7 +1207,12 @@ if(wr&&!still)(async function(){var t=gate(wr),cs=wr.children,i=0;for(;;){await 
 
 /* one window, three lists: the sidebar of the window switches them, as in the app */
 (function(){var box=document.getElementById("win");if(!box)return;
-  box.addEventListener("click",function(e){var s=e.target.closest(".sr0[data-s]");if(s)show(box,s.dataset.s)})})();
+  var seg=document.querySelector('.seg[data-for=win]'),sides=document.querySelectorAll("#dots [data-side]");
+  function side(k){show(box,k);if(k!=="mine"&&k!=="review")return;
+    if(seg)seg.querySelectorAll("button").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.s===k)});
+    sides.forEach(function(l){l.classList.toggle("off",l.dataset.side!==k)})}
+  box.addEventListener("click",function(e){var s=e.target.closest(".sr0[data-s]");if(s)side(s.dataset.s)});
+  if(seg)seg.addEventListener("click",function(e){var b=e.target.closest("button");if(b)side(b.dataset.s)})})();
 
 /* a different line on each visit. PR also means personal record. */
 (function(){var h=document.getElementById("line");if(!h)return;
