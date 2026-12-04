@@ -779,6 +779,34 @@ body{max-width:var(--cap);margin-inline:auto}
 .live .rise .board{opacity:1;transform:none}
 .live .scene.sky::after{opacity:calc(1 - var(--b,0))}
 .track.live{height:calc(var(--vh)*2.7)}
+
+/* set up: three tiles on one line, one command, nothing else */
+.setup.go{display:flex;flex-direction:column;align-items:center;text-align:center;padding:clamp(3rem,6vw,5rem) var(--pad)}
+.path{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:min(100%,46rem);position:relative}
+.path::before{content:"";position:absolute;left:16.66%;right:16.66%;top:2.25rem;height:1px;background:#ffffff1f}
+.path li{position:relative;display:flex;flex-direction:column;align-items:center}
+.tile{display:grid;place-items:center;width:4.5rem;height:4.5rem;border-radius:1.25rem;margin-bottom:1.25rem;box-shadow:0 0 0 .5rem var(--card);transition:transform .35s var(--out)}
+.path li:hover .tile{transform:translateY(-3px)}
+.tile svg{width:2rem;height:2rem;margin:0}
+.t-term{background:#0c0c0d;color:#fff;box-shadow:0 0 0 .5rem var(--card),inset 0 0 0 1px #ffffff1f}
+.t-gh{background:#fff;color:#18181a}.t-gh svg{width:2.5rem;height:2.5rem}
+.t-repo{background:var(--green);color:#fff}
+.path b{font-size:1.0625rem;font-weight:600;letter-spacing:-.02em}
+.path span{color:var(--soft);font-size:.9375rem;margin-top:.25rem}
+.cmdbar{display:flex;align-items:center;gap:.9rem;width:min(100%,39rem);height:3.75rem;margin-top:clamp(2.5rem,5vw,3.75rem);padding:0 .5rem 0 1.4rem;border:0;border-radius:1.875rem;background:#0c0c0d;box-shadow:inset 0 0 0 1px #ffffff1a;color:#ffffff80;cursor:pointer;font:inherit;transition:box-shadow .2s,transform .15s}
+.cmdbar:hover{box-shadow:inset 0 0 0 1px #ffffff40}.cmdbar:active{transform:scale(.985)}
+.cmdbar:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.cmdbar>svg{flex:none;width:1.25rem;height:1.25rem}
+.cmdbar .cmd{flex:1;min-width:0;margin:0;text-align:left;font-size:.9375rem;color:#fff}
+.cmdbar>span{flex:none;height:2.75rem;padding:0 1.25rem;border-radius:1.375rem;background:#fff;color:#18181a;font-weight:600;font-size:.9375rem;display:flex;align-items:center}
+.setup.go .latest{display:flex;align-items:center;gap:1.25rem;margin-top:1.25rem}
+.setup.go .latest a{display:inline-flex;align-items:center;gap:.4rem;color:var(--soft);text-decoration:none;transition:color .2s}
+.setup.go .latest a:hover{color:var(--ink)}.setup.go .latest a svg{width:1em;height:1em}
+.zipnote{margin-top:.75rem;font-size:.875rem;color:var(--dim);max-width:34rem}
+.zipnote summary{cursor:pointer;list-style:none;transition:color .2s}.zipnote summary::-webkit-details-marker{display:none}
+.zipnote summary:hover,.zipnote[open] summary{color:var(--soft)}
+.zipnote p{margin-top:.6rem;font-size:.875rem;color:var(--soft);text-wrap:pretty}
+@media (max-width:40rem){.path{grid-template-columns:1fr;gap:2rem}.path::before{display:none}.cmdbar .cmd,.cmdbar>svg{display:none}.cmdbar{padding:0 .5rem;justify-content:center;background:none;box-shadow:none}.cmdbar>span{flex:1;justify-content:center}}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -1076,21 +1104,16 @@ body{max-width:var(--cap);margin-inline:auto}
 <section id="start">
   <div class="head">
     <h2>Set up in about a minute</h2>
-    <p>The first start walks you through it. When it ends, everything works.</p>
   </div>
-  <div class="card setup">
-    <ol class="steps">
-      <li><svg class="i xl"><use href="#i-term"/></svg><b>Install Perch</b><span>Paste one command in Terminal. It downloads Perch, puts it in Applications and opens it.</span></li>
-      <li><svg class="lg xl"><use href="#i-github"/></svg><b>Connect GitHub</b><span>Perch finds the GitHub tool, or helps you install it, and signs you in with a code in the browser.</span></li>
-      <li><svg class="i xl"><use href="#i-stack"/></svg><b>Pick your repositories</b><span>Perch lists the ones where you have open PRs. Tick every one you work in.</span></li>
+  <div class="card setup go">
+    <ol class="path">
+      <li><i class="tile t-term"><svg class="i"><use href="#i-term"/></svg></i><b>Install</b><span>One command in Terminal.</span></li>
+      <li><i class="tile t-gh"><svg class="lg"><use href="#i-github"/></svg></i><b>Connect GitHub</b><span>Sign in with a code.</span></li>
+      <li><i class="tile t-repo"><svg class="i"><use href="#i-stack"/></svg></i><b>Pick repositories</b><span>Tick the ones you work in.</span></li>
     </ol>
-    <div class="get">
-      <button class="btn big light copycmd" type="button"><svg class="i"><use href="#i-term"/></svg><span>Copy the install command</span></button>
-      <a class="btn big ghost" href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip"><svg class="i"><use href="#i-apple"/></svg>Download the zip</a>
-    </div>
-    <code class="cmd" id="cmd">curl -fsSL https://perchgit.com/install.sh | sh</code>
-    <p class="latest"><span class="ver">Version 2.0.0</span>. Perch keeps itself up to date after that.</p>
-    <p class="warn"><b>Use the command if you can.</b> A downloaded copy is stopped by macOS with "Apple could not verify Perch", because Perch is not yet notarized by Apple. If you see that, click Done, open System Settings, go to Privacy &amp; Security, scroll down and click Open Anyway.</p>
+    <button class="cmdbar copycmd" type="button"><svg class="i"><use href="#i-term"/></svg><code class="cmd" id="cmd">curl -fsSL https://perchgit.com/install.sh | sh</code><span>Copy</span></button>
+    <p class="latest"><span class="ver">Version 2.0.0</span><a href="https://github.com/galshichrur/perch/releases/latest/download/Perch.zip"><svg class="i"><use href="#i-apple"/></svg>Download the zip</a></p>
+    <details class="zipnote"><summary>Used the zip and macOS stopped it?</summary><p>Perch is not yet notarized by Apple, so macOS says "Apple could not verify Perch". Click Done, open System Settings, go to Privacy &amp; Security, scroll down and click Open Anyway. The command does not hit this.</p></details>
   </div>
 </section>
 
