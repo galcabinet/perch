@@ -760,6 +760,12 @@ main>section.epic{margin:var(--gap) 0 0}
 /* one cap for the whole page, in plain CSS. It used to be set by a script that guessed the browser zoom from the window size, and that guess flipped with sidebars and split views. */
 :root{--cap:2200px;--page:min(100vw,var(--cap));--vh:min(100svh,1400px)}
 body{max-width:var(--cap);margin-inline:auto}
+
+/* the scroll scene, quicker and with no labels: the picture darkens as it travels, the window stands up, and the scroll itself plays the task */
+.track.live{height:calc(var(--vh)*2.3)}
+.live .rise{padding-bottom:clamp(1.5rem,4vh,3rem)}
+.live .rise .board{width:min(100%,74rem,calc((var(--vh) - 11.5rem)*1.5))}
+.live .scene.sky .shade{opacity:calc(var(--b,0)*.74);height:100%;max-height:none}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -979,7 +985,6 @@ body{max-width:var(--cap);margin-inline:auto}
         <p class="sub">One line in. A pull request out.</p>
       </div>
       <div class="rise">
-        <ol class="flow" aria-hidden="true"><li><i></i>One line</li><li><i></i>A plan</li><li><i></i>An agent works</li><li><i></i>A pull request</li></ol>
         <div class="board" aria-hidden="true"><div class="w" data-app="tasks" style="--u:1.15"></div></div>
       </div>
     </div>
@@ -1264,7 +1269,7 @@ document.querySelectorAll(".turns").forEach(function(ul){var box=document.getEle
 var tb=document.querySelector("#tasks .board");
 if(tb){var twin=tb.querySelector(".app"),steps=document.querySelectorAll("#tasks .flow li");
   function step(i){steps.forEach(function(s,n){s.classList.toggle("on",n===i);s.classList.toggle("done",n<i)})}
-  if(still){step(3)}else(async function(){var t=gate(tb),inp=twin.querySelector(".typed"),box=twin.querySelector(".newtask"),sw=twin.querySelector('[data-slot=wait]'),sn=twin.querySelector('[data-slot=needs]');
+  if(still){step(3)}else(async function(){var g0=gate(tb),t=async function(ms){await g0(ms);while(tb.closest(".live"))await wait(250)},inp=twin.querySelector(".typed"),box=twin.querySelector(".newtask"),sw=twin.querySelector('[data-slot=wait]'),sn=twin.querySelector('[data-slot=needs]');
     for(;;){sw.innerHTML="";sn.innerHTML="";inp.textContent="";step(0);
       await t(1400);box.classList.add("on");await type(inp,"Dark mode for the invoice PDF",t,46);
       await t(700);inp.textContent="";box.classList.remove("on");sn.innerHTML=trow("Dark mode for the invoice PDF","plan","now","new");var r=sn.firstChild;r.classList.add("in");step(1);
@@ -1272,6 +1277,12 @@ if(tb){var twin=tb.querySelector(".app"),steps=document.querySelectorAll("#tasks
       await t(3400);r.remove();sn.innerHTML=trow("Dark mode for the invoice PDF","green","now","new");r=sn.firstChild;r.classList.add("in");r.querySelector(".mk").classList.add("pop");step(3);
       await t(4200);}
   })();
+  /* inside the scroll scene the same story is driven by the scroll position, not by a clock */
+  (function(){var inp=twin.querySelector(".typed"),box=twin.querySelector(".newtask"),sw=twin.querySelector('[data-slot=wait]'),sn=twin.querySelector('[data-slot=needs]'),T="Dark mode for the invoice PDF",last=-1,ln=-1;
+    tb._scrub=function(p){var ph=p<.08?0:p<.46?1:p<.64?2:p<.82?3:4,n=ph===1?Math.min(T.length,Math.round((p-.08)/.32*T.length)):0;
+      if(n!==ln){ln=n;inp.textContent=T.slice(0,n)}
+      if(ph===last)return;last=ph;box.classList.toggle("on",ph===1);sw.innerHTML="";sn.innerHTML="";if(ph<2)return;
+      var s=ph===3?sw:sn;s.innerHTML=trow(T,ph===2?"plan":ph===3?"work":"green","now","new");var r=s.firstChild;r.classList.add("in");if(ph===4)r.querySelector(".mk").classList.add("pop")}})();
 }
 
 /* your own AI: the list before and after it reads it */
@@ -1298,6 +1309,12 @@ if(nb){var pills=nb.querySelectorAll(".herald"),conf=nb.querySelector(".conf"),d
       await t(1800);pills[2].classList.add("on");
       await t(4200);}
   })();
+  /* inside the scroll scene the same story is driven by the scroll position, not by a clock */
+  (function(){var inp=twin.querySelector(".typed"),box=twin.querySelector(".newtask"),sw=twin.querySelector('[data-slot=wait]'),sn=twin.querySelector('[data-slot=needs]'),T="Dark mode for the invoice PDF",last=-1,ln=-1;
+    tb._scrub=function(p){var ph=p<.08?0:p<.46?1:p<.64?2:p<.82?3:4,n=ph===1?Math.min(T.length,Math.round((p-.08)/.32*T.length)):0;
+      if(n!==ln){ln=n;inp.textContent=T.slice(0,n)}
+      if(ph===last)return;last=ph;box.classList.toggle("on",ph===1);sw.innerHTML="";sn.innerHTML="";if(ph<2)return;
+      var s=ph===3?sw:sn;s.innerHTML=trow(T,ph===2?"plan":ph===3?"work":"green","now","new");var r=s.firstChild;r.classList.add("in");if(ph===4)r.querySelector(".mk").classList.add("pop")}})();
 }
 
 /* wrapped: the cards turn */
@@ -1351,16 +1368,16 @@ fetch("https://api.github.com/repos/galshichrur/perch/releases/latest").then(fun
   f.addEventListener("pointerleave",function(){x=null;if(!raf)raf=requestAnimationFrame(draw)})})();
 
 /* the scroll scene of the Tasks card: one number from the scroll drives the picture, the words and the window */
-(function(){var tr=document.querySelector(".track");if(!tr||matchMedia("(prefers-reduced-motion:reduce)").matches)return;var sc=tr.querySelector(".scene"),img=sc.querySelector("img"),mq=matchMedia("(min-width:62.01rem) and (min-height:34rem)"),raf=0;
+(function(){var tr=document.querySelector(".track");if(!tr||matchMedia("(prefers-reduced-motion:reduce)").matches)return;var sc=tr.querySelector(".scene"),img=sc.querySelector("img"),bd=sc.querySelector(".board"),mq=matchMedia("(min-width:62.01rem) and (min-height:34rem)"),raf=0;
   var sh=document.createElement("div");sh.className="shade";sc.insertBefore(sh,sc.querySelector(".skytx"));
   function cl(x){return x<0?0:x>1?1:x}function seg(t,a,b){return cl((t-a)/(b-a))}function ez(x){return x*x*(3-2*x)}
   function draw(){raf=0;var on=mq.matches;tr.classList.toggle("live",on);if(!on)return;
     var r=tr.getBoundingClientRect(),h=sc.offsetHeight,t=cl((sc.offsetTop-tr.offsetTop)/(r.height-h));
     var max=Math.max(0,img.offsetHeight*1.04-h),s=sc.style;
-    s.setProperty("--sy",(-ez(seg(t,.03,.72))*max).toFixed(1)+"px");
-    s.setProperty("--a",(1-seg(t,.1,.26)).toFixed(3));
-    s.setProperty("--b",ez(seg(t,.3,.74)).toFixed(3));
-    s.setProperty("--c",seg(t,.66,.8).toFixed(3))}
+    s.setProperty("--sy",(-ez(seg(t,0,.9))*max*.3).toFixed(1)+"px");
+    s.setProperty("--a",(1-seg(t,.02,.14)).toFixed(3));
+    s.setProperty("--b",ez(seg(t,.06,.34)).toFixed(3));
+    if(bd._scrub)bd._scrub(seg(t,.34,.97))}
   function ask(){if(!raf)raf=requestAnimationFrame(draw)}
   addEventListener("scroll",ask,{passive:true});addEventListener("resize",ask);img.addEventListener("load",ask);draw()})();
 </script>
