@@ -751,6 +751,12 @@ html{overflow-x:clip}
 .live .scene.sky .shade{position:absolute;inset:0;z-index:1;background:#05080c;opacity:calc(var(--b,0)*.45);pointer-events:none}
 body{overflow-x:clip;overflow-y:visible}
 .live .scene.sky::after{opacity:calc(1 - var(--b,0))}
+
+/* good news: two low cards, the words and the photo */
+main>section.row.lowrow{min-height:clamp(18rem,27vw,25rem)}
+.lowrow .ptx{justify-content:center}
+.photo.wide img{object-position:50% 44%}
+@media (max-width:62rem){.photo.wide{height:min(62vw,22rem)}}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -1042,11 +1048,12 @@ body{overflow-x:clip;overflow-y:visible}
   </div>
 </div>
 
-<section id="news" class="row one mini">
-  <div class="pn newsrow shotrow">
-    <div><h2>Good news finds you</h2><p>An approval drops under your menu bar with confetti, whatever app you are in.</p></div>
-    <div class="newsph" role="img" aria-label="A MacBook outside on a Berlin street. Under the notch of its screen, the Perch pill shows a green check and a pull request number, with confetti flying out of it"></div>
+<section id="news" class="row mini lowrow">
+  <div class="pn ptx">
+    <h2>Good news finds you</h2>
+    <p>An approval drops under your menu bar with confetti, whatever app you are in.</p>
   </div>
+  <div class="pn photo wide"><img loading="lazy" src="img/news.webp" width="1800" height="1800" alt="A MacBook outside on a Berlin street. Under the notch of its screen, the Perch pill shows a green check and a pull request number, with confetti flying out of it"></div>
 </section>
 
 <section id="start">
