@@ -663,6 +663,25 @@ footer::after{content:none}
 .sides>*{grid-area:1/1;align-self:end;margin-top:0!important;transition:opacity .35s,translate .45s var(--out)}
 .sides>.off{opacity:0;translate:0 .5rem;visibility:hidden;transition:opacity .2s,translate .2s,visibility 0s .2s}
 @media (max-width:40rem){.ptx .seg{flex-wrap:nowrap}.ptx .seg button{padding:0 .8rem;font-size:.875rem}}
+
+/* the one place the page leaves its panes: a real photograph, edge to edge, with the claim in the sky */
+.epic{margin-top:var(--gap)}
+.sky{position:relative;height:max(46rem,calc(var(--vh) + 6rem));overflow:hidden;background:#1a2540}
+.sky img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:64% 100%;animation:breathe 40s ease-in-out infinite alternate;transform-origin:68% 70%}
+@keyframes breathe{to{transform:scale(1.07)}}
+.sky::after{content:"";position:absolute;inset:0;background:linear-gradient(#0a1024b3 0,#0a102459 30%,#0a102400 55%),linear-gradient(to top,var(--bg) 0,#1c1c1f00 14%)}
+.skytx{position:absolute;z-index:1;left:0;right:0;top:clamp(6rem,15vh,11rem);padding:0 var(--in);text-align:center}
+.skytx h2{font-size:clamp(2.6rem,6.6vw,7rem);letter-spacing:-.052em;line-height:.98;max-width:13.5em;margin:0 auto;color:#fff;text-wrap:balance;text-shadow:0 2px 40px #0a102466}
+.skytx .sub{font-size:clamp(1.0625rem,1.5vw,1.375rem);line-height:1.45;max-width:38rem;margin:2rem auto 0;color:#ffffffd9;text-wrap:pretty}
+.epic .tasks.pn{padding-top:clamp(2.5rem,5vw,4.5rem)}
+.epic .flow{margin-top:0}
+@media (max-width:62rem){.sky{height:max(40rem,var(--vh))}.sky img{object-position:68% 100%}}
+@media (prefers-reduced-motion:reduce){.sky img{animation:none}}
+.sky{width:100vw;margin-left:calc(50% - 50vw)}
+.skytx{top:clamp(5rem,12vh,9rem)}
+.epic .row{min-height:0}
+.epic .flow{margin-bottom:clamp(2.5rem,5vw,4rem)}
+html{overflow-x:clip}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -879,12 +898,19 @@ footer::after{content:none}
   </div>
 </section>
 
-<section id="tasks" class="row one">
-  <div class="pn tasks">
-    <h2>The model is not the hard part. <span>The software around it is.</span></h2>
-    <p class="sub">Write one line. Perch plans it, hands it to an agent, and the work comes back as a pull request.</p>
-    <ol class="flow" aria-hidden="true"><li><i></i>One line</li><li><i></i>A plan</li><li><i></i>An agent works</li><li><i></i>A pull request</li></ol>
-    <div class="board" aria-hidden="true"><div class="w" data-app="tasks" style="--u:1.15"></div></div>
+<section id="tasks" class="epic">
+  <div class="sky">
+    <img loading="lazy" src="img/peak.webp" width="2400" height="1340" alt="A MacBook alone on a rock at a mountain summit, above a sea of clouds at sunrise, with Perch Tasks on its screen">
+    <div class="skytx">
+      <h2>The models are good enough. AGI is the software around them.</h2>
+      <p class="sub">Write one line. Perch plans it, hands it to an agent, carries what it knows about your project, and shows you only what needs a human.</p>
+    </div>
+  </div>
+  <div class="row one">
+    <div class="pn tasks">
+      <ol class="flow" aria-hidden="true"><li><i></i>One line</li><li><i></i>A plan</li><li><i></i>An agent works</li><li><i></i>A pull request</li></ol>
+      <div class="board" aria-hidden="true"><div class="w" data-app="tasks" style="--u:1.15"></div></div>
+    </div>
   </div>
 </section>
 
