@@ -767,6 +767,18 @@ body{max-width:var(--cap);margin-inline:auto}
 .live .rise .board{width:min(100%,74rem,calc((var(--vh) - 11.5rem)*1.5));aspect-ratio:1300/860;border-radius:1rem}
 .live .rise .board .app{border-radius:inherit}
 .live .scene.sky .shade{opacity:calc(var(--b,0)*.74);height:100%;max-height:none}
+
+/* one pair of eyes. The words and the window hang on the same wall and never move: the words above, the window below. The scroll only tilts the view down from one to the other, about the point where the viewer stands. */
+.world{display:contents}
+.live .scene.sky{--H:calc(var(--vh) - 2*var(--gap));--P:calc(var(--H)*2.1)}
+.live .world{display:block;position:absolute;inset:0;z-index:2;transform:perspective(var(--P)) translateZ(var(--P)) rotateX(var(--th,0deg)) translateZ(calc(var(--P)*-1));will-change:transform;pointer-events:none}
+.live .world{transform-style:preserve-3d}
+/* the words sit on the same curve around the viewer, so they face the eyes squarely when the eyes are on them */
+.live .scene .skytx{inset:0;top:0;padding-top:calc(var(--H)*.27);opacity:1;transform-origin:50% 50%;transform:translateZ(var(--P)) rotateX(-24deg) translateZ(calc(var(--P)*-1))}
+.live .rise{perspective:none}
+.live .rise .board{opacity:1;transform:none}
+.live .scene.sky::after{opacity:calc(1 - var(--b,0))}
+.track.live{height:calc(var(--vh)*2.7)}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -981,12 +993,14 @@ body{max-width:var(--cap);margin-inline:auto}
   <div class="track">
     <div class="pn sky scene">
       <img loading="lazy" src="img/peaktall.webp" width="2400" height="3214" alt="A black sand beach in Iceland in summer, seen from the shore: steep slopes of deep green grass lit by low sun, white surf and a teal sea under a dark sky, and wet black sand running down to the camera">
+      <div class="world">
       <div class="skytx">
         <h2>The models are ready. AGI is the <u>software</u>.</h2>
         <p class="sub">One line in. A pull request out.</p>
       </div>
       <div class="rise">
         <div class="board" aria-hidden="true"><div class="w" data-app="tasks" style="--u:1.15"></div></div>
+      </div>
       </div>
     </div>
   </div>
@@ -1369,16 +1383,17 @@ fetch("https://api.github.com/repos/galshichrur/perch/releases/latest").then(fun
   f.addEventListener("pointerleave",function(){x=null;if(!raf)raf=requestAnimationFrame(draw)})})();
 
 /* the scroll scene of the Tasks card: one number from the scroll drives the picture, the words and the window */
-(function(){var tr=document.querySelector(".track");if(!tr||matchMedia("(prefers-reduced-motion:reduce)").matches)return;var sc=tr.querySelector(".scene"),img=sc.querySelector("img"),bd=sc.querySelector(".board"),/* a window taller than the page cap (zoomed out) gets the plain tall card: the pinned scene would leave an empty band under it */mq=matchMedia("(min-width:62.01rem) and (min-height:34rem) and (max-height:1400px)"),raf=0;
-  var sh=document.createElement("div");sh.className="shade";sc.insertBefore(sh,sc.querySelector(".skytx"));
+(function(){var tr=document.querySelector(".track");if(!tr||matchMedia("(prefers-reduced-motion:reduce)").matches)return;var sc=tr.querySelector(".scene"),img=sc.querySelector("img"),bd=sc.querySelector(".board"),/* a window taller than the page cap (zoomed out) gets the plain tall card: the pinned scene would leave an empty band under it */mq=matchMedia("(min-width:62.01rem) and (min-height:34rem) and (max-height:1400px)"),raf=0,TH=24;
+  var sh=document.createElement("div");sh.className="shade";sc.insertBefore(sh,sc.querySelector(".world"));
   function cl(x){return x<0?0:x>1?1:x}function seg(t,a,b){return cl((t-a)/(b-a))}function ez(x){return x*x*(3-2*x)}
   function draw(){raf=0;var on=mq.matches;tr.classList.toggle("live",on);if(!on)return;
     var r=tr.getBoundingClientRect(),h=sc.offsetHeight,t=cl((sc.offsetTop-tr.offsetTop)/(r.height-h));
     var max=Math.max(0,img.offsetHeight*1.04-h),s=sc.style;
-    s.setProperty("--sy",(-ez(seg(t,0,.9))*max*.3).toFixed(1)+"px");
-    s.setProperty("--a",(1-seg(t,.02,.14)).toFixed(3));
-    s.setProperty("--b",ez(seg(t,.06,.34)).toFixed(3));
-    if(bd._scrub)bd._scrub(seg(t,.34,.97))}
+    var e=ez(seg(t,0,.46));
+    s.setProperty("--sy",(-e*Math.min(max,h*.5)).toFixed(1)+"px");
+    s.setProperty("--th",((1-e)*TH).toFixed(2)+"deg");
+    s.setProperty("--b",seg(e,.35,1).toFixed(3));
+    if(bd._scrub)bd._scrub(seg(t,.5,.97))}
   function ask(){if(!raf)raf=requestAnimationFrame(draw)}
   addEventListener("scroll",ask,{passive:true});addEventListener("resize",ask);img.addEventListener("load",ask);draw()})();
 </script>
