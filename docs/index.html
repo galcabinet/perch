@@ -817,6 +817,13 @@ body{max-width:var(--cap);margin-inline:auto}
 .with svg{width:1.25rem;height:1.25rem;display:block}
 .with .t3{font-weight:800;font-size:.9375rem;letter-spacing:-.04em;color:#fff;line-height:1.25rem}
 @media (max-width:40rem){.with ul{gap:.8rem}.with svg{width:1.15rem;height:1.15rem}}
+/* quieter: no label, no rule, small and dim. The marks wake up only under the pointer. */
+.with{margin-top:1.1rem;padding-top:0;border-top:0}
+.with ul{gap:.85rem}
+.with li{opacity:.5}
+.with svg{width:.95rem;height:.95rem}
+.with .t3{font-size:.75rem;line-height:.95rem}
+@media (max-width:40rem){.with svg{width:.95rem;height:.95rem}}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -980,7 +987,7 @@ body{max-width:var(--cap);margin-inline:auto}
       <div class="get"><button class="btn big light copycmd" type="button"><svg class="i"><use href="#i-apple"/></svg><span>Install on macOS</span></button><a class="btn big ghost" href="https://github.com/galshichrur/perch" aria-label="Perch on GitHub"><svg class="lg"><use href="#i-github"/></svg></a></div>
       <p class="fine"><span class="ver">Version 2.0.0</span>. Free and open source. macOS 14 or later.</p>
     </div>
-    <div class="with"><span>Works with</span><ul aria-label="GitHub, T3 Code, Claude Code, Codex, Gemini, VS Code, Cursor, Zed and Xcode"><li title="GitHub"><svg class="lg" style="color:#fff" aria-hidden="true"><use href="#i-github"/></svg></li><li title="T3 Code" class="t3" aria-hidden="true">T3</li><li title="Claude Code"><svg class="lg" style="color:#d97757" aria-hidden="true"><use href="#l-claude"/></svg></li><li title="Codex by OpenAI"><svg class="lg" style="color:#fff" aria-hidden="true"><use href="#l-openai"/></svg></li><li title="Gemini"><svg class="lg" style="color:#7aa2f7" aria-hidden="true"><use href="#l-gemini"/></svg></li><li title="VS Code"><svg class="lg" style="color:#3c99d4" aria-hidden="true"><use href="#l-vscode"/></svg></li><li title="Cursor"><svg class="lg" style="color:#fff" aria-hidden="true"><use href="#l-cursor"/></svg></li><li title="Zed"><svg class="lg" style="color:#5b8def" aria-hidden="true"><use href="#l-zed"/></svg></li><li title="Xcode"><svg class="lg" style="color:#3b9bff" aria-hidden="true"><use href="#l-xcode"/></svg></li></ul></div>
+    <div class="with"><ul aria-label="GitHub, T3 Code, Claude Code, Codex, Gemini, VS Code, Cursor, Zed and Xcode"><li title="GitHub"><svg class="lg" style="color:#fff" aria-hidden="true"><use href="#i-github"/></svg></li><li title="T3 Code" class="t3" aria-hidden="true">T3</li><li title="Claude Code"><svg class="lg" style="color:#d97757" aria-hidden="true"><use href="#l-claude"/></svg></li><li title="Codex by OpenAI"><svg class="lg" style="color:#fff" aria-hidden="true"><use href="#l-openai"/></svg></li><li title="Gemini"><svg class="lg" style="color:#7aa2f7" aria-hidden="true"><use href="#l-gemini"/></svg></li><li title="VS Code"><svg class="lg" style="color:#3c99d4" aria-hidden="true"><use href="#l-vscode"/></svg></li><li title="Cursor"><svg class="lg" style="color:#fff" aria-hidden="true"><use href="#l-cursor"/></svg></li><li title="Zed"><svg class="lg" style="color:#5b8def" aria-hidden="true"><use href="#l-zed"/></svg></li><li title="Xcode"><svg class="lg" style="color:#3b9bff" aria-hidden="true"><use href="#l-xcode"/></svg></li></ul></div>
   </div>
   <div class="art mid"><div class="shot" aria-hidden="true"><div class="w" data-app="mine servers" style="--u:1.2"></div></div></div>
 </div>
