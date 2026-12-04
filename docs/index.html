@@ -714,6 +714,7 @@ html{overflow-x:clip}
 .sky.in .skytx h2 u,html:not(.js) .skytx h2 u{background-size:100% .09em}
 @media (max-width:62rem){.sky{height:max(36rem,calc(var(--vh) - 2*var(--gap)))}}
 @media (prefers-reduced-motion:reduce){.sky img,.skytx>*,.skytx h2 u{transition:none!important}}
+.photo.right img{object-position:38% 50%}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -1005,11 +1006,12 @@ html{overflow-x:clip}
   </div>
 </div>
 
-<section id="news" class="row one mini">
-  <div class="pn newsrow">
-    <div><h2>Good news finds you</h2><p>An approval drops under your menu bar with confetti, whatever app you are in.</p></div>
-    <img loading="lazy" src="img/herald.webp" width="920" height="460" alt="The Perch pill with a green check, the pull request's picture and its number, with confetti flying out of it">
+<section id="news" class="row">
+  <div class="pn ptx">
+    <h2>Good news finds you</h2>
+    <p>An approval drops under your menu bar with confetti, whatever app you are in.</p>
   </div>
+  <div class="pn photo right"><img loading="lazy" src="img/news.webp" width="1800" height="1800" alt="A MacBook on a table outside on a Berlin street. Under the notch of its screen, the Perch pill shows a green check and a pull request number, with confetti flying out of it"></div>
 </section>
 
 <section id="start">
