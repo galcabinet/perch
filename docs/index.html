@@ -579,6 +579,12 @@ footer::after{content:none}
 @media (max-width:62rem){.perch i:nth-child(n+19){display:none}}
 @media (max-width:40rem){.perch i:nth-child(n+11){display:none}.perch{padding:0 .5rem}}
 @media (prefers-reduced-motion:reduce){.perch i,.word span{transform:none}}
+
+/* the floor is the name alone: whole, easy to read, and each letter takes a dot's color and hops under the pointer */
+.floor{padding-top:0}
+.word{font-size:min(30vw,27rem);margin-bottom:clamp(1rem,3vw,2.5rem);line-height:.95}
+.word span{background:none;-webkit-background-clip:border-box;background-clip:border-box;filter:none;color:color-mix(in srgb,var(--c) calc(var(--p,0)*100%),#44444b);transform:translateY(calc(var(--p,0)*-.07em)) rotate(calc(var(--p,0)*-3deg));transition:transform .6s var(--out),color .35s}
+.word span:nth-child(even){transform:translateY(calc(var(--p,0)*-.07em)) rotate(calc(var(--p,0)*3deg))}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -924,8 +930,7 @@ footer::after{content:none}
     </div>
   </footer>
   <div class="floor" aria-hidden="true">
-    <div class="perch"><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--blue)"></i><i style="--c:var(--amber)"></i><i style="--c:var(--amber)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--amber)"></i><i style="--c:var(--amber)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--amber)"></i><i style="--c:var(--amber)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--red)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i></div>
-    <div class="word"><span>P</span><span>e</span><span>r</span><span>c</span><span>h</span></div>
+    <div class="word"><span style="--c:var(--green)">P</span><span style="--c:var(--amber)">e</span><span style="--c:var(--red)">r</span><span style="--c:var(--blue)">c</span><span style="--c:var(--green)">h</span></div>
   </div>
  </div>
 </div>
@@ -1154,8 +1159,8 @@ fetch("https://api.github.com/repos/galshichrur/perch/releases/latest").then(fun
 
 /* the floor of the page: the dots hop and the letters lift under the pointer */
 (function(){var z=document.querySelector(".floor");if(!z||!matchMedia("(hover:hover)").matches)return;
-  var els=[].slice.call(z.querySelectorAll(".perch i,.word span")),x=null,raf=0;
-  function draw(){raf=0;els.forEach(function(e){var p=0;if(x!==null){var r=e.getBoundingClientRect(),d=Math.abs(x-(r.left+r.width/2)),R=Math.max(130,r.width*.75);p=Math.max(0,1-d/R);p=p*p*(3-2*p)}
+  var els=[].slice.call(z.querySelectorAll(".word span")),x=null,raf=0;
+  function draw(){raf=0;els.forEach(function(e){var p=0;if(x!==null){var r=e.getBoundingClientRect(),d=Math.abs(x-(r.left+r.width/2)),R=r.width*.8;p=Math.max(0,1-d/R);p=p*p*(3-2*p)}
     e.style.setProperty("--p",p.toFixed(3))})}
   z.addEventListener("pointermove",function(e){x=e.clientX;if(!raf)raf=requestAnimationFrame(draw)});
   z.addEventListener("pointerleave",function(){x=null;if(!raf)raf=requestAnimationFrame(draw)})})();
