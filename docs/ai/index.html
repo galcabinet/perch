@@ -72,7 +72,7 @@ document.readyState==="loading"?document.addEventListener("DOMContentLoaded",rea
 </header>
 <main>
 <article>
-  <div class="head"><span class="tok">your coach</span><h1>Perch works with Claude Code, Codex and Gemini</h1><p class="lead">Perch has no model of its own and never asks for a key. It asks the AI command line tool that is already signed in on your Mac.</p></div>
+  <div class="head"><i class="tile" style="background:#8b6cf0;color:#fff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-6 4.5z"/></svg></i><h1>Perch works with Claude Code, Codex and Gemini</h1><p class="lead">Perch has no model of its own and never asks for a key. It asks the AI command line tool that is already signed in on your Mac.</p></div>
   <div class="prose">
 <div class="tbl"><table><thead><tr><th>Tool</th><th>Made by</th><th>Command Perch runs</th></tr></thead><tbody><tr><td>Claude Code</td><td>Anthropic</td><td><code>claude</code></td></tr><tr><td>Codex</td><td>OpenAI</td><td><code>codex</code></td></tr><tr><td>Gemini</td><td>Google, through Antigravity</td><td><code>agy</code></td></tr></tbody></table></div>
 <p>Perch finds the tools on your Mac at first start. You pick one in Settings and can change it at any time. Each tool is asked for its fast model, so answers come back in seconds.</p>
@@ -89,12 +89,12 @@ document.readyState==="loading"?document.addEventListener("DOMContentLoaded",rea
   <div class="faq"><details><summary>Do I need to give Perch an API key?</summary><p>No. Perch runs the tool you already use, with the sign-in that tool already has.</p></details><details><summary>What does Perch send to the AI?</summary><p>The titles and the start of the descriptions of your open pull requests, and the text of a new review. It is sent by the AI tool on your Mac, under your own account with that tool.</p></details><details><summary>Which tool is used by default?</summary><p>The first one Perch finds: Claude Code, then Codex, then Gemini.</p></details></div>
   </div>
 </article>
-<section class="more"><h2>Keep reading</h2><div class="cards"><a class="card" href="../code-review/"><b>Review pull requests without opening GitHub</b><span>Perch lists every pull request that waits for your review, tells you when it is your turn, and lets you approve or request changes without the browser.</span></a><a class="card" href="../github-menu-bar-app/"><b>GitHub pull requests in your Mac menu bar</b><span>Perch puts your GitHub pull requests in the Mac menu bar. Three dots show what is approved, waiting or blocked. Free and open source, macOS 14 or later.</span></a><a class="card" href="../install/"><b>Install Perch on your Mac</b><span>Install Perch with one Terminal command. If macOS says &quot;Apple could not verify Perch&quot;, here is the fix: Open Anyway in Privacy &amp; Security.</span></a></div></section>
+<section class="more"><h2>Keep reading</h2><div class="cards"><a class="card" href="../code-review/"><i class="tile sm" style="background:#5b8def;color:#fff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.75"/></svg></i><b>Review pull requests without opening GitHub</b><span>Perch lists every pull request that waits for your review, tells you when it is your turn, and lets you approve or request changes without the browser.</span></a><a class="card" href="../github-menu-bar-app/"><i class="tile sm" style="background:#fff;color:#18181a"><svg class="f" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .3a12 12 0 00-3.8 23.39c.6.11.82-.26.82-.58v-2.04c-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.74.08-.73.08-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5 1 .1-.78.41-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 016 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18.77.84 1.23 1.91 1.23 3.22 0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22v3.29c0 .32.21.69.83.57A12 12 0 0012 .3z"/></svg></i><b>GitHub pull requests in your Mac menu bar</b><span>Perch puts your GitHub pull requests in the Mac menu bar. Three dots show what is approved, waiting or blocked. Free and open source, macOS 14 or later.</span></a><a class="card" href="../install/"><i class="tile sm" style="background:#0c0c0d;color:#fff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l4 4-4 4M12 17h7"/></svg></i><b>Install Perch on your Mac</b><span>Install Perch with one Terminal command. If macOS says &quot;Apple could not verify Perch&quot;, here is the fix: Open Anyway in Privacy &amp; Security.</span></a></div></section>
 <section class="get">
+  <img src="../img/icon-128.png" width="64" height="64" alt="">
   <h2>Get Perch</h2>
-  <p>Free and open source. macOS 14 or later.</p>
-  <pre><code>curl -fsSL https://perchgit.com/install.sh | sh</code></pre>
-  <p class="fine">Paste it in Terminal and Perch opens. Version 2.0.0. <a href="../install/">Other ways to install</a></p>
+  <button class="cmdbar" type="button" data-copy="curl -fsSL https://perchgit.com/install.sh | sh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l4 4-4 4M12 17h7"/></svg><code>curl -fsSL https://perchgit.com/install.sh | sh</code><span>Copy</span></button>
+  <p class="fine">Version 2.0.0. Free and open source. <a href="../install/">Other ways to install</a></p>
 </section>
 </main>
 <footer>
@@ -103,5 +103,7 @@ document.readyState==="loading"?document.addEventListener("DOMContentLoaded",rea
   <div><h3>Perch</h3><ul><li><a href="../blog/">Blog</a></li><li><a href="../careers/">Careers</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../terms/">Terms</a></li></ul></div>
   <div><h3>Open source</h3><ul><li><a href="https://github.com/galshichrur/perch">Source on GitHub</a></li><li><a href="https://github.com/galshichrur/perch/releases">Releases</a></li><li><a href="https://github.com/galshichrur/perch/issues">Report a bug</a></li><li><a href="https://github.com/galshichrur/perch/blob/main/LICENSE">MIT license</a></li></ul></div>
 </footer>
+<script>document.querySelectorAll("[data-copy]").forEach(function(b){var s=b.querySelector("span"),t;b.addEventListener("click",function(){var c=b.dataset.copy;(navigator.clipboard?navigator.clipboard.writeText(c):Promise.reject()).catch(function(){var a=document.createElement("textarea");a.value=c;document.body.appendChild(a);a.select();document.execCommand("copy");a.remove()});s.textContent="Copied";clearTimeout(t);t=setTimeout(function(){s.textContent="Copy"},1800)})});
+(function(){var d=location.hash&&document.getElementById(location.hash.slice(1));if(d&&d.tagName==="DETAILS")d.open=true})();</script>
 </body>
 </html>

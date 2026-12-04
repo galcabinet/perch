@@ -71,12 +71,12 @@ document.readyState==="loading"?document.addEventListener("DOMContentLoaded",rea
   <div class="acts"><a class="gh" href="https://github.com/galshichrur/perch" aria-label="Perch on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .297c-6.630 0-12 5.373-12 12 0 5.303 3.438 9.800 8.205 11.385.600.113.820-.258.820-.577 0-.285-.010-1.040-.015-2.040-3.338.724-4.042-1.610-4.042-1.610C4.422 18.070 3.633 17.700 3.633 17.700c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.070 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.760-1.605-2.665-.300-5.466-1.332-5.466-5.930 0-1.310.465-2.380 1.235-3.220-.135-.303-.540-1.523.105-3.176 0 0 1.005-.322 3.300 1.230.960-.267 1.980-.399 3-.405 1.020.006 2.040.138 3 .405 2.280-1.552 3.285-1.230 3.285-1.230.645 1.653.240 2.873.120 3.176.765.840 1.230 1.910 1.230 3.220 0 4.610-2.805 5.625-5.475 5.920.420.360.810 1.096.810 2.220 0 1.606-.015 2.896-.015 3.286 0 .315.210.690.825.570C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></a><a class="btn" href="https://perchgit.com/install/">Install</a></div>
 </header>
 <main>
-<article><div class="head"><span class="tok">missed lift</span><h1>This page is not here</h1><p class="lead">The link may be old. Start again from the <a href="https://perchgit.com/" style="color:#fff;text-decoration:underline">home page</a>.</p></div></article>
+<article><div class="head"><h1>This page is not here</h1><p class="lead">The link may be old. Start again from the <a href="https://perchgit.com/" style="color:#fff;text-decoration:underline">home page</a>.</p></div></article>
 <section class="get">
+  <img src="https://perchgit.com/img/icon-128.png" width="64" height="64" alt="">
   <h2>Get Perch</h2>
-  <p>Free and open source. macOS 14 or later.</p>
-  <pre><code>curl -fsSL https://perchgit.com/install.sh | sh</code></pre>
-  <p class="fine">Paste it in Terminal and Perch opens. Version 2.0.0. <a href="https://perchgit.com/install/">Other ways to install</a></p>
+  <button class="cmdbar" type="button" data-copy="curl -fsSL https://perchgit.com/install.sh | sh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l4 4-4 4M12 17h7"/></svg><code>curl -fsSL https://perchgit.com/install.sh | sh</code><span>Copy</span></button>
+  <p class="fine">Version 2.0.0. Free and open source. <a href="https://perchgit.com/install/">Other ways to install</a></p>
 </section>
 </main>
 <footer>
@@ -85,5 +85,7 @@ document.readyState==="loading"?document.addEventListener("DOMContentLoaded",rea
   <div><h3>Perch</h3><ul><li><a href="https://perchgit.com/blog/">Blog</a></li><li><a href="https://perchgit.com/careers/">Careers</a></li><li><a href="https://perchgit.com/privacy/">Privacy</a></li><li><a href="https://perchgit.com/terms/">Terms</a></li></ul></div>
   <div><h3>Open source</h3><ul><li><a href="https://github.com/galshichrur/perch">Source on GitHub</a></li><li><a href="https://github.com/galshichrur/perch/releases">Releases</a></li><li><a href="https://github.com/galshichrur/perch/issues">Report a bug</a></li><li><a href="https://github.com/galshichrur/perch/blob/main/LICENSE">MIT license</a></li></ul></div>
 </footer>
+<script>document.querySelectorAll("[data-copy]").forEach(function(b){var s=b.querySelector("span"),t;b.addEventListener("click",function(){var c=b.dataset.copy;(navigator.clipboard?navigator.clipboard.writeText(c):Promise.reject()).catch(function(){var a=document.createElement("textarea");a.value=c;document.body.appendChild(a);a.select();document.execCommand("copy");a.remove()});s.textContent="Copied";clearTimeout(t);t=setTimeout(function(){s.textContent="Copy"},1800)})});
+(function(){var d=location.hash&&document.getElementById(location.hash.slice(1));if(d&&d.tagName==="DETAILS")d.open=true})();</script>
 </body>
 </html>

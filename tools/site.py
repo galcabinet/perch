@@ -351,7 +351,30 @@ APP_LD = {"@type": "SoftwareApplication", "@id": BASE + "/#app", "name": "Perch"
 
 def faq_ld(faq): return {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": plain(a)}} for q, a in faq]}
 
+# One tile per page: a flat square with one mark, the same piece the home page uses for its setup steps.
+def _ic(d, extra=""): return f"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"{d}\"/>{extra}</svg>"
+GH_MARK = "<svg class=\"f\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 .3a12 12 0 00-3.8 23.39c.6.11.82-.26.82-.58v-2.04c-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.74.08-.73.08-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5 1 .1-.78.41-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 016 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18.77.84 1.23 1.91 1.23 3.22 0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22v3.29c0 .32.21.69.83.57A12 12 0 0012 .3z\"/></svg>"
+TILES = {
+    "github-menu-bar-app": (GH_MARK, "#fff", "#18181a"),
+    "code-review": (_ic("M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z", "<circle cx=\"12\" cy=\"12\" r=\"2.75\"/>"), "#5b8def", "#fff"),
+    "stacked-pull-requests": (_ic("M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"), "#5fbf77", "#fff"),
+    "dev-servers": (_ic("M8 5l11 7-11 7z"), "#e9a23b", "#fff"),
+    "ai": (_ic("M4 5h16v11H10l-6 4.5z"), "#8b6cf0", "#fff"),
+    "install": (_ic("M5 8l4 4-4 4M12 17h7"), "#0c0c0d", "#fff"),
+    "alternatives": (_ic("M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"), "#ef6a5b", "#fff"),
+    "privacy": (_ic("M6 11h12v9.5H6zM8.5 11V8a3.5 3.5 0 017 0v3"), "#5fbf77", "#fff"),
+    "terms": (_ic("M6 3h8l5 5v13H6zM14 3v5h5M9.5 13h6M9.5 17h6"), "#38383e", "#fff"),
+    "careers": (_ic("M9 11a3.5 3.5 0 100-7 3.500 3.500 0 000 7zM2.5 20c.6-3.4 3.200-5.500 6.500-5.500s5.900 2.100 6.500 5.500M16 4.300a3.500 3.500 0 010 6.400M18.500 14.900c1.600.900 2.700 2.600 3 5.100"), "#5b8def", "#fff"),
+    "blog": (_ic("M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19zM14 6.500l3.500 3.500"), "#e9a23b", "#fff"),
+    "changelog": (_ic("M13 3L5 13.5h6L10 21l8-10.5h-6z"), "#8b6cf0", "#fff"),
+}
+def tile(slug, cls=""):
+    t = TILES.get(slug.split("/")[0])
+    if not t: return ""
+    return f"<i class=\"tile{(' ' + cls) if cls else ''}\" style=\"background:{t[1]};color:{t[2]}\">{t[0]}</i>"
+
 def shell(slug, title, desc, body, extra_ld=None, h1=None):
+    body = re.sub(r"<span class=\"tok\">.*?</span>", lambda m: tile(slug), body, count=1)
     url = f"{BASE}/{slug}/"
     graph = [{"@type": "WebPage", "@id": url, "url": url, "name": title, "description": desc, "isPartOf": {"@id": BASE + "/#site"}, "about": {"@id": BASE + "/#app"}, "dateModified": TODAY},
              {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Perch", "item": BASE + "/"}, {"@type": "ListItem", "position": 2, "name": h1 or title, "item": url}]}]
@@ -388,10 +411,10 @@ def shell(slug, title, desc, body, extra_ld=None, h1=None):
 <main>
 {body}
 <section class="get">
+  <img src="../img/icon-128.png" width="64" height="64" alt="">
   <h2>Get Perch</h2>
-  <p>Free and open source. macOS 14 or later.</p>
-  <pre><code>{E(INSTALL)}</code></pre>
-  <p class="fine">Paste it in Terminal and Perch opens. Version {VERSION}. <a href="../install/">Other ways to install</a></p>
+  <button class="cmdbar" type="button" data-copy="{E(INSTALL)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l4 4-4 4M12 17h7"/></svg><code>{E(INSTALL)}</code><span>Copy</span></button>
+  <p class="fine">Version {VERSION}. Free and open source. <a href="../install/">Other ways to install</a></p>
 </section>
 </main>
 <footer>
@@ -400,13 +423,15 @@ def shell(slug, title, desc, body, extra_ld=None, h1=None):
   <div><h3>Perch</h3><ul><li><a href="../blog/">Blog</a></li><li><a href="../careers/">Careers</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../terms/">Terms</a></li></ul></div>
   <div><h3>Open source</h3><ul><li><a href="https://github.com/{REPO}">Source on GitHub</a></li><li><a href="https://github.com/{REPO}/releases">Releases</a></li><li><a href="https://github.com/{REPO}/issues">Report a bug</a></li><li><a href="https://github.com/{REPO}/blob/main/LICENSE">MIT license</a></li></ul></div>
 </footer>
+<script>document.querySelectorAll("[data-copy]").forEach(function(b){{var s=b.querySelector("span"),t;b.addEventListener("click",function(){{var c=b.dataset.copy;(navigator.clipboard?navigator.clipboard.writeText(c):Promise.reject()).catch(function(){{var a=document.createElement("textarea");a.value=c;document.body.appendChild(a);a.select();document.execCommand("copy");a.remove()}});s.textContent="Copied";clearTimeout(t);t=setTimeout(function(){{s.textContent="Copy"}},1800)}})}});
+(function(){{var d=location.hash&&document.getElementById(location.hash.slice(1));if(d&&d.tagName==="DETAILS")d.open=true}})();</script>
 </body>
 </html>
 """
 
 def page(p):
     faq = "".join(f"<details><summary>{E(q)}</summary><p>{a}</p></details>" for q, a in p["faq"])
-    rel = "".join(f"<a class=\"card\" href=\"../{s}/\"><b>{TITLES[s]['h1']}</b><span>{E(TITLES[s]['desc'])}</span></a>" for s in p["related"])
+    rel = "".join(f"<a class=\"card\" href=\"../{s}/\">{tile(s, 'sm')}<b>{TITLES[s]['h1']}</b><span>{E(TITLES[s]['desc'])}</span></a>" for s in p["related"])
     body = f"""<article>
   <div class="head"><span class="tok">{p['tok']}</span><h1>{p['h1']}</h1><p class="lead">{p['lead']}</p></div>
   <div class="prose">
@@ -589,10 +614,11 @@ def notes(md):
 
 def changelog():
     rows = []
-    for r in RELEASES:
+    for n, r in enumerate(RELEASES):
         d = datetime.date.fromisoformat(r["published_at"][:10])
         v = r["tag_name"].lstrip("v")
-        rows.append(f"<section class=\"rel\" id=\"v{v}\"><h2><a href=\"{r['html_url']}\">Perch {v}</a></h2><time datetime=\"{d.isoformat()}\">{d.day} {d.strftime('%B %Y')}</time>{notes(r.get('body'))}</section>")
+        # The three newest are open. The older ones fold to one line each, so the page is short and every release is still on it.
+        rows.append(f"<details class=\"rel\" id=\"v{v}\"{' open' if n < 3 else ''}><summary><b>Perch {v}</b>{'<i>Latest</i>' if n == 0 else ''}<time datetime=\"{d.isoformat()}\">{d.day} {d.strftime('%B %Y')}</time></summary><div class=\"relb\">{notes(r.get('body'))}<p class=\"src\"><a href=\"{r['html_url']}\">This release on GitHub</a></p></div></details>")
     body = f"""<article>
   <div class="head"><span class="tok">reps</span><h1>Perch changelog</h1><p class="lead">Every release of Perch, newest first. Perch updates itself, so you are most likely on the latest one.</p></div>
   <div class="prose log">{''.join(rows)}</div>
@@ -677,9 +703,6 @@ a.card:hover{transform:translateY(-2px)}
 .post time{color:var(--dim);font-size:.9375rem}
 .post b{font-size:clamp(1.5rem,2.6vw,2.125rem);font-weight:600;line-height:1.1;letter-spacing:-.035em;max-width:22em}
 .post span{color:var(--soft);line-height:1.45;max-width:38rem}
-.rel{border-top:1px solid var(--line);padding:2rem 0}
-.rel h2{margin:0;font-size:1.625rem}
-.rel time{color:var(--dim);font-size:.9375rem}
 footer{max-width:72.5rem;margin:5rem auto 0;padding:2.5rem 1.25rem 3.5rem;display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:2rem;border-top:1px solid var(--line);color:var(--soft);font-size:.9375rem}
 footer .brand{display:flex;align-items:center;gap:.55rem;font-weight:600;font-size:1.0625rem;letter-spacing:-.02em;color:#fff}
 footer .brand img{border-radius:.4rem}
@@ -698,6 +721,36 @@ footer::after{content:"Perch";grid-column:1/-1;display:block;text-align:center;f
   .head{min-height:0;padding-top:4rem}
   td:first-child{white-space:normal}
 }
+/* the page tile: one flat square with one mark */
+.tile{display:grid;place-items:center;width:4rem;height:4rem;border-radius:1.15rem;margin-bottom:1.75rem;flex:none;box-shadow:inset 0 0 0 1px #ffffff14;font-style:normal;animation:rise .6s cubic-bezier(.23,1,.32,1) both}
+.tile svg{width:1.75rem;height:1.75rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tile svg.f{fill:currentColor;stroke:none;width:2.2rem;height:2.2rem}
+.tile.sm{width:2.5rem;height:2.5rem;border-radius:.75rem;margin-bottom:.6rem;animation:none}
+.tile.sm svg{width:1.15rem;height:1.15rem}.tile.sm svg.f{width:1.45rem;height:1.45rem}
+.card{padding:1.75rem}
+/* get Perch: the icon, the name and one bar that copies the command */
+.get{display:flex;flex-direction:column;align-items:center}
+.get img{width:4rem;height:4rem;border-radius:1.15rem;margin-bottom:1.5rem}
+.cmdbar{display:flex;align-items:center;gap:.9rem;width:min(100%,39rem);height:3.75rem;margin-top:2rem;padding:0 .5rem 0 1.4rem;border:0;border-radius:1.875rem;background:#0c0c0d;box-shadow:inset 0 0 0 1px #ffffff1a;color:#ffffff80;cursor:pointer;font:inherit;transition:box-shadow .2s,transform .15s}
+.cmdbar:hover{box-shadow:inset 0 0 0 1px #ffffff40}.cmdbar:active{transform:scale(.985)}
+.cmdbar>svg{flex:none;width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cmdbar code{flex:1;min-width:0;text-align:left;background:none;padding:0;font-size:.9375rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmdbar>span{flex:none;min-width:5.25rem;height:2.75rem;padding:0 1.25rem;border-radius:1.375rem;background:#fff;color:#18181a;font-weight:600;font-size:.9375rem;display:flex;align-items:center;justify-content:center}
+@media (max-width:560px){.cmdbar>svg{display:none}.cmdbar{padding-left:1.1rem}.cmdbar code{font-size:.75rem}.cmdbar>span{min-width:0;padding:0 1rem}}
+/* the changelog: one card a release, older ones folded */
+.prose.log{max-width:52rem;display:grid;gap:6px;padding-top:6px}
+.prose.log details.rel{border:0;background:var(--card);border-radius:1.5rem;padding:0}
+.rel summary{align-items:center;padding:1.4rem 1.75rem;font-size:1.25rem;font-weight:600;letter-spacing:-.02em;justify-content:flex-start;gap:.75rem}
+.rel summary b{font-weight:600;white-space:nowrap}.rel summary time{white-space:nowrap}
+@media (max-width:560px){.rel summary{padding:1.1rem 1.15rem;font-size:1.0625rem;gap:.5rem}.rel summary time{font-size:.8125rem}.relb{padding:0 1.15rem 1.25rem}}
+.rel summary i{font-style:normal;font-size:.8125rem;font-weight:600;letter-spacing:0;color:#0f2416;background:var(--green);border-radius:999px;padding:.15rem .6rem}
+.rel summary time{margin-left:auto;font-size:.9375rem;font-weight:400;letter-spacing:0;color:var(--dim)}
+.rel summary::after{margin-top:-.2rem}
+.rel[open] summary::after{margin-top:.3rem}
+.relb{padding:0 1.75rem 1.6rem}
+.relb>:first-child{margin-top:0!important}
+.relb .src{margin-top:1.25rem!important;font-size:.9375rem}
+.prose.posts .post{position:relative}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 """
 

@@ -72,7 +72,7 @@ document.readyState==="loading"?document.addEventListener("DOMContentLoaded",rea
 </header>
 <main>
 <article>
-  <div class="head"><span class="tok">notes</span><h1>Perch 1.6: an app, a quick look and a menu bar sheet</h1><p class="lead"><time datetime="2026-12-03">3 December 2026</time></p></div>
+  <div class="head"><i class="tile" style="background:#e9a23b;color:#fff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19zM14 6.500l3.500 3.500"/></svg></i><h1>Perch 1.6: an app, a quick look and a menu bar sheet</h1><p class="lead"><time datetime="2026-12-03">3 December 2026</time></p></div>
   <div class="prose plain">
 <p>Until now Perch was one window that changed its design when you made it bigger. It never felt right at either size. Version 1.6 makes three views, and each one does one job.</p>
 <h2 id="the-app">The app</h2>
@@ -88,10 +88,10 @@ document.readyState==="loading"?document.addEventListener("DOMContentLoaded",rea
   </div>
 </article>
 <section class="get">
+  <img src="../../img/icon-128.png" width="64" height="64" alt="">
   <h2>Get Perch</h2>
-  <p>Free and open source. macOS 14 or later.</p>
-  <pre><code>curl -fsSL https://perchgit.com/install.sh | sh</code></pre>
-  <p class="fine">Paste it in Terminal and Perch opens. Version 2.0.0. <a href="../../install/">Other ways to install</a></p>
+  <button class="cmdbar" type="button" data-copy="curl -fsSL https://perchgit.com/install.sh | sh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l4 4-4 4M12 17h7"/></svg><code>curl -fsSL https://perchgit.com/install.sh | sh</code><span>Copy</span></button>
+  <p class="fine">Version 2.0.0. Free and open source. <a href="../../install/">Other ways to install</a></p>
 </section>
 </main>
 <footer>
@@ -100,5 +100,7 @@ document.readyState==="loading"?document.addEventListener("DOMContentLoaded",rea
   <div><h3>Perch</h3><ul><li><a href="../../blog/">Blog</a></li><li><a href="../../careers/">Careers</a></li><li><a href="../../privacy/">Privacy</a></li><li><a href="../../terms/">Terms</a></li></ul></div>
   <div><h3>Open source</h3><ul><li><a href="https://github.com/galshichrur/perch">Source on GitHub</a></li><li><a href="https://github.com/galshichrur/perch/releases">Releases</a></li><li><a href="https://github.com/galshichrur/perch/issues">Report a bug</a></li><li><a href="https://github.com/galshichrur/perch/blob/main/LICENSE">MIT license</a></li></ul></div>
 </footer>
+<script>document.querySelectorAll("[data-copy]").forEach(function(b){var s=b.querySelector("span"),t;b.addEventListener("click",function(){var c=b.dataset.copy;(navigator.clipboard?navigator.clipboard.writeText(c):Promise.reject()).catch(function(){var a=document.createElement("textarea");a.value=c;document.body.appendChild(a);a.select();document.execCommand("copy");a.remove()});s.textContent="Copied";clearTimeout(t);t=setTimeout(function(){s.textContent="Copy"},1800)})});
+(function(){var d=location.hash&&document.getElementById(location.hash.slice(1));if(d&&d.tagName==="DETAILS")d.open=true})();</script>
 </body>
 </html>

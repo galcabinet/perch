@@ -72,7 +72,7 @@ document.readyState==="loading"?document.addEventListener("DOMContentLoaded",rea
 </header>
 <main>
 <article>
-  <div class="head"><span class="tok">team</span><h1>Work on Perch</h1><p class="lead">Perch is small on purpose. We are not hiring today, and this is who we will look for when we do.</p></div>
+  <div class="head"><i class="tile" style="background:#5b8def;color:#fff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 100-7 3.500 3.500 0 000 7zM2.5 20c.6-3.4 3.200-5.500 6.500-5.500s5.900 2.100 6.500 5.500M16 4.300a3.500 3.500 0 010 6.400M18.500 14.900c1.600.900 2.700 2.600 3 5.100"/></svg></i><h1>Work on Perch</h1><p class="lead">Perch is small on purpose. We are not hiring today, and this is who we will look for when we do.</p></div>
   <div class="prose plain">
 <h2 id="who-we-look-for">Who we look for</h2>
 <ul><li><b>You finish things.</b> Small, done and shipped beats big and almost.</li><li><b>You care how software feels.</b> Fast, quiet, and clear at a glance.</li><li><b>You work with agents and check their work.</b> You know the code can be right while the idea is wrong.</li><li><b>You write in plain words.</b> In the app, in a pull request and in a message.</li><li><b>Swift and macOS are a plus.</b> Taste matters more.</li></ul>
@@ -84,10 +84,10 @@ document.readyState==="loading"?document.addEventListener("DOMContentLoaded",rea
   </div>
 </article>
 <section class="get">
+  <img src="../img/icon-128.png" width="64" height="64" alt="">
   <h2>Get Perch</h2>
-  <p>Free and open source. macOS 14 or later.</p>
-  <pre><code>curl -fsSL https://perchgit.com/install.sh | sh</code></pre>
-  <p class="fine">Paste it in Terminal and Perch opens. Version 2.0.0. <a href="../install/">Other ways to install</a></p>
+  <button class="cmdbar" type="button" data-copy="curl -fsSL https://perchgit.com/install.sh | sh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l4 4-4 4M12 17h7"/></svg><code>curl -fsSL https://perchgit.com/install.sh | sh</code><span>Copy</span></button>
+  <p class="fine">Version 2.0.0. Free and open source. <a href="../install/">Other ways to install</a></p>
 </section>
 </main>
 <footer>
@@ -96,5 +96,7 @@ document.readyState==="loading"?document.addEventListener("DOMContentLoaded",rea
   <div><h3>Perch</h3><ul><li><a href="../blog/">Blog</a></li><li><a href="../careers/">Careers</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../terms/">Terms</a></li></ul></div>
   <div><h3>Open source</h3><ul><li><a href="https://github.com/galshichrur/perch">Source on GitHub</a></li><li><a href="https://github.com/galshichrur/perch/releases">Releases</a></li><li><a href="https://github.com/galshichrur/perch/issues">Report a bug</a></li><li><a href="https://github.com/galshichrur/perch/blob/main/LICENSE">MIT license</a></li></ul></div>
 </footer>
+<script>document.querySelectorAll("[data-copy]").forEach(function(b){var s=b.querySelector("span"),t;b.addEventListener("click",function(){var c=b.dataset.copy;(navigator.clipboard?navigator.clipboard.writeText(c):Promise.reject()).catch(function(){var a=document.createElement("textarea");a.value=c;document.body.appendChild(a);a.select();document.execCommand("copy");a.remove()});s.textContent="Copied";clearTimeout(t);t=setTimeout(function(){s.textContent="Copy"},1800)})});
+(function(){var d=location.hash&&document.getElementById(location.hash.slice(1));if(d&&d.tagName==="DETAILS")d.open=true})();</script>
 </body>
 </html>
