@@ -4,8 +4,8 @@
  "description": "GitHub pull requests in your Mac menu bar.",
  "start_url": "/",
  "display": "browser",
- "background_color": "#dfe8f8",
- "theme_color": "#dfe8f8",
+ "background_color": "#1c1c1f",
+ "theme_color": "#1c1c1f",
  "icons": [
   {
    "src": "/icon-192.png",
