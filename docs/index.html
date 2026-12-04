@@ -1038,7 +1038,7 @@ body{max-width:var(--cap);margin-inline:auto}
 <section id="tasks" class="epic">
   <div class="track">
     <div class="pn sky scene">
-      <img loading="lazy" src="img/peaktall.webp" width="2400" height="3214" alt="A black sand beach in Iceland in summer, seen from the shore: steep slopes of deep green grass lit by low sun, white surf and a teal sea under a dark sky, and wet black sand running down to the camera">
+      <img loading="lazy" src="img/coast.webp" width="2400" height="3214" alt="A black sand beach in Iceland in summer, looking straight to the horizon: green slopes on the left, wet black sand in the middle and white surf from a dark sea on the right, under a heavy sky">
       <div class="world">
       <div class="skytx">
         <h2>The models are ready. AGI is the <u>software</u>.</h2>
@@ -1431,7 +1431,7 @@ fetch("https://api.github.com/repos/galshichrur/perch/releases/latest").then(fun
     var r=tr.getBoundingClientRect(),h=sc.offsetHeight,t=cl((sc.offsetTop-tr.offsetTop)/(r.height-h));
     var max=Math.max(0,img.offsetHeight*1.04-h),s=sc.style;
     var e=ez(seg(t,0,.46));
-    s.setProperty("--sy",(-e*Math.min(max,h*.5)).toFixed(1)+"px");
+    var base=Math.min(max,img.offsetHeight*.11);s.setProperty("--sy",(-(base+e*Math.min(max-base,h*.5))).toFixed(1)+"px");
     s.setProperty("--th",((1-e)*TH).toFixed(2)+"deg");
     s.setProperty("--b",seg(e,.35,1).toFixed(3));
     if(bd._scrub)bd._scrub(seg(t,.5,.97))}
