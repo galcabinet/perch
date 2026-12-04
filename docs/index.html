@@ -764,7 +764,8 @@ body{max-width:var(--cap);margin-inline:auto}
 /* the scroll scene, quicker and with no labels: the picture darkens as it travels, the window stands up, and the scroll itself plays the task */
 .track.live{height:calc(var(--vh)*2.3)}
 .live .rise{padding-bottom:clamp(1.5rem,4vh,3rem)}
-.live .rise .board{width:min(100%,74rem,calc((var(--vh) - 11.5rem)*1.5))}
+.live .rise .board{width:min(100%,74rem,calc((var(--vh) - 11.5rem)*1.5));aspect-ratio:1300/860;border-radius:1rem}
+.live .rise .board .app{border-radius:inherit}
 .live .scene.sky .shade{opacity:calc(var(--b,0)*.74);height:100%;max-height:none}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
