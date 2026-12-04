@@ -120,7 +120,7 @@ p a:hover,.fine a:hover{text-decoration-color:#fff}
 
 .top.on{translate:-50% 0}
 /* the first screen: three panes, one desktop */
-.desk{--side:clamp(23rem,28vw,31rem);--fin:clamp(20rem,25vw,29rem);--hh:max(38rem,calc(var(--vh) - 12px));--aw:max(calc(100vw - 18px - var(--side)),calc(var(--hh)*1.6));
+.desk{--side:clamp(23rem,28vw,31rem);--fin:clamp(20rem,25vw,29rem);--hh:max(38rem,calc(var(--vh) - 12px));--aw:max(calc(var(--page) - 18px - var(--side)),calc(var(--hh)*1.6));
   display:grid;grid-template-columns:var(--side) minmax(0,1fr) var(--fin);gap:6px;height:var(--hh);margin:6px 6px 0}
 .say{background:var(--card);border-radius:var(--r);padding:clamp(1.5rem,2.4vw,2.5rem);display:flex;flex-direction:column;min-width:0}
 .say .brand{font-size:1.375rem;gap:.75rem}.say .brand img{border-radius:.7rem}
@@ -168,7 +168,6 @@ main>section,.strip2{width:min(100% - 2rem,var(--col));margin:clamp(6rem,11vw,9.
 .card:hover>.bd{scale:1.25}
 
 /* close look */
-#look{width:min(100% - 1.5rem,96rem)}
 .look{background:#141416;padding:0;display:grid;grid-template-rows:auto 1fr}
 .look .txt{padding:var(--pad) var(--pad) 0;position:relative;z-index:3;max-width:40rem}
 .look .txt p{font-size:1.1875rem;margin-top:1rem}
@@ -225,7 +224,6 @@ main>section,.strip2{width:min(100% - 2rem,var(--col));margin:clamp(6rem,11vw,9.
 .turns b{display:block;font-weight:600}.turns span{font-size:.9375rem;color:var(--soft)}
 
 /* tasks */
-#tasks{width:min(100% - 1.5rem,96rem)}
 .tasks{background:#141416;padding:clamp(2.5rem,6vw,5.5rem) var(--pad) 0;text-align:center}
 .tasks h2{font-size:clamp(2.25rem,5vw,4.25rem);letter-spacing:-.045em;line-height:1;max-width:17em;margin:0 auto}
 .tasks h2 span{color:var(--dim)}
@@ -552,8 +550,6 @@ h1{font-size:clamp(2.25rem,3.3vw,3.5rem);line-height:1.04;letter-spacing:-.04em;
 
 /* zoomed out: the page keeps the size it had and sits in the middle, it does not stretch to the new edges */
 :root{--vh:100svh}
-html.zo{--vh:var(--ph);font-size:clamp(100%,calc(var(--pw)*.0045 + .6rem),137.5%)}
-html.zo body{max-width:var(--pw);margin-inline:auto}
 
 #win .sr0[data-s]{cursor:pointer}#win .sr0[data-s]:not(.on):hover{background:#ffffff0d}
 
@@ -757,6 +753,13 @@ main>section.row.lowrow{min-height:clamp(18rem,27vw,25rem)}
 .lowrow .ptx{justify-content:center}
 .photo.wide img{object-position:50% 44%}
 @media (max-width:62rem){.photo.wide{height:min(62vw,22rem)}}
+
+/* every band of the page is as wide as the page. No section may carry a width cap of its own: an old cap on two of them left them narrow and stuck to the left on wide or zoomed-out windows. */
+main>section.row,main>section.epic{width:auto;max-width:none}
+main>section.epic{margin:var(--gap) 0 0}
+/* one cap for the whole page, in plain CSS. It used to be set by a script that guessed the browser zoom from the window size, and that guess flipped with sidebars and split views. */
+:root{--cap:2200px;--page:min(100vw,var(--cap));--vh:min(100svh,1400px)}
+body{max-width:var(--cap);margin-inline:auto}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -888,12 +891,6 @@ main>section.row.lowrow{min-height:clamp(18rem,27vw,25rem)}
 </style>
 </head>
 <body>
-<script>
-/* Browser zoom below 100% makes the window wider in page units. Keep the page at its own width, centred. */
-(function(){var r=document.documentElement;function f(){var o=window.outerWidth,i=window.innerWidth;if(!o||!i)return;var z=o/i;
-  if(z<.93){r.classList.add("zo");r.style.setProperty("--pw",Math.round(o)+"px");r.style.setProperty("--ph",Math.round(window.innerHeight*z)+"px")}else r.classList.remove("zo")}
-  f();addEventListener("resize",f)})();
-</script>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-apple" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12.152 6.896c-.948 0-2.415-1.078-3.960-1.040-2.040.027-3.910 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.090 1.013 1.454 2.208 3.090 3.792 3.039 1.520-.065 2.090-.987 3.935-.987 1.831 0 2.350.987 3.960.948 1.637-.026 2.676-1.480 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.220-4.857-.026-3.040 2.480-4.494 2.597-4.559-1.429-2.090-3.623-2.324-4.390-2.376-2-.156-3.675 1.090-4.610 1.090zM15.530 3.830c.843-1.012 1.400-2.427 1.245-3.830-1.207.052-2.662.805-3.532 1.818-.780.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol>
 <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .297c-6.630 0-12 5.373-12 12 0 5.303 3.438 9.800 8.205 11.385.600.113.820-.258.820-.577 0-.285-.010-1.040-.015-2.040-3.338.724-4.042-1.610-4.042-1.610C4.422 18.070 3.633 17.700 3.633 17.700c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.070 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.760-1.605-2.665-.300-5.466-1.332-5.466-5.930 0-1.310.465-2.380 1.235-3.220-.135-.303-.540-1.523.105-3.176 0 0 1.005-.322 3.300 1.230.960-.267 1.980-.399 3-.405 1.020.006 2.040.138 3 .405 2.280-1.552 3.285-1.230 3.285-1.230.645 1.653.240 2.873.120 3.176.765.840 1.230 1.910 1.230 3.220 0 4.610-2.805 5.625-5.475 5.920.420.360.810 1.096.810 2.220 0 1.606-.015 2.896-.015 3.286 0 .315.210.690.825.570C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
