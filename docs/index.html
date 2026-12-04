@@ -1368,7 +1368,7 @@ fetch("https://api.github.com/repos/galshichrur/perch/releases/latest").then(fun
   f.addEventListener("pointerleave",function(){x=null;if(!raf)raf=requestAnimationFrame(draw)})})();
 
 /* the scroll scene of the Tasks card: one number from the scroll drives the picture, the words and the window */
-(function(){var tr=document.querySelector(".track");if(!tr||matchMedia("(prefers-reduced-motion:reduce)").matches)return;var sc=tr.querySelector(".scene"),img=sc.querySelector("img"),bd=sc.querySelector(".board"),mq=matchMedia("(min-width:62.01rem) and (min-height:34rem)"),raf=0;
+(function(){var tr=document.querySelector(".track");if(!tr||matchMedia("(prefers-reduced-motion:reduce)").matches)return;var sc=tr.querySelector(".scene"),img=sc.querySelector("img"),bd=sc.querySelector(".board"),/* a window taller than the page cap (zoomed out) gets the plain tall card: the pinned scene would leave an empty band under it */mq=matchMedia("(min-width:62.01rem) and (min-height:34rem) and (max-height:1400px)"),raf=0;
   var sh=document.createElement("div");sh.className="shade";sc.insertBefore(sh,sc.querySelector(".skytx"));
   function cl(x){return x<0?0:x>1?1:x}function seg(t,a,b){return cl((t-a)/(b-a))}function ez(x){return x*x*(3-2*x)}
   function draw(){raf=0;var on=mq.matches;tr.classList.toggle("live",on);if(!on)return;
