@@ -682,6 +682,16 @@ footer::after{content:none}
 .epic .row{min-height:0}
 .epic .flow{margin-bottom:clamp(2.5rem,5vw,4rem)}
 html{overflow-x:clip}
+
+/* the claim, smaller and quiet, on the dark sky; the coast is the picture */
+.sky{height:max(44rem,calc(var(--vh) + 4rem));background:#1b222b}
+.sky img{object-position:50% 100%;transform-origin:50% 75%}
+.sky::after{background:linear-gradient(#0c1016cc 0,#0c101680 26%,#0c101600 48%),linear-gradient(to top,var(--bg) 0,#1c1c1f00 10%)}
+.skytx{top:clamp(6.5rem,17vh,11rem)}
+.skytx h2{font-size:clamp(1.9rem,3.5vw,3.25rem);letter-spacing:-.035em;line-height:1.1;max-width:none;text-shadow:none}
+.skytx h2 u{text-decoration:none;background:linear-gradient(#fff,#fff) 0 100%/100% .09em no-repeat;padding-bottom:.08em}
+.skytx .sub{font-size:clamp(1.0625rem,1.3vw,1.25rem);margin-top:1rem;color:#ffffffbf}
+@media (max-width:62rem){.sky{height:max(38rem,var(--vh))}.sky img{object-position:46% 100%}}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -900,10 +910,10 @@ html{overflow-x:clip}
 
 <section id="tasks" class="epic">
   <div class="sky">
-    <img loading="lazy" src="img/peak.webp" width="2400" height="1340" alt="A MacBook alone on a rock at a mountain summit, above a sea of clouds at sunrise, with Perch Tasks on its screen">
+    <img loading="lazy" src="img/peak.webp" width="2400" height="1340" alt="A black sand beach in Iceland in summer from above: deep green cliffs, black sand, white surf and a teal sea under a dark sky">
     <div class="skytx">
-      <h2>The models are good enough. AGI is the software around them.</h2>
-      <p class="sub">Write one line. Perch plans it, hands it to an agent, carries what it knows about your project, and shows you only what needs a human.</p>
+      <h2>The models are ready. AGI is the <u>software</u>.</h2>
+      <p class="sub">One line in. A pull request out.</p>
     </div>
   </div>
   <div class="row one">
