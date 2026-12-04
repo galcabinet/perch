@@ -807,6 +807,16 @@ body{max-width:var(--cap);margin-inline:auto}
 .zipnote summary:hover,.zipnote[open] summary{color:var(--soft)}
 .zipnote p{margin-top:.6rem;font-size:.875rem;color:var(--soft);text-wrap:pretty}
 @media (max-width:40rem){.path{grid-template-columns:1fr;gap:2rem}.path::before{display:none}.cmdbar .cmd,.cmdbar>svg{display:none}.cmdbar{padding:0 .5rem;justify-content:center;background:none;box-shadow:none}.cmdbar>span{flex:1;justify-content:center}}
+
+/* the hero names its company quietly: one line of marks in their own colors, no words beside them */
+.with{display:flex;align-items:center;gap:1.1rem;flex-wrap:wrap;margin-top:clamp(2rem,4vh,3rem);padding-top:1.5rem;border-top:1px solid #ffffff0f}
+.with>span{font-size:.8125rem;color:var(--dim);white-space:nowrap}
+.with ul{display:flex;align-items:center;gap:1.05rem;flex-wrap:wrap}
+.with li{display:grid;place-items:center;opacity:.85;transition:opacity .2s,transform .3s var(--out)}
+.with li:hover{opacity:1;transform:translateY(-2px)}
+.with svg{width:1.25rem;height:1.25rem;display:block}
+.with .t3{font-weight:800;font-size:.9375rem;letter-spacing:-.04em;color:#fff;line-height:1.25rem}
+@media (max-width:40rem){.with ul{gap:.8rem}.with svg{width:1.15rem;height:1.15rem}}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -970,6 +980,7 @@ body{max-width:var(--cap);margin-inline:auto}
       <div class="get"><button class="btn big light copycmd" type="button"><svg class="i"><use href="#i-apple"/></svg><span>Install on macOS</span></button><a class="btn big ghost" href="https://github.com/galshichrur/perch" aria-label="Perch on GitHub"><svg class="lg"><use href="#i-github"/></svg></a></div>
       <p class="fine"><span class="ver">Version 2.0.0</span>. Free and open source. macOS 14 or later.</p>
     </div>
+    <div class="with"><span>Works with</span><ul aria-label="GitHub, T3 Code, Claude Code, Codex, Gemini, VS Code, Cursor, Zed and Xcode"><li title="GitHub"><svg class="lg" style="color:#fff" aria-hidden="true"><use href="#i-github"/></svg></li><li title="T3 Code" class="t3" aria-hidden="true">T3</li><li title="Claude Code"><svg class="lg" style="color:#d97757" aria-hidden="true"><use href="#l-claude"/></svg></li><li title="Codex by OpenAI"><svg class="lg" style="color:#fff" aria-hidden="true"><use href="#l-openai"/></svg></li><li title="Gemini"><svg class="lg" style="color:#7aa2f7" aria-hidden="true"><use href="#l-gemini"/></svg></li><li title="VS Code"><svg class="lg" style="color:#3c99d4" aria-hidden="true"><use href="#l-vscode"/></svg></li><li title="Cursor"><svg class="lg" style="color:#fff" aria-hidden="true"><use href="#l-cursor"/></svg></li><li title="Zed"><svg class="lg" style="color:#5b8def" aria-hidden="true"><use href="#l-zed"/></svg></li><li title="Xcode"><svg class="lg" style="color:#3b9bff" aria-hidden="true"><use href="#l-xcode"/></svg></li></ul></div>
   </div>
   <div class="art mid"><div class="shot" aria-hidden="true"><div class="w" data-app="mine servers" style="--u:1.2"></div></div></div>
 </div>
