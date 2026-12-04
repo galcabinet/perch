@@ -592,6 +592,28 @@ footer::after{content:none}
 .floor{position:absolute;left:0;right:0;bottom:0;margin:0;padding:0;pointer-events:none;-webkit-mask-image:linear-gradient(transparent 0,#000 55%);mask-image:linear-gradient(transparent 0,#000 55%)}
 .word{font-size:min(36vw,34rem);margin-bottom:-.2em;line-height:.9}
 .word span{color:color-mix(in srgb,var(--c) calc(var(--p,0)*100%),#fff);opacity:calc(.07 + var(--p,0)*.38);transition:transform .7s var(--out),color .4s,opacity .4s}
+
+/* reviewing: the whole window fills the pane like a screen seen from the side; the words lie on its darker top */
+.look.pn{display:block}
+.look .txt{position:absolute;left:0;right:0;top:0;padding:clamp(3.5rem,7vw,6rem) var(--in) 0}
+.look .film{position:absolute;inset:0;height:auto;min-height:0;container-type:size;perspective:2400px;perspective-origin:42% 46%}
+.look .film .stage{left:50%;top:59%;width:min(86cqw,128cqh);animation:screen 26s ease-in-out infinite alternate;transform:translate(-50%,-50%) rotateY(-26deg) rotateX(9deg) rotateZ(1.5deg)}
+@keyframes screen{from{transform:translate(-52%,-50%) rotateY(-28deg) rotateX(10deg) rotateZ(1.5deg) scale(1)}to{transform:translate(-47%,-51%) rotateY(-15deg) rotateX(5deg) rotateZ(.5deg) scale(1.05)}}
+.look .film .app{box-shadow:0 0 0 1px #ffffff24,0 4em 9em -2em #000,0 0 14em -3em #5b8def40}
+.look .blur i:nth-child(1){--b:1px;--m:linear-gradient(to bottom,#000 0,#000 22%,transparent 40%)}
+.look .blur i:nth-child(2){--b:3px;--m:linear-gradient(to bottom,#000 0,#000 12%,transparent 30%)}
+.look .blur i:nth-child(3){--b:7px;--m:linear-gradient(to bottom,#000 0,transparent 20%)}
+.look .vig{background:linear-gradient(#141416 0,#141416e6 16%,#14141699 30%,transparent 52%),linear-gradient(to top,#141416 0,transparent 12%)}
+@media (max-width:62rem){.look.pn{min-height:min(150vw,46rem)}.look .film .stage{width:150cqw;top:62%;left:62%}}
+@media (prefers-reduced-motion:reduce){.look .film .stage{animation:none}}
+
+.look .film{perspective:2000px;perspective-origin:40% 40%}
+.look .film .stage{top:77%;width:min(90cqw,150cqh);transform:translate(-50%,-50%) rotateY(-30deg) rotateX(11deg) rotateZ(2deg)}
+@keyframes screen{from{transform:translate(-53%,-50%) rotateY(-32deg) rotateX(12deg) rotateZ(2.5deg) scale(1)}to{transform:translate(-48%,-52%) rotateY(-18deg) rotateX(7deg) rotateZ(1deg) scale(1.04)}}
+.look .film .app{box-shadow:0 0 0 1px #ffffff33,0 0 16em -2em #5b8def4d;background:#202022}
+.look .blur{display:none}
+.look .vig{background:linear-gradient(#141416 0,#141416cc 20%,#14141600 42%),linear-gradient(to top,#141416 0,#14141600 14%)}
+@media (max-width:62rem){.look .film .stage{width:170cqw;top:66%;left:72%}}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
