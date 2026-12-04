@@ -29,7 +29,7 @@ const cards = [
 ];
 // name, layout, width, height, title, sub, picture, window
 const extra = [
-  ["x-header", "header", 1500, 500, "Every pull request is one dot.", "GitHub pull requests in your Mac menu bar.", "app.webp", 1000, 1130, 105],
+  ["x-header", "header", 1500, 500, "Every pull request is one dot.", "GitHub pull requests in your Mac menu bar.", "app.webp", 1000, 1215, 105],
   ["avatar", "avatar", 800, 800],
   ["github-social-preview", "wide", 1280, 640, "Every pull request is one dot.", "GitHub pull requests in your Mac menu bar.", "app.webp"],
   ["square-home", "square", 1080, 1080, "Every pull request is one dot.", "GitHub pull requests in your Mac menu bar. Free and open source.", "app.webp", 1000, 44, 44],

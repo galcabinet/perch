@@ -60,14 +60,14 @@ const L = {
   // X profile header. The round avatar covers the bottom left and phones cut the top and bottom, so the words sit in the middle band.
   header: () => `
     <div class="pane" style="inset:0;border-radius:0;background-position:center">${win}</div>
-    <div style="position:absolute;left:${W*.2}px;top:0;bottom:0;width:${W*.36}px;display:flex;flex-direction:column;justify-content:center">
+    <div style="position:absolute;left:${W*.27}px;top:0;bottom:0;width:${W*.36}px;display:flex;flex-direction:column;justify-content:center">
       <h1 style="font-size:${H*.135}px;text-shadow:0 2px 30px #0006">${title}</h1>
       <p class="sub" style="font-size:${H*.052}px;margin-top:${H*.04}px;color:#fffc">${sub}</p>
     </div>`,
   // Avatar for X, Discord, Slack, Product Hunt: the icon alone, safe in a circle crop.
   avatar: () => `<div style="position:absolute;inset:0;background:linear-gradient(#34373e,#16171b);display:grid;place-items:center">
-    <div><div class="dots" style="gap:${W*.035}px;justify-content:center"><i style="background:#34c778;width:${W*.14}px;height:${W*.14}px"></i><i style="background:#f5be32;width:${W*.14}px;height:${W*.14}px"></i><i style="background:#ee605a;width:${W*.14}px;height:${W*.14}px"></i></div>
-    <div style="height:${W*.03}px;border-radius:99px;background:#ececf0;margin-top:${W*.035}px;width:${W*.54}px"></div></div></div>`,
+    <div style="translate:0 2%"><div class="dots" style="gap:${W*.04}px;justify-content:center"><i style="background:#34c778;width:${W*.17}px;height:${W*.17}px"></i><i style="background:#f5be32;width:${W*.17}px;height:${W*.17}px"></i><i style="background:#ee605a;width:${W*.17}px;height:${W*.17}px"></i></div>
+    <div style="height:${W*.036}px;border-radius:99px;background:#ececf0;margin-top:${W*.04}px;width:${W*.66}px;margin-left:${-W*.035}px"></div></div></div>`,
 };
 document.getElementById("c").innerHTML = L[card]();
 </script></body></html>
