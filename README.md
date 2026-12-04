@@ -22,7 +22,9 @@ Free and open source. macOS 14 or later, Apple silicon and Intel. The first star
 - **Every pull request is a dot.** Green is approved, amber needs only the reviewer's yes, red is not ready. Stacks are shown in order and related PRs in named groups.
 - **Read a PR without opening GitHub.** A click opens it in the window: description, comments, reviews, checks, commits and the diff. Pages are read ahead, so they open at once.
 - **Pull request links open in Perch.** Off by default. Turn it on in Settings, and a link to one of your pull requests, from Slack or anywhere on your Mac, opens in Perch. Every other link goes on to your browser.
-- **One click.** Merge, send a PR to Slack for review, or open a file in your editor.
+- **Review in the app.** Every pull request that waits for your review, in one list. Comment on a line, approve or ask for changes without the browser.
+- **Tasks.** Write one line. Perch plans it, hands it to the AI agent on your Mac, and the work comes back as a pull request.
+- **One click.** Merge a pull request or a whole approved stack, send a PR to Slack for review, or open a file in your editor.
 - **News on your screen.** When a reviewer approves or asks for changes, a small pill tells you, whatever app you are in.
 - **Local runs.** Start a project in several ways, pick a branch, and see every dev server that runs on your Mac, whoever started it.
 - **Light.** A native app. It uses no CPU while idle and stops polling when its window is hidden.
@@ -30,7 +32,7 @@ Free and open source. macOS 14 or later, Apple silicon and Intel. The first star
 ## What it needs
 
 - [GitHub CLI](https://cli.github.com), signed in. The welcome screen helps with both.
-- Optional: [Claude Code](https://claude.com/claude-code). With it, Perch reads each review to decide between amber and red, and gives stacks and PRs short names. Without it, Perch uses GitHub's own review state.
+- Optional: [Claude Code](https://claude.com/claude-code), Codex or Gemini, whichever is signed in on your Mac. With one of them, Perch reads each review to decide between amber and red, and gives stacks and PRs short names. Without one, Perch uses GitHub's own review state.
 - Optional: a Slack token, to send links as you. Settings shows how to get one.
 - Optional: [T3 Code](https://t3.codes). If you write your pull requests with agents there, Perch shows a chat button on each pull request and opens the chat that made it. It reads T3 Code's records on your Mac and changes nothing.
 

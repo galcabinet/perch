@@ -27,7 +27,7 @@ def icons(theme):
 
 def share(slug, alt):
     if not (DOCS / "og" / f"{slug}.jpg").exists(): slug = "home"
-    img = f"{BASE}/og/{slug}.jpg"
+    img = f"{BASE}/og/{slug}.jpg?v=2"   # a new number here makes X, Slack and Discord fetch the picture again
     return f"""<meta property="og:image" content="{img}">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
@@ -104,7 +104,7 @@ PAGES = [
     tok="menu bar", h1="GitHub pull requests in your Mac menu bar",
     lead="Perch is a free, open source Mac app that lives in the menu bar. One click shows every pull request you opened and every one that waits for your review.",
     blocks=[
-      ("img", "stack.webp", 1321, 522, "A stack of four pull requests in Perch, each with its review dots and a Merge button on the approved one"),
+      ("img", "stack.webp", 1650, 480, "A stack of four pull requests in Perch, in the order they land: two approved, one waiting for the yes, one not ready"),
       ("h2", "What you see"),
       ("p", "Each pull request is one row with one dot. <b>Green means approved. Amber means only the reviewer's yes is missing. Red means the reviewer asked for a change.</b> Next to it are the reviews so far as smaller dots, oldest first, so the whole back and forth reads at a glance."),
       ("ul", ["The real title of the pull request, with one short line under it on what it does",
@@ -138,7 +138,7 @@ PAGES = [
     tok="spotting", h1="Review pull requests without opening GitHub",
     lead="Perch has a side for reviewers. It lists the pull requests of other people that wait for you, and you read, comment and approve in the same window.",
     blocks=[
-      ("img", "reviewer.webp", 1324, 1034, "The To review side of Perch: a stack of three pull requests by one author, a group of two and two on their own, each with its author, size and a Review button where it is your turn"),
+      ("img", "reviewer.webp", 2600, 1720, "The Review list in Perch: a stack of three pull requests, a group of two and two on their own, each with a mark that says whose turn it is"),
       ("h2", "Whose turn it is"),
       ("p", "A review queue goes wrong when you cannot tell what is waiting on you. Perch gives every pull request one of four states:"),
       ("table", ["State", "What it means"], [
@@ -154,7 +154,7 @@ PAGES = [
               "Your own earlier reviews as dots: green for a yes, red when you asked for changes"]),
       ("h2", "Review in the app"),
       ("p", "Click a row and the whole pull request opens in Perch: the description with its pictures and tables, every comment under the code it is about, the checks, the commits and the full diff. Perch reads the pages ahead of time, so they open at once."),
-      ("img", "reviewer-send.webp", 1324, 230, "The comment box of a pull request in Perch with three buttons: Request changes, Approve and Comment"),
+      ("img", "reviewer-send.webp", 1660, 380, "The review box of a pull request in Perch: a field for a summary, then Comment, Approve and Request changes, and a Send button"),
       ("p", "Write what you think, then press <b>Approve</b>, <b>Request changes</b> or <b>Comment</b>. Any file opens in VS Code, Cursor, Zed or Xcode at the first changed line when you want to look closer."),
       ("h2", "Hear about it when it comes back"),
       ("p", "When a pull request becomes yours to look at, a small pill drops in under the menu bar, whatever app you are in. Click it and the pull request opens."),
@@ -171,7 +171,7 @@ PAGES = [
     tok="in order", h1="Stacked pull requests, in order, merged in one click",
     lead="A stack is a chain of small pull requests, each built on the one before. Perch shows the chain as one card and merges all of it together.",
     blocks=[
-      ("img", "stack.webp", 1321, 522, "A stack of four pull requests in Perch, numbered in the order they land, with review dots on each row"),
+      ("img", "stack.webp", 1650, 480, "A stack of four pull requests in Perch, in the order they land, with a status mark on each row"),
       ("h2", "What a stack of pull requests is"),
       ("p", "Stacked pull requests split one large change into several small ones. The first targets <code>main</code>. The second targets the branch of the first, and so on. Each one is small enough to review well, and they land in order, from the base up."),
       ("h2", "How Perch shows a stack"),
@@ -201,7 +201,7 @@ PAGES = [
     tok="localhost", h1="Every dev server on your Mac, in one place",
     lead="Perch finds the dev servers that are running on your Mac, tells you which project and branch each one belongs to, and stops any of them in one click.",
     blocks=[
-      ("img", "runs.webp", 1321, 442, "Two projects in Perch: one with three servers running on their ports, one starting with a progress bar"),
+      ("img", "runs.webp", 1500, 570, "The servers in the sidebar of Perch: one project with three servers running on their ports, one project starting"),
       ("h2", "What is running on which port"),
       ("p", "After a day of work a Mac collects dev servers: one per branch, one per worktree, a few you forgot. Perch lists them all. Each row shows the project, the branch or worktree, and the port, such as <code>:3000</code> or <code>:5173</code>."),
       ("ul", ["Servers that belong to your projects sit under that project",
@@ -718,12 +718,12 @@ def home_head():
 <meta name="robots" content="index, follow, max-image-preview:large, max-video-preview:-1">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Perch">
-<meta property="og:title" content="Perch: keep your PRs for the gym">
-<meta property="og:description" content="Your GitHub pull requests in one small Mac window. Free and open source.">
+<meta property="og:title" content="Perch: every pull request is one dot">
+<meta property="og:description" content="GitHub pull requests in your Mac menu bar. Green means merge. Review, merge and hand tasks to agents without the browser. Free and open source.">
 <meta property="og:url" content="{BASE}/">
-{share("home", "Keep your PRs for the gym. The Perch window with pull requests as colored dots.")}
-<meta name="twitter:title" content="Perch: keep your PRs for the gym">
-<meta name="twitter:description" content="Your GitHub pull requests in one small Mac window. Free and open source.">
+{share("home", "Every pull request is one dot. The Perch window with a list of pull requests, each with a green, amber or red mark.")}
+<meta name="twitter:title" content="Perch: every pull request is one dot">
+<meta name="twitter:description" content="GitHub pull requests in your Mac menu bar. Green means merge. Review, merge and hand tasks to agents without the browser. Free and open source.">
 {icons("#1c1c1f")}
 {ld({"@context": "https://schema.org", "@graph": graph})}
 {ANALYTICS}
@@ -765,7 +765,7 @@ def main():
     write(INDEXNOW + ".txt", INDEXNOW + "\n")   # proves to Bing and the other IndexNow engines that the site is ours
     write("llms.txt", f"""# Perch
 
-> Perch is a free, open source Mac menu bar app for GitHub pull requests. It shows every pull request you opened and every one that waits for your review, opens them inside the app, merges them (a whole stack in one click) and runs your local dev servers. It needs macOS 14 or later and the GitHub CLI. Current version: {VERSION}. License: MIT. Price: free.
+> Perch is a free, open source Mac menu bar app for GitHub pull requests. It shows every pull request you opened and every one that waits for your review, opens them inside the app, lets you review and merge them (a whole stack in one click), hands tasks to the AI agent on your Mac and runs your local dev servers. It needs macOS 14 or later and the GitHub CLI. Current version: {VERSION}. License: MIT. Price: free.
 
 Install: `{INSTALL}`
 
