@@ -728,6 +728,29 @@ html{overflow-x:clip}
 @media (min-width:62.01rem){.newsph{background-position:6.5rem 41%;background-color:var(--card)}
   .newsph::before{-webkit-mask-image:linear-gradient(90deg,#000 0,#000 7rem,#0000 13.5rem);mask-image:linear-gradient(90deg,#000 0,#000 7rem,#0000 13.5rem)}
   .newsph::after{background:linear-gradient(90deg,var(--card) 0,var(--card) 6.4rem,#27272b00 14rem)}}
+
+/* the claim and the proof in one card. Without the scroll scene it is one tall card: the photo runs down behind the words and the window. */
+.track{margin:0 var(--gap)}
+.scene.sky{margin:0;height:auto;display:flex;flex-direction:column;align-items:center}
+.scene.sky img{height:100%;object-position:50% 0;transition:filter 2.4s var(--out)}
+.scene .skytx{position:relative;top:auto;padding:clamp(6rem,16vh,10rem) var(--in) 0;min-height:min(78vh,46rem)}
+.rise{position:relative;z-index:2;width:100%;padding:0 var(--in);display:flex;flex-direction:column;align-items:center}
+.rise .flow{margin:0 0 clamp(1.5rem,3vw,2.5rem)}
+.rise .flow li{background:#0c1016b3;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#ffffffb3}
+.rise .flow li.on{background:#fff;color:#18181a}
+.rise .board{box-shadow:0 0 0 1px #ffffff1f,0 -2rem 8rem #000a}
+/* the scroll scene: the card holds still, the picture travels down to the sand, the words leave, and the window stands up out of the ground */
+.track.live{height:340vh}
+.live .scene.sky{position:sticky;top:var(--gap);height:calc(var(--vh) - 2*var(--gap));display:block}
+.live .scene.sky img{height:auto;min-height:100%;will-change:transform;transform:translate3d(0,var(--sy,0px),0) scale(1.04)!important;transform-origin:50% 0}
+.live .scene .skytx{position:absolute;left:0;right:0;min-height:0;padding-top:0;top:clamp(5.5rem,15vh,9.5rem);opacity:var(--a,1);transform:translateY(calc((1 - var(--a,1))*-4rem))}
+.live .rise{position:absolute;inset:0;justify-content:flex-end;perspective:1800px;perspective-origin:50% 40%;pointer-events:none}
+.live .rise .flow{opacity:var(--c,0);transform:translateY(calc((1 - var(--c,0))*1rem))}
+.live .rise .board{width:min(100%,66rem,calc((var(--vh) - 16rem)*1.86));opacity:min(1,calc(var(--b,0)*3));transform-origin:50% 100%;transform:translateY(calc((1 - var(--b,0))*62%)) rotateX(calc((1 - var(--b,0))*58deg)) scale(calc(.78 + var(--b,0)*.22));will-change:transform}
+.live .scene.sky::after{opacity:calc(1 - var(--b,0)*.55)}
+.live .scene.sky .shade{position:absolute;inset:0;z-index:1;background:#05080c;opacity:calc(var(--b,0)*.45);pointer-events:none}
+body{overflow-x:clip;overflow-y:visible}
+.live .scene.sky::after{opacity:calc(1 - var(--b,0))}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -945,17 +968,17 @@ html{overflow-x:clip}
 </section>
 
 <section id="tasks" class="epic">
-  <div class="pn sky">
-    <img loading="lazy" src="img/peak.webp" width="2400" height="1340" alt="A black sand beach in Iceland in summer, seen from the shore: steep slopes of deep green grass lit by low sun, wet black sand, white surf and a teal sea under a dark sky">
-    <div class="skytx">
-      <h2>The models are ready. AGI is the <u>software</u>.</h2>
-      <p class="sub">One line in. A pull request out.</p>
-    </div>
-  </div>
-  <div class="row one">
-    <div class="pn tasks">
-      <ol class="flow" aria-hidden="true"><li><i></i>One line</li><li><i></i>A plan</li><li><i></i>An agent works</li><li><i></i>A pull request</li></ol>
-      <div class="board" aria-hidden="true"><div class="w" data-app="tasks" style="--u:1.15"></div></div>
+  <div class="track">
+    <div class="pn sky scene">
+      <img loading="lazy" src="img/peaktall.webp" width="2400" height="3214" alt="A black sand beach in Iceland in summer, seen from the shore: steep slopes of deep green grass lit by low sun, white surf and a teal sea under a dark sky, and wet black sand running down to the camera">
+      <div class="skytx">
+        <h2>The models are ready. AGI is the <u>software</u>.</h2>
+        <p class="sub">One line in. A pull request out.</p>
+      </div>
+      <div class="rise">
+        <ol class="flow" aria-hidden="true"><li><i></i>One line</li><li><i></i>A plan</li><li><i></i>An agent works</li><li><i></i>A pull request</li></ol>
+        <div class="board" aria-hidden="true"><div class="w" data-app="tasks" style="--u:1.15"></div></div>
+      </div>
     </div>
   </div>
 </section>
@@ -1322,6 +1345,20 @@ fetch("https://api.github.com/repos/galshichrur/perch/releases/latest").then(fun
     e.style.setProperty("--p",p.toFixed(3))})}
   var f=z.parentNode;f.addEventListener("pointermove",function(e){x=e.clientY>z.getBoundingClientRect().top?e.clientX:null;if(!raf)raf=requestAnimationFrame(draw)});
   f.addEventListener("pointerleave",function(){x=null;if(!raf)raf=requestAnimationFrame(draw)})})();
+
+/* the scroll scene of the Tasks card: one number from the scroll drives the picture, the words and the window */
+(function(){var tr=document.querySelector(".track");if(!tr||matchMedia("(prefers-reduced-motion:reduce)").matches)return;var sc=tr.querySelector(".scene"),img=sc.querySelector("img"),mq=matchMedia("(min-width:62.01rem) and (min-height:34rem)"),raf=0;
+  var sh=document.createElement("div");sh.className="shade";sc.insertBefore(sh,sc.querySelector(".skytx"));
+  function cl(x){return x<0?0:x>1?1:x}function seg(t,a,b){return cl((t-a)/(b-a))}function ez(x){return x*x*(3-2*x)}
+  function draw(){raf=0;var on=mq.matches;tr.classList.toggle("live",on);if(!on)return;
+    var r=tr.getBoundingClientRect(),h=sc.offsetHeight,t=cl((sc.offsetTop-tr.offsetTop)/(r.height-h));
+    var max=Math.max(0,img.offsetHeight*1.04-h),s=sc.style;
+    s.setProperty("--sy",(-ez(seg(t,.03,.72))*max).toFixed(1)+"px");
+    s.setProperty("--a",(1-seg(t,.1,.26)).toFixed(3));
+    s.setProperty("--b",ez(seg(t,.3,.74)).toFixed(3));
+    s.setProperty("--c",seg(t,.66,.8).toFixed(3))}
+  function ask(){if(!raf)raf=requestAnimationFrame(draw)}
+  addEventListener("scroll",ask,{passive:true});addEventListener("resize",ask);img.addEventListener("load",ask);draw()})();
 </script>
 </body>
 </html>
