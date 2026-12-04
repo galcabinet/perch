@@ -556,6 +556,29 @@ html.zo{--vh:var(--ph);font-size:clamp(100%,calc(var(--pw)*.0045 + .6rem),137.5%
 html.zo body{max-width:var(--pw);margin-inline:auto}
 
 #win .sr0[data-s]{cursor:pointer}#win .sr0[data-s]:not(.on):hover{background:#ffffff0d}
+
+/* the hero: the name sits with the line, the top of the pane stays empty */
+.say .brand{align-self:flex-start;margin-bottom:2.25rem}
+.say>:nth-child(2){animation-delay:0s}
+.say .btn .i{width:1.15em;height:1.15em;margin-top:-.12em}
+/* reviewing: the words in the middle with room around them */
+.look .txt{max-width:none;text-align:center;padding:clamp(5rem,10vw,9rem) var(--in) clamp(1rem,3vw,3rem)}
+.look h2{font-size:clamp(2.5rem,5.2vw,4.75rem);letter-spacing:-.045em}
+.look .txt p{margin-top:1.75rem;color:var(--soft)}
+/* the end is one pane like the rest. On its floor the dots sit on the perch and hop under the pointer. */
+.end{margin:clamp(7rem,13vw,11rem) var(--gap) var(--gap);padding:0}
+.foot{padding:clamp(5.5rem,11vw,10rem) var(--in) 0}
+.last{padding-bottom:clamp(5.5rem,11vw,10rem)}
+footer{overflow:visible;border-top:0;padding:0}
+footer::after{content:none}
+.floor{margin:clamp(4rem,9vw,8rem) calc(var(--in)*-1) 0;padding:3rem var(--in) 0;user-select:none;-webkit-user-select:none}
+.perch{display:flex;justify-content:space-between;align-items:flex-end;padding:0 1.5rem;border-bottom:2px solid #ffffff1f}
+.perch i{flex:none;width:1.05rem;height:1.05rem;margin-bottom:.3rem;border-radius:50%;background:color-mix(in srgb,var(--c) calc(38% + var(--p,0)*62%),var(--card));transform:translateY(calc(var(--p,0)*-1.9rem)) scale(calc(1 + var(--p,0)*.45));transition:transform .5s var(--out),background .3s}
+.word{display:flex;justify-content:center;font:600 min(27vw,24rem)/1 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:-.065em;margin-bottom:-.19em;padding-right:.06em}
+.word span{color:transparent;background:linear-gradient(#ffffff2b 10%,#ffffff08 82%);-webkit-background-clip:text;background-clip:text;transform:translateY(calc(var(--p,0)*-.045em));filter:brightness(calc(1 + var(--p,0)*1.5));transition:transform .6s var(--out),filter .4s}
+@media (max-width:62rem){.perch i:nth-child(n+19){display:none}}
+@media (max-width:40rem){.perch i:nth-child(n+11){display:none}.perch{padding:0 .5rem}}
+@media (prefers-reduced-motion:reduce){.perch i,.word span{transform:none}}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -717,12 +740,12 @@ html.zo body{max-width:var(--pw);margin-inline:auto}
 <main id="top">
 <div class="desk">
   <div class="say">
-    <div class="sayt"><a class="brand" href="#top"><img src="img/icon-128.png" width="44" height="44" alt="">Perch</a><a class="note" href="blog/out-of-stealth/">Perch is now out of stealth</a></div>
     <div class="grow"></div>
+    <a class="brand" href="#top"><img src="img/icon-128.png" width="44" height="44" alt="">Perch</a>
     <h1 id="line">Keep your PRs for the gym.<span class="e">🏋️</span></h1>
     <p class="lead">You chase your personal records. Perch handles your pull requests.</p>
     <div class="cta">
-      <div class="get"><button class="btn big light copycmd" type="button"><svg class="i"><use href="#i-term"/></svg><span>Copy the install command</span></button><a class="btn big ghost" href="https://github.com/galshichrur/perch" aria-label="Perch on GitHub"><svg class="lg"><use href="#i-github"/></svg></a></div>
+      <div class="get"><button class="btn big light copycmd" type="button"><svg class="i"><use href="#i-apple"/></svg><span>Install on macOS</span></button><a class="btn big ghost" href="https://github.com/galshichrur/perch" aria-label="Perch on GitHub"><svg class="lg"><use href="#i-github"/></svg></a></div>
       <p class="fine"><span class="ver">Version 2.0.0</span>. Free and open source. macOS 14 or later.</p>
     </div>
   </div>
@@ -882,11 +905,11 @@ html.zo body{max-width:var(--pw);margin-inline:auto}
 </main>
 
 <div class="end">
+ <div class="pn foot">
   <div class="last">
-    <div class="line3" aria-hidden="true"><i style="--c:var(--green)"></i><u></u><i style="--c:var(--amber)"></i><u></u><i style="--c:var(--red)"></i></div>
     <h2>Now go lift something heavy.<span class="e">🏋️</span></h2>
     <p>Perch will keep count of the other PRs.</p>
-    <button class="btn big light copycmd" type="button"><svg class="i"><use href="#i-term"/></svg><span>Copy the install command</span></button>
+    <button class="btn big light copycmd" type="button"><svg class="i"><use href="#i-apple"/></svg><span>Install on macOS</span></button>
   </div>
   <footer>
     <div class="me">
@@ -900,6 +923,11 @@ html.zo body{max-width:var(--pw);margin-inline:auto}
       <div><h5>Guides</h5><ul><li><a href="github-menu-bar-app/">GitHub menu bar app</a></li><li><a href="code-review/">Review pull requests</a></li><li><a href="stacked-pull-requests/">Stacked pull requests</a></li><li><a href="dev-servers/">Local dev servers</a></li><li><a href="ai/">Claude Code, Codex, Gemini</a></li><li><a href="alternatives/">Compare Mac apps</a></li><li><a href="install/">Install guide</a></li><li><a href="changelog/">Changelog</a></li></ul></div>
     </div>
   </footer>
+  <div class="floor" aria-hidden="true">
+    <div class="perch"><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--blue)"></i><i style="--c:var(--amber)"></i><i style="--c:var(--amber)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--amber)"></i><i style="--c:var(--amber)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--amber)"></i><i style="--c:var(--amber)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--red)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i><i style="--c:var(--green)"></i></div>
+    <div class="word"><span>P</span><span>e</span><span>r</span><span>c</span><span>h</span></div>
+  </div>
+ </div>
 </div>
 <div class="toast" role="status"></div>
 <script>
@@ -1118,11 +1146,19 @@ document.querySelectorAll(".copycmd").forEach(function(b){var s=b.querySelector(
       if(navigator.share)navigator.share(d).catch(function(){});else if(navigator.clipboard)navigator.clipboard.writeText(d.url).then(function(){say("Link copied")});return}
     var cmd="curl -fsSL https://perchgit.com/install.sh | sh";
     (navigator.clipboard?navigator.clipboard.writeText(cmd):Promise.reject()).catch(function(){var a=document.createElement("textarea");a.value=cmd;document.body.appendChild(a);a.select();document.execCommand("copy");a.remove()});
-    say("Copied. Paste it in Terminal.")})});
+    say("Command copied. Paste it in Terminal.")})});
 /* show the newest released version */
 fetch("https://api.github.com/repos/galshichrur/perch/releases/latest").then(function(r){return r.ok?r.json():null}).then(function(j){if(!j||!j.tag_name)return;
   document.querySelectorAll(".ver").forEach(function(e){e.textContent="Version "+j.tag_name.replace(/^v/,"")})}).catch(function(){});
 })();
+
+/* the floor of the page: the dots hop and the letters lift under the pointer */
+(function(){var z=document.querySelector(".floor");if(!z||!matchMedia("(hover:hover)").matches)return;
+  var els=[].slice.call(z.querySelectorAll(".perch i,.word span")),x=null,raf=0;
+  function draw(){raf=0;els.forEach(function(e){var p=0;if(x!==null){var r=e.getBoundingClientRect(),d=Math.abs(x-(r.left+r.width/2)),R=Math.max(130,r.width*.75);p=Math.max(0,1-d/R);p=p*p*(3-2*p)}
+    e.style.setProperty("--p",p.toFixed(3))})}
+  z.addEventListener("pointermove",function(e){x=e.clientX;if(!raf)raf=requestAnimationFrame(draw)});
+  z.addEventListener("pointerleave",function(){x=null;if(!raf)raf=requestAnimationFrame(draw)})})();
 </script>
 </body>
 </html>
