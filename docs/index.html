@@ -692,6 +692,9 @@ html{overflow-x:clip}
 .skytx h2 u{text-decoration:none;background:linear-gradient(#fff,#fff) 0 100%/100% .09em no-repeat;padding-bottom:.08em}
 .skytx .sub{font-size:clamp(1.0625rem,1.3vw,1.25rem);margin-top:1rem;color:#ffffffbf}
 @media (max-width:62rem){.sky{height:max(38rem,var(--vh))}.sky img{object-position:46% 100%}}
+.sky img{object-position:42% 100%;transform-origin:40% 60%}
+.sky::after{background:linear-gradient(#0c1016b3 0,#0c101666 22%,#0c101600 42%),linear-gradient(to top,var(--bg) 0,#1c1c1f00 10%)}
+@media (max-width:62rem){.sky img{object-position:38% 100%}}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
@@ -910,7 +913,7 @@ html{overflow-x:clip}
 
 <section id="tasks" class="epic">
   <div class="sky">
-    <img loading="lazy" src="img/peak.webp" width="2400" height="1340" alt="A black sand beach in Iceland in summer from above: deep green cliffs, black sand, white surf and a teal sea under a dark sky">
+    <img loading="lazy" src="img/peak.webp" width="2400" height="1340" alt="A black sand beach in Iceland in summer, seen from the shore: steep slopes of deep green grass lit by low sun, wet black sand, white surf and a teal sea under a dark sky">
     <div class="skytx">
       <h2>The models are ready. AGI is the <u>software</u>.</h2>
       <p class="sub">One line in. A pull request out.</p>
