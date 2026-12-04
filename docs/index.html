@@ -644,6 +644,16 @@ footer::after{content:none}
 .photo:hover img{transform:scale(1.035)}
 @media (max-width:62rem){.photo{height:min(112vw,42rem)}}
 @media (prefers-reduced-motion:reduce){.photo:hover img{transform:none}}
+
+/* reviewing: clean. No pixels, no grain. The window glides, and the pane grows darker and softer toward the top. */
+.look .film .stage::after,.look .film::after{content:none}
+.look .film .stage::before{background:#18181a}
+.look .film .stage{animation:glide 20s ease-in-out infinite alternate}
+@keyframes glide{from{transform:translate(-24%,-38%) rotateX(56deg) rotateZ(-30deg) scale(1.1)}to{transform:translate(-46%,-58%) rotateX(50deg) rotateZ(-19deg) scale(1.32)}}
+.look .blur i:nth-child(1){--b:1.5px;--m:linear-gradient(to bottom,#000 0,#000 42%,transparent 60%)}
+.look .blur i:nth-child(2){--b:5px;--m:linear-gradient(to bottom,#000 0,#000 28%,transparent 46%)}
+.look .blur i:nth-child(3){--b:14px;--m:linear-gradient(to bottom,#000 0,#000 12%,transparent 32%)}
+.look .vig{background:linear-gradient(#141416 0,#141416f2 14%,#141416bf 28%,#14141666 42%,#14141600 60%)}
 /* ───────── the app, drawn live. 1em is 1% of the window's width ───────── */
 .w{container-type:inline-size;width:100%;height:100%}
 .app{font:500 calc(var(--u,1.2)*1cqw)/1.25 "Open Runde",ui-rounded,system-ui,sans-serif;letter-spacing:0;width:100%;height:100%;display:flex;border-radius:1.3em;overflow:hidden;background:#1d1d1d;color:#ededed;position:relative;text-align:left;user-select:none;
