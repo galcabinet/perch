@@ -27,11 +27,11 @@ h1{font-weight:600;letter-spacing:-.04em;line-height:1.03;text-wrap:balance}
 </style></head><body><div class="c" id="c"></div>
 <script>
 const q = new URLSearchParams(location.search), W = +q.get("w"), H = +q.get("h"), card = q.get("card") || "wide";
-const k = card === "square" ? W / 800 : Math.min(W / 1200, H / 630);   // one scale: the 1200 by 630 link card is 1, a square post reads larger
+const k = card === "square" ? W / 800 : card === "stat" || card === "words" ? W / 1200 : Math.min(W / 1200, H / 630);   // one scale: the 1200 by 630 link card is 1, a square post reads larger
 document.documentElement.style.cssText = `--w:${W}px;--h:${H}px;--k:${k}`;
 const title = q.get("title") || "Every pull request is one dot.";
 const sub = q.get("sub") || "GitHub pull requests in your Mac menu bar.";
-const pic = "../../docs/img/" + (q.get("img") || "app.webp");
+const im = q.get("img") || "app.webp", pic = im.startsWith("file:") ? im : "../../docs/img/" + im;   // a full file: address works too
 // The window: its width and where its top left corner sits in the pane, in 1200-card pixels. No lights when the top is cut off.
 const iw = +(q.get("iw") || 1010) * k, ix = +(q.get("ix") || 54) * k, iy = +(q.get("iy") || 62) * k;
 const brand = `<div class="brand"><img src="../../docs/icon.svg">Perch</div>`;
@@ -64,6 +64,24 @@ const L = {
       <h1 style="font-size:${H*.135}px;text-shadow:0 2px 30px #0006">${title}</h1>
       <p class="sub" style="font-size:${H*.052}px;margin-top:${H*.04}px;color:#fffc">${sub}</p>
     </div>`,
+  // The window alone on the wallpaper: a picture to post as it is, with no words.
+  frame: () => `<div class="pane" style="inset:0;border-radius:0;background-position:center">${win}</div>`,
+  // One big number or word with a line under it. Flat and dark, for a fact worth a post of its own.
+  stat: () => `
+    <div style="position:absolute;left:${70*k}px;top:${60*k}px">${brand}</div>
+    <div style="position:absolute;left:${70*k}px;right:${70*k}px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center">
+      <h1 style="font-size:${(title.length > 6 ? 150 : 230)*k}px;letter-spacing:-.055em;line-height:.95">${title}</h1>
+      <p class="sub" style="font-size:${40*k}px;margin-top:${26*k}px;color:#c9cad2">${sub}</p>
+    </div>
+    <div style="position:absolute;left:${70*k}px;bottom:${56*k}px">${foot}</div>`,
+  // Words alone, for an opinion or a line from a post.
+  words: () => `
+    <div style="position:absolute;left:${70*k}px;top:${60*k}px">${brand}</div>
+    <div style="position:absolute;left:${70*k}px;right:${90*k}px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center">
+      <h1 style="font-size:${(title.length > 70 ? 58 : 72)*k}px;line-height:1.08">${title}</h1>
+      ${sub === "-" ? "" : `<p class="sub" style="font-size:${30*k}px;margin-top:${26*k}px">${sub}</p>`}
+    </div>
+    <div style="position:absolute;left:${70*k}px;bottom:${56*k}px">${foot}</div>`,
   // Avatar for X, Discord, Slack, Product Hunt: the icon alone, safe in a circle crop.
   avatar: () => `<div style="position:absolute;inset:0;background:linear-gradient(#34373e,#16171b);display:grid;place-items:center">
     <div style="translate:0 2%"><div class="dots" style="gap:${W*.04}px;justify-content:center"><i style="background:#34c778;width:${W*.17}px;height:${W*.17}px"></i><i style="background:#f5be32;width:${W*.17}px;height:${W*.17}px"></i><i style="background:#ee605a;width:${W*.17}px;height:${W*.17}px"></i></div>
