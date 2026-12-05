@@ -70,8 +70,17 @@ struct PeekRoot: View {
       }
       PRFooter(store: prs, review: review.v, focus: Repos.many ? nav.focus : nil, quiet: true)
     }
-    .frame(minWidth: minWindow.width, maxWidth: .infinity, minHeight: minWindow.height, maxHeight: .infinity, alignment: .top)
+    // No smallest height here: the window keeps its own. A smallest height on the page made a short window
+    // center the page in itself and cut off its top, the bar with the two lists, so the way back was gone.
+    .frame(minWidth: minWindow.width, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .background(PeekGlass())
+    // Each time the shortcut brings it up, it opens on your own pull requests: that is what the look is for.
+    // Only when you have none and others wait for your review does it open on those.
+    .onReceive(NotificationCenter.default.publisher(for: .peekSummoned)) { _ in
+      guard nav.opened == nil, nav.clash == nil else { return }
+      let mineEmpty = prs.prs.isEmpty, theirs = prs.asks.contains { $0.ask?.yours == true }
+      review.v = mineEmpty && theirs
+    }
     .ignoresSafeArea()
   }
 }
@@ -130,7 +139,11 @@ struct PeekBar: View {
   }
 }
 
-extension Notification.Name { static let openApp = Notification.Name("perch.openApp") }
+extension Notification.Name {
+  static let openApp = Notification.Name("perch.openApp")
+  /// The shortcut brought the quick look up.
+  static let peekSummoned = Notification.Name("perch.peekSummoned")
+}
 
 /// The first page: what runs, and the pull requests. In the window they stack, and the servers never take
 /// more than about four tenths of the height: past that they scroll in place, so the pull requests stay in view.

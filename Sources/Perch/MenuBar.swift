@@ -102,6 +102,7 @@ extension AppDelegate {
     let front = NSWorkspace.shared.frontmostApplication
     before = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
     UserDefaults.standard.set(true, forKey: "peekPlaced")
+    NotificationCenter.default.post(name: .peekSummoned, object: nil)
     Fit.summon(window, list: prs.opened == nil)
     bringBack()
     summoned = true
@@ -159,6 +160,9 @@ extension AppDelegate {
     guard let screen = window.screen ?? NSScreen.main else { return }
     let v = screen.visibleFrame
     var f = window.frame
+    // A frame set in code is not held to the smallest size, so a window could come back shorter than its page.
+    if f.height < window.minSize.height { f.origin.y -= window.minSize.height - f.height; f.size.height = window.minSize.height }
+    f.size.width = max(f.width, window.minSize.width)
     f.size.height = min(f.height, v.height - 12)
     f.size.width = min(f.width, v.width - 16)
     f.origin.x = min(max(f.minX, v.minX + 8), v.maxX - f.width - 8)
