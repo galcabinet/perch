@@ -374,7 +374,7 @@ def tile(slug, cls=""):
     return f"<i class=\"tile{(' ' + cls) if cls else ''}\" style=\"background:{t[1]};color:{t[2]}\">{t[0]}</i>"
 
 def shell(slug, title, desc, body, extra_ld=None, h1=None):
-    body = re.sub(r"<span class=\"tok\">.*?</span>", lambda m: tile(slug), body, count=1)
+    body = re.sub(r"<span class=\"tok\">.*?</span>", "", body, count=1)
     url = f"{BASE}/{slug}/"
     graph = [{"@type": "WebPage", "@id": url, "url": url, "name": title, "description": desc, "isPartOf": {"@id": BASE + "/#site"}, "about": {"@id": BASE + "/#app"}, "dateModified": TODAY},
              {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Perch", "item": BASE + "/"}, {"@type": "ListItem", "position": 2, "name": h1 or title, "item": url}]}]
@@ -513,6 +513,26 @@ SIMPLE = [
 
 POSTS = [
   dict(
+    slug="post-quantum-in-plain-words", date="2026-12-05", title="No, AI did not break encryption this week",
+    desc="A short, calm read of this week's post-quantum news: what happened, what it means, and why Perch users have nothing to do.",
+    blocks=[
+      ("p", "This week my feed said that AI broke encryption. It did not. Here is what happened, in a few lines."),
+      ("h2", "What happened"),
+      ("ul", [
+        "Anthropic published research with a new quantum method against the math behind two of the new encryption standards. <a href=\"https://www.technologyreview.com/2026/12/01/1150237/anthropics-bombshell-cryptography-breakthrough-is-kind-of-fine-actually/\">MIT Technology Review</a> reports that it works \"only for very large key sizes\", and that the reviewers say it \"falls far short of compromising the current NIST standards\".",
+        "On 2 December the NSA, CISA and the Office of the National Cyber Director put out a joint statement. As <a href=\"https://blog.cloudflare.com/project-quantum-leap/\">Cloudflare quotes it</a>, new discoveries touch \"some cryptography currently in use\" and \"do not present an immediate and widespread threat\".",
+        "The same day Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI and Oracle published <a href=\"https://openai.com/index/joint-statement-post-quantum-cryptography/\">a joint statement</a> that backs the move to the new standards and asks everyone to speed it up.",
+        "On 3 December <a href=\"https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security\">NIST</a> said it \"remains confident\" in its post-quantum standards, and that a \"more aggressive\" timeline for retiring the old ones is coming soon.",
+        "Cloudflare moved its own deadline to be fully post-quantum from 2029 to 2027."]),
+      ("h2", "What it means"),
+      ("p", "The old locks are being replaced sooner than planned. <b>The new locks still hold.</b> The work belongs to the companies that run servers, browsers and certificates, and they have started."),
+      ("p", "The loud version is \"AI broke encryption\". The true version is \"the upgrade got a closer deadline\"."),
+      ("h2", "What it means for Perch"),
+      ("p", "Nothing for you to do. Perch has no server and no account. It talks to GitHub with your own sign-in, over the connection that macOS and GitHub give it. When they upgrade, Perch is upgraded with them."),
+      ("p", "If you run servers of your own, make one list: where you use TLS, SSH keys, tokens and certificates. Then follow the upgrade notes of the providers on that list."),
+      ("p", f"That is all. Back to merging. New here? <a href=\"../install/\">Install Perch</a> and <a href=\"{ISSUES}\">tell me what breaks</a>."),
+    ]),
+  dict(
     slug="perch-1-6", date="2026-12-03", title="Perch 1.6: an app, a quick look and a menu bar sheet",
     desc="Perch 1.6 splits one window into three views that each do one job: the app, a quick look on Option-Space, and a small sheet under the menu bar.",
     blocks=[
@@ -574,29 +594,33 @@ def nice(d):
     d = datetime.date.fromisoformat(d)
     return f"{d.day} {d.strftime('%B %Y')}"
 
+def row(p, up):
+    return f"<a class=\"post\" href=\"{up}{p['slug']}/\"><time datetime=\"{p['date']}\">{nice(p['date'])}</time><div><b>{E(p['title'])}</b><span>{E(p['desc'])}</span></div></a>"
+
 def blog():
-    rows = "".join(f"<a class=\"post\" href=\"{p['slug']}/\"><time datetime=\"{p['date']}\">{nice(p['date'])}</time><b>{E(p['title'])}</b><span>{E(p['desc'])}</span></a>" for p in POSTS)
+    rows = "".join(row(p, "") for p in POSTS)
     body = f"""<article>
   <div class="head"><span class="tok">notes</span><h1>Blog</h1><p class="lead">Short notes on building Perch, and on working with coding agents.</p></div>
-  <div class="prose posts">{rows}</div>
+  <div class="posts">{rows}</div>
 </article>"""
     return shell("blog", "Blog: Perch", "Short notes on building Perch, the Mac menu bar app for GitHub pull requests, and on working with coding agents.", body, None, "Blog")
 
 def post(p):
     url = f"{BASE}/blog/{p['slug']}/"
+    others = "".join(row(o, "@BLOG@") for o in POSTS if o is not p)
     body = f"""<article>
-  <div class="head"><span class="tok">notes</span><h1>{E(p['title'])}</h1><p class="lead"><time datetime="{p['date']}">{nice(p['date'])}</time></p></div>
+  <div class="head"><a class="crumb" href="@BLOG@">Blog</a><h1>{E(p['title'])}</h1><time datetime="{p['date']}">{nice(p['date'])}</time></div>
   <div class="prose plain">
 {chr(10).join(block(b) for b in p['blocks'])}
-  <p class="stamp"><a href="../">All posts</a></p>
   </div>
+  <div class="posts"><h2>More posts</h2>{others}</div>
 </article>"""
     article = {"@type": "BlogPosting", "headline": p["title"], "description": p["desc"], "datePublished": p["date"], "dateModified": p["date"], "url": url,
                "mainEntityOfPage": url, "author": {"@type": "Person", "name": "galshichrur", "url": "https://github.com/galshichrur"}}
     # One folder deeper than the other pages: links to the rest of the site climb one more step.
     return shell(f"blog/{p['slug']}", f"{p['title']}: Perch", p["desc"], body, [article], p["title"]) \
         .replace("href=\"../", "href=\"../../").replace("src=\"../", "src=\"../../")\
-        .replace("<p class=\"stamp\"><a href=\"../../\">", "<p class=\"stamp\"><a href=\"../\">")
+        .replace("@BLOG@", "../")
 
 def notes(md):
     out, items = [], []
@@ -649,14 +673,20 @@ img{display:block;max-width:100%;height:auto}
 .top .btn:hover{background:#fff;transform:none;box-shadow:none}.top .btn:active{transform:scale(.97)}
 @media (max-width:48rem){.top nav{display:none}}
 main{padding:0 6px}
-.head{margin-top:.75rem;background:var(--card);border-radius:var(--r);padding:clamp(1.75rem,4.5vw,4.5rem);min-height:min(50svh,25rem);display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;text-align:left}
+/* the top of a page: no card, the same column as the words under it */
+.head{max-width:44rem;margin:0 auto;padding:clamp(3.5rem,9vw,6.5rem) 1.25rem 0}
+.crumb{display:inline-flex;align-items:center;gap:.5rem;margin-bottom:1.5rem;color:var(--dim);font-size:.9375rem;font-weight:500;transition:color .2s}
+.crumb::before{content:"";width:.4rem;height:.4rem;border-left:1.5px solid;border-bottom:1.5px solid;rotate:45deg}
+.crumb:hover{color:#fff}
+.head time{display:block;margin-top:1.25rem;color:var(--dim);font-size:.9375rem}
 .tok{display:none}
-h1{font-size:clamp(2.5rem,5.6vw,4.75rem);line-height:1;letter-spacing:-.045em;font-weight:600;max-width:14em;text-wrap:balance}
-.lead{color:var(--soft);font-size:clamp(1.125rem,1.5vw,1.3125rem);line-height:1.45;max-width:36rem;margin-top:1.25rem;text-wrap:pretty}
-.prose,.more{max-width:44rem;margin:0 auto;padding:1.5rem 1.25rem 0}
-.prose h2,.more h2{font-size:clamp(1.625rem,2.6vw,2.125rem);line-height:1.1;letter-spacing:-.035em;font-weight:600;margin:3.5rem 0 1rem;text-wrap:balance}
+h1{font-size:clamp(2.125rem,4.4vw,3.25rem);line-height:1.06;letter-spacing:-.04em;font-weight:600;text-wrap:balance}
+.lead{color:var(--soft);font-size:clamp(1.125rem,1.5vw,1.25rem);line-height:1.5;max-width:36rem;margin-top:1rem;text-wrap:pretty}
+.prose,.more{max-width:44rem;margin:0 auto;padding:2.25rem 1.25rem 0}
+.prose h2,.more h2{font-size:clamp(1.375rem,2vw,1.625rem);line-height:1.15;letter-spacing:-.03em;font-weight:600;margin:3rem 0 .75rem;text-wrap:balance}
 .prose p,.prose li{color:var(--soft);text-wrap:pretty}
-.prose p{margin-top:.875rem}
+.prose p{margin-top:.875rem;line-height:1.7}
+.prose.plain>p:first-child{margin-top:0;color:#f5f5f7;font-size:1.1875rem;line-height:1.6}
 .prose b{color:#fff;font-weight:600}
 .prose a{color:#fff;text-decoration:underline;text-underline-offset:.2em;text-decoration-color:#ffffff59;transition:text-decoration-color .2s}
 .prose a:hover{text-decoration-color:#fff}
@@ -697,12 +727,16 @@ a.card:hover{transform:translateY(-2px)}
 .head .lead{--rise:8px;animation:rise .5s cubic-bezier(.23,1,.32,1) 80ms both}
 .stamp{color:var(--dim);font-size:.9375rem;margin-top:3rem;padding-top:1.5rem;border-top:1px solid var(--line)}
 .stamp a{text-decoration:underline;text-underline-offset:.2em}
-.prose.posts{max-width:none;padding:0;margin-top:6px;display:grid;gap:6px}
-.post{background:var(--card);border-radius:var(--r);padding:clamp(1.5rem,4.5vw,4.5rem);padding-block:clamp(1.5rem,3vw,2.75rem);display:flex;flex-direction:column;gap:.5rem;text-decoration:none!important;transition:background .25s}
-.post:hover{background:#2e2e33}
+/* the blog: a plain list, one line between posts */
+.posts{max-width:44rem;margin:2.75rem auto 0;padding:0 1.25rem}
+.posts h2{font-size:.9375rem;font-weight:500;color:var(--dim);letter-spacing:0;margin:4rem 0 1rem}
+.post{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:1.5rem;align-items:baseline;padding:1.6rem 0;border-top:1px solid var(--line)}
+.post:last-child{border-bottom:1px solid var(--line)}
 .post time{color:var(--dim);font-size:.9375rem}
-.post b{font-size:clamp(1.5rem,2.6vw,2.125rem);font-weight:600;line-height:1.1;letter-spacing:-.035em;max-width:22em}
-.post span{color:var(--soft);line-height:1.45;max-width:38rem}
+.post b{display:block;font-size:1.3125rem;font-weight:600;line-height:1.2;letter-spacing:-.025em;text-wrap:balance;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:.2em;text-decoration-thickness:1.5px;transition:text-decoration-color .2s}
+.post:hover b{text-decoration-color:#ffffff80}
+.post span{display:block;margin-top:.4rem;color:var(--soft);line-height:1.5;text-wrap:pretty}
+@media (max-width:560px){.post{grid-template-columns:1fr;gap:.35rem;padding:1.35rem 0}}
 footer{max-width:72.5rem;margin:5rem auto 0;padding:2.5rem 1.25rem 3.5rem;display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:2rem;border-top:1px solid var(--line);color:var(--soft);font-size:.9375rem}
 footer .brand{display:flex;align-items:center;gap:.55rem;font-weight:600;font-size:1.0625rem;letter-spacing:-.02em;color:#fff}
 footer .brand img{border-radius:.4rem}
@@ -718,7 +752,6 @@ footer::after{content:"Perch";grid-column:1/-1;display:block;text-align:center;f
 @media (max-width:860px){
   figure{margin-left:0;margin-right:0}
   .cards,footer{grid-template-columns:1fr}
-  .head{min-height:0;padding-top:4rem}
   td:first-child{white-space:normal}
 }
 /* the page tile: one flat square with one mark */
@@ -738,7 +771,7 @@ footer::after{content:"Perch";grid-column:1/-1;display:block;text-align:center;f
 .cmdbar>span{flex:none;min-width:5.25rem;height:2.75rem;padding:0 1.25rem;border-radius:1.375rem;background:#fff;color:#18181a;font-weight:600;font-size:.9375rem;display:flex;align-items:center;justify-content:center}
 @media (max-width:560px){.cmdbar>svg{display:none}.cmdbar{padding-left:1.1rem}.cmdbar code{font-size:.75rem}.cmdbar>span{min-width:0;padding:0 1rem}}
 /* the changelog: one card a release, older ones folded */
-.prose.log{max-width:52rem;display:grid;gap:6px;padding-top:6px}
+.prose.log{display:grid;gap:6px;padding-top:2.5rem}
 .prose.log details.rel{border:0;background:var(--card);border-radius:1.5rem;padding:0}
 .rel summary{align-items:center;padding:1.4rem 1.75rem;font-size:1.25rem;font-weight:600;letter-spacing:-.02em;justify-content:flex-start;gap:.75rem}
 .rel summary b{font-weight:600;white-space:nowrap}.rel summary time{white-space:nowrap}
@@ -750,7 +783,6 @@ footer::after{content:"Perch";grid-column:1/-1;display:block;text-align:center;f
 .relb{padding:0 1.75rem 1.6rem}
 .relb>:first-child{margin-top:0!important}
 .relb .src{margin-top:1.25rem!important;font-size:.9375rem}
-.prose.posts .post{position:relative}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 """
 
